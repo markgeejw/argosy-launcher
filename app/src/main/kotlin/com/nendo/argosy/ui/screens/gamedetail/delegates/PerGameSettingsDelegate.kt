@@ -358,9 +358,7 @@ class PerGameSettingsDelegate @Inject constructor(
         val emulatorName = liveEmulatorName(gameConfig) ?: liveEmulatorName(platformConfig)
             ?: emulatorDetector.getPreferredEmulator(game.platformSlug, prefs.builtinLibretroEnabled)?.def?.displayName
 
-        val configuredPackage = gameConfig?.packageName ?: platformConfig?.packageName
-        val emulatorDef = configuredPackage?.let { emulatorDetector.getByPackage(it) }
-            ?: emulatorDetector.getPreferredEmulator(game.platformSlug, prefs.builtinLibretroEnabled)?.def
+        val emulatorDef = emulatorResolver.resolveEmulatorForGame(gameId, game.platformId, game.platformSlug)
         val isBuiltIn = emulatorDef?.launchConfig is LaunchConfig.BuiltIn
         val isCoreSelectable = emulatorDef?.launchConfig?.isCoreSelectable == true
         val cores = EmulatorRegistry.getSelectableCores(game.platformSlug, isBuiltIn)
@@ -407,8 +405,9 @@ class PerGameSettingsDelegate @Inject constructor(
                     RetroArchPathResolver.DisplayPath.Unknown -> null
                 }
             }
-            userSaveConfig?.isUserOverride == true -> userSaveConfig.savePathPattern
-            else -> emulatorSaveConfigRepository.resolveEvaluatedSavePath(saveConfig.emulatorId)
+            userSaveConfig?.isUserOverride == true ->
+                SavePathRegistry.pathForPackage(userSaveConfig.savePathPattern, effectivePackage)
+            else -> emulatorSaveConfigRepository.resolveEvaluatedSavePath(saveConfig.emulatorId, effectivePackage)
                 ?: SavePathRegistry.resolvePathWithPackage(saveConfig, effectivePackage, context.filesDir.absolutePath).firstOrNull()
         }
 
@@ -417,7 +416,7 @@ class PerGameSettingsDelegate @Inject constructor(
             null
         } else {
             emulatorContext.memcardCardsDir
-                ?: emulatorSaveConfigRepository.resolveEffectiveSavePath(saveConfig.emulatorId, game.platformSlug)
+                ?: emulatorSaveConfigRepository.resolveEffectiveSavePath(saveConfig.emulatorId, game.platformSlug, effectivePackage)
                 ?: SavePathRegistry.resolvePathWithPackage(saveConfig, effectivePackage, context.filesDir.absolutePath).firstOrNull()
         }
         val saveBasePathIsInherited = saveBasePath != null &&

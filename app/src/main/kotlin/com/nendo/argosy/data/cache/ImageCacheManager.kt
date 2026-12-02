@@ -22,7 +22,6 @@ import com.nendo.argosy.data.local.dao.clearCached
 import com.nendo.argosy.data.local.dao.clearCachedPathsChunked
 import com.nendo.argosy.data.local.dao.clearOverride
 import com.nendo.argosy.data.local.dao.resolved
-import com.nendo.argosy.data.local.entity.toResolvedArtByGame
 import com.nendo.argosy.data.model.ArtSlot
 import com.nendo.argosy.data.model.ResolvedGameArt
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,9 +36,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -164,15 +163,23 @@ class ImageCacheManager @Inject constructor(
 ) {
     private val artModelScope = SafeCoroutineScope(Dispatchers.IO, "GameArtModel")
 
-    val gameArt: StateFlow<GameArtSnapshot> = gameArtDao.observeRowCount()
-        .conflate()
-        .transform {
-            emit(gameArtDao.getAll().toResolvedArtByGame())
+    val gameArt: StateFlow<GameArtSnapshot> = flow {
+        var index: GameArtIndex? = null
+        gameArtDao.observeRowCount().conflate().collect {
+            val previous = index
+            val next = if (previous == null) GameArtIndex.of(gameArtDao.getAll()) else advanceArtIndex(previous)
+            if (next.byGame !== previous?.byGame) emit(GameArtSnapshot(next.byGame))
+            index = next
             delay(ART_MODEL_RELOAD_INTERVAL_MS)
         }
-        .distinctUntilChanged()
-        .map(::GameArtSnapshot)
-        .stateIn(artModelScope, SharingStarted.Lazily, GameArtSnapshot.EMPTY)
+    }.stateIn(artModelScope, SharingStarted.Lazily, GameArtSnapshot.EMPTY)
+
+    private suspend fun advanceArtIndex(index: GameArtIndex): GameArtIndex {
+        val changes = gameArtDao.changesSince(index.seq)
+        val merged = index.merge(changes.rows)
+        if (merged.rowCount == changes.totalRows) return merged
+        return merged.retainGames(gameArtDao.getGameIds().toSet())
+    }
 
     fun artFor(gameId: Long): ResolvedGameArt? = gameArt.value[gameId]
 
@@ -281,6 +288,8 @@ class ImageCacheManager @Inject constructor(
     private val logoQueue = Channel<PlatformLogoCacheRequest>(256)
     private val missingArt = MissingArtRegistry(File(context.filesDir, "missing_art.tsv"))
 
+    val heroFocus = HeroFocusStore(File(context.filesDir, "hero_focus.tsv"))
+
     private val coverQueue = Channel<ImageCacheRequest>(256)
 
     private val cacheExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
@@ -294,7 +303,10 @@ class ImageCacheManager @Inject constructor(
     private val screenshotQueue = Channel<ScreenshotCacheRequest>(256)
     private var isProcessing = false
     private var isProcessingScreenshots = false
+    @Volatile
     private var isProcessingCovers = false
+    @Volatile
+    private var backgroundsBusy = false
 
     private val _progress = kotlinx.coroutines.flow.MutableStateFlow(ImageCacheProgress())
     val progress: kotlinx.coroutines.flow.StateFlow<ImageCacheProgress> = _progress
@@ -359,32 +371,47 @@ class ImageCacheManager @Inject constructor(
         scope.launch {
             Log.d(TAG, "Starting background image cache processing")
             updateProgressFromDb(isProcessing = true)
+            var countsStale = false
 
             for (request in queue) {
                 while (isHeld) {
                     kotlinx.coroutines.delay(500)
                 }
+                backgroundsBusy = true
                 try {
+                    if (countsStale) {
+                        updateProgressFromDb(isProcessing = true)
+                        countsStale = false
+                    }
                     _progress.update {
                         it.copy(
+                            isProcessing = true,
                             currentGameTitle = request.gameTitle,
                             currentType = if (request.type == ImageType.BACKGROUND) "background" else "cover"
                         )
                     }
                     processRequest(request)
-                    updateProgressFromDb(isProcessing = true)
+                    _progress.update { it.copy(cachedCount = (it.cachedCount + 1).coerceAtMost(it.totalCount)) }
+                    if (queue.isEmpty) updateProgressFromDb(isProcessing = true)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to process ${request.id}: ${e.message}")
                 }
                 yield()
 
                 if (queue.isEmpty) {
-                    _progress.value = ImageCacheProgress()
+                    countsStale = true
+                    backgroundsBusy = false
+                    publishIdleWhenAllDone()
                 }
             }
             isProcessing = false
-            _progress.value = ImageCacheProgress()
+            backgroundsBusy = false
+            publishIdleWhenAllDone()
         }
+    }
+
+    private fun publishIdleWhenAllDone() {
+        _progress.update { if (backgroundsBusy || isProcessingCovers) it else ImageCacheProgress() }
     }
 
     private suspend fun updateProgressFromDb(isProcessing: Boolean) {
@@ -454,6 +481,7 @@ class ImageCacheManager @Inject constructor(
             FileOutputStream(cachedFile).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 87, out)
             }
+            heroFocus.precompute(cachedFile, bitmap.width, bitmap.height) { longSide -> heroPixelsOf(bitmap, longSide) }
             bitmap.recycle()
 
             if (!isValidImageFile(cachedFile)) {
@@ -653,6 +681,7 @@ class ImageCacheManager @Inject constructor(
                 else -> entry.delete()
             }
         }
+        heroFocus.clear()
     }
 
     /**
@@ -1357,6 +1386,7 @@ class ImageCacheManager @Inject constructor(
                 try {
                     _progress.update {
                         it.copy(
+                            isProcessing = true,
                             currentGameTitle = request.gameTitle,
                             currentType = "cover"
                         )
@@ -1370,6 +1400,7 @@ class ImageCacheManager @Inject constructor(
                 if (coverQueue.isEmpty) break
             }
             isProcessingCovers = false
+            publishIdleWhenAllDone()
         }
     }
 

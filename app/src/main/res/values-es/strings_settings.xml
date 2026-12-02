@@ -119,6 +119,8 @@
     <!-- ===== Interface section ===== -->
 
     <string name="settings_interface_ui_scale_title">Escala de la interfaz</string>
+    <string name="settings_interface_reduced_motion">Movimiento reducido</string>
+    <string name="settings_interface_reduced_motion_subtitle">Quita animaciones, vistas previas de vídeo y efectos en bucle para un rendimiento más fluido en dispositivos lentos</string>
     <string name="settings_interface_compact_footer_title">Pie de página compacto</string>
     <string name="settings_interface_compact_footer_subtitle">Usar una barra de controles más fina</string>
     <string name="settings_interface_hide_system_nav_bar_title">Ocultar barra de navegación del sistema</string>
@@ -186,6 +188,8 @@
     <string name="settings_installers_variant_universal">Universal</string>
     <string name="settings_storage_folder_name_from_rom_title">Nombrar carpetas según la ROM</string>
     <string name="settings_storage_folder_name_from_rom_subtitle">Nombrar la carpeta del juego según su archivo ROM principal, con la extensión incluida, para que otros frontends la reconozcan. Se aplica a las descargas nuevas.</string>
+    <string name="settings_storage_platform_folders_from_server_title">Usar nombres de carpeta del servidor</string>
+    <string name="settings_storage_platform_folders_from_server_subtitle">Nombrar cada carpeta de plataforma como lo hace tu servidor RomM, para que esta biblioteca coincida con la estructura del servidor.</string>
     <string name="settings_installers_add_error_invalid">Eso no es un enlace de repositorio de GitHub</string>
     <string name="settings_installers_add_error_duplicate">Ese repositorio ya está en la lista</string>
     <string name="settings_installers_subtitle_installed">Instalado: %1$s</string>
@@ -204,6 +208,8 @@
     <string name="settings_installers_ime_enable_subtitle">Android exige activar el teclado desde los ajustes del sistema</string>
     <string name="settings_installers_ime_select_title">Elegir teclado activo</string>
     <string name="settings_installers_ime_select_subtitle">Selecciónalo como el teclado que escribe</string>
+    <string name="settings_installers_prereleases_title">Incluir versiones preliminares</string>
+    <string name="settings_installers_prereleases_subtitle">Instalar versiones beta y nightly cuando sean las más recientes</string>
 
     <string name="settings_navigation_controller_layout_title">Diseño del mando</string>
     <string name="settings_navigation_controller_layout_auto">Auto</string>
@@ -217,6 +223,8 @@
     <string name="settings_navigation_swap_xy_subtitle">Intercambiar el menú contextual y la acción secundaria</string>
     <string name="settings_navigation_swap_start_select_title">Intercambiar Start/Select</string>
     <string name="settings_navigation_swap_start_select_subtitle">Intercambiar las funciones de los botones Start y Select</string>
+    <string name="settings_navigation_forget_controller_title">Olvidar este mando</string>
+    <string name="settings_navigation_forget_controller_subtitle">Devolver este mando a la distribución y los intercambios de botones predeterminados</string>
     <string name="settings_navigation_ignore_controller_touchpad_title">Ignorar el panel táctil en juego</string>
     <string name="settings_navigation_ignore_controller_touchpad_subtitle">El panel táctil de un mando no puede hacer clic en el launcher mientras se juega</string>
 
@@ -294,6 +302,15 @@
     <string name="settings_displays_display_roles_auto">Auto</string>
     <string name="settings_displays_display_roles_standard">Pantalla complementaria</string>
     <string name="settings_displays_display_roles_swapped">Pantalla principal</string>
+    <string name="settings_displays_navigation_menu_title">Menú de navegación</string>
+    <string name="settings_displays_navigation_menu_subtitle">La pantalla donde se abre el menú. El mando sigue manejando la pantalla de control.</string>
+    <string name="settings_displays_navigation_menu_control">Pantalla de control</string>
+    <string name="settings_displays_navigation_menu_presentation">Pantalla de presentación</string>
+    <string name="settings_displays_navigation_menu_screen">Pantalla %1$d</string>
+    <string name="settings_displays_dock_title">Dock de apps</string>
+    <string name="settings_displays_dock_subtitle">En la pantalla de presentación, el dock solo responde al tacto.</string>
+    <string name="settings_displays_dock_control">Pantalla de control</string>
+    <string name="settings_displays_dock_presentation">Pantalla de presentación</string>
 
     <string name="settings_displays_screens_title">Disposición de pantallas</string>
     <string name="settings_displays_screens_subtitle">Asigna una función a cada pantalla conectada</string>
@@ -572,7 +589,7 @@
     <string name="settings_ra_logout_title_busy">Cerrando sesión...</string>
     <string name="settings_ra_logout_subtitle">Cerrar sesión en RetroAchievements</string>
     <string name="settings_ra_web_api_key_title">Clave de API web (opcional)</string>
-    <string name="settings_ra_web_api_key_subtitle">Está en la sección Keys del panel de control de RetroAchievements. Hace los resúmenes más rápidos y completos.</string>
+    <string name="settings_ra_web_api_key_subtitle">Está en la sección Keys del panel de control de RetroAchievements. Hace los resúmenes más rápidos y completos, y muestra los comentarios de los logros.</string>
     <string name="settings_ra_web_api_key_value_not_set">Sin configurar</string>
     <string name="settings_ra_web_api_key_value_saved_short">Guardada</string>
     <string name="settings_ra_web_api_key_value_rejected">Clave rechazada</string>
@@ -601,6 +618,7 @@
     <string name="settings_ra_play_mode_subtitle_ask">Pregunta al iniciar para elegir entre Casual y Hardcore</string>
     <string name="settings_ra_play_mode_subtitle_casual">Permite estados guardados, trucos y rebobinado. Obtén logros softcore.</string>
     <string name="settings_ra_play_mode_subtitle_hardcore">Desactiva estados guardados, trucos y rebobinado. Obtén logros hardcore.</string>
+    <string name="settings_ra_play_mode_subtitle_hardcore_softcore_unlocks">Desactiva estados guardados, trucos y rebobinado. RetroAchievements registra los desbloqueos como softcore hasta que apruebe Argosy para hardcore.</string>
     <string name="settings_ra_play_mode_subtitle_default">Modo preferido al iniciar un juego</string>
 
     <string name="settings_ra_section_retroarch">RETROARCH</string>
@@ -743,6 +761,9 @@
 
     <string name="settings_about_systemize_title">Evitar cierres con emuladores exigentes</string>
     <string name="settings_about_systemize_subtitle">Argosy puede cerrarse a la fuerza cuando un emulador exigente usa la mayor parte de la RAM. Esto convierte a Argosy en una aplicación del sistema para que ya no se cierre. Necesita root.</string>
+    <string name="settings_about_unsystemize_title">Quitar de las aplicaciones del sistema</string>
+    <string name="settings_about_unsystemize_subtitle">Vuelve a convertir Argosy en una aplicación normal para que se pueda desinstalar. Tus juegos, partidas guardadas y ajustes se mantienen. Necesita root y reiniciar.</string>
+    <string name="settings_about_system_image_subtitle">El Android de este dispositivo ya incluye Argosy como aplicación del sistema, así que sigue funcionando con emuladores exigentes.</string>
     <string name="settings_about_restart_title">Reiniciar Argosy</string>
     <string name="settings_about_restart_subtitle">Cerrar y volver a abrir el lanzador</string>
 
@@ -843,6 +864,7 @@
     <string name="settings_music_toggle_title">Música de fondo</string>
     <string name="settings_music_toggle_subtitle">Reproducir música mientras usas el lanzador</string>
     <string name="settings_music_volume_title">Volumen</string>
+    <string name="settings_music_game_volume_title">Volumen de la música en juegos</string>
 
     <string name="settings_music_playlist_title">Lista de música</string>
     <string name="settings_music_playlist_empty">Sin pistas</string>
@@ -1328,8 +1350,8 @@
     <string name="settings_steam_reset_library_title">Restablecer biblioteca de Steam</string>
     <string name="settings_steam_reset_library_subtitle">Quitar todos los juegos de Steam sincronizados</string>
 
-    <string name="settings_steam_gn_required_title">Se requiere GameNative</string>
-    <string name="settings_steam_gn_required_message">Los juegos de Steam se instalan e inician a través de GameNative, DroidDeck o GameHub. Instala una de estas apps antes de continuar.</string>
+    <string name="settings_steam_gn_required_title">Se requiere GameNative o DroidDeck</string>
+    <string name="settings_steam_gn_required_message">Los juegos de Steam se instalan e inician a través de GameNative o DroidDeck. Instala una de estas apps antes de continuar.</string>
     <string name="settings_steam_gn_required_action">Instalar GameNative</string>
 
     <string name="settings_steam_login_title">Iniciar sesión en Steam</string>
@@ -1844,6 +1866,66 @@
     <string name="settings_platform_builtin_saves_subtitle">Anulaciones de estados guardados y carpetas</string>
     <string name="settings_platform_core_options_title">Opciones del core</string>
     <string name="settings_platform_core_options_subtitle">Ajustes por core para esta plataforma</string>
+    <string name="settings_platform_emulator_options_title">Opciones del emulador</string>
+    <string name="settings_platform_emulator_options_subtitle">Archivos de configuración y sus valores</string>
+
+    <!-- ===== Emulator options submenu ===== -->
+    <string name="settings_emulator_options_header">OPCIONES DEL EMULADOR</string>
+    <string name="settings_emulator_options_section_access">Acceso</string>
+    <string name="settings_emulator_options_emulator">Emulador</string>
+    <string name="settings_emulator_options_loading">Leyendo archivos de configuración</string>
+    <string name="settings_emulator_options_unsupported_title">No compatible</string>
+    <string name="settings_emulator_options_unsupported_message">Argosy no lee los archivos de configuración de este emulador</string>
+    <string name="settings_emulator_options_failed_title">No se pudieron leer los archivos de configuración</string>
+    <string name="settings_emulator_options_failed_retry">Reintentar</string>
+    <string name="settings_emulator_options_data_folder">Carpeta de datos</string>
+    <string name="settings_emulator_options_data_folder_none">No se encontró ningún volumen de almacenamiento</string>
+    <string name="settings_emulator_options_read_access">Acceso de lectura</string>
+    <string name="settings_emulator_options_read_none">Ninguno</string>
+    <string name="settings_emulator_options_route_file_access">Acceso directo a archivos</string>
+    <string name="settings_emulator_options_route_alt_access">Acceso alternativo a archivos</string>
+    <string name="settings_emulator_options_route_root">Root</string>
+    <string name="settings_emulator_options_route_app_data_shell">Acceso por shell</string>
+    <string name="settings_emulator_options_editing">Edición</string>
+    <string name="settings_emulator_options_edit_available">Disponible mediante root</string>
+    <string name="settings_emulator_options_edit_needs_root">Requiere root</string>
+    <string name="settings_emulator_options_driver_system">Controlador del sistema</string>
+    <string name="settings_emulator_options_edit_probe_failed">Root no superó la comprobación de seguridad</string>
+    <string name="settings_emulator_options_no_access_title">Sin acceso de lectura</string>
+    <string name="settings_emulator_options_no_access_message">Argosy no puede leer la carpeta de datos de este emulador</string>
+    <string name="settings_emulator_options_file_read">Leído</string>
+    <string name="settings_emulator_options_file_missing">No existe</string>
+    <string name="settings_emulator_options_file_blocked">No se puede leer</string>
+    <string name="settings_emulator_options_file_modified">Modificado %1$s</string>
+    <string name="settings_emulator_options_value_default">Predeterminado</string>
+    <string name="settings_emulator_options_value_with_default">%1$s (predeterminado)</string>
+    <string name="settings_emulator_options_value_hidden">Oculto</string>
+    <string name="settings_emulator_options_value_unknown">Desconocido</string>
+    <string name="settings_emulator_options_other_keys_title">Otras claves</string>
+    <plurals name="settings_emulator_options_other_keys_count">
+        <item quantity="one">%d clave</item>
+        <item quantity="many">%d claves</item>
+        <item quantity="other">%d claves</item>
+    </plurals>
+    <string name="settings_emulator_options_footer_files">Archivos</string>
+    <string name="settings_emulator_options_edit_applying">Aplicando el cambio</string>
+    <string name="settings_emulator_options_option_blocked">%1$s (%2$s)</string>
+    <string name="settings_emulator_options_undo_title">Deshacer cambio</string>
+    <string name="settings_emulator_options_undo_subtitle">Devolver %1$s a como estaba</string>
+    <string name="settings_emulator_options_edit_confirm_title">¿Cerrar el emulador?</string>
+    <string name="settings_emulator_options_edit_confirm_message">Argosy cierra %1$s para cambiar sus ajustes. Se pierde el progreso no guardado de un juego en curso.</string>
+    <string name="settings_emulator_options_edit_confirm_action">Cerrar y cambiar</string>
+    <string name="settings_emulator_options_edit_failed_title">No se pudo cambiar %1$s</string>
+    <string name="settings_emulator_options_edit_failed_not_allowed">Ese valor no está permitido aquí</string>
+    <string name="settings_emulator_options_edit_failed_no_route">Cambiar los ajustes requiere root</string>
+    <string name="settings_emulator_options_edit_failed_missing">Falta el archivo de ajustes</string>
+    <string name="settings_emulator_options_edit_failed_unreadable">No se pudo leer el archivo de ajustes</string>
+    <string name="settings_emulator_options_edit_failed_running">El emulador no se cerró</string>
+    <string name="settings_emulator_options_edit_failed_write">No se pudo escribir el archivo de ajustes</string>
+    <string name="settings_emulator_options_edit_failed_verify">El cambio no se mantuvo y el archivo volvió a como estaba</string>
+    <string name="settings_emulator_options_edit_failed_no_backup">No queda ninguna copia guardada para deshacer</string>
+    <string name="settings_emulator_options_edit_failed_changed_since">El emulador ha cambiado este ajuste desde entonces</string>
+    <string name="settings_emulator_options_edit_failed_game_running">Hay un juego en marcha en este emulador. Cierra el juego primero</string>
 
     <string name="settings_platform_stat_total_games">Juegos en la biblioteca</string>
     <string name="settings_platform_stat_downloaded">Descargados</string>
@@ -2513,7 +2595,6 @@
     <!-- ===== Jellyfin settings delegate (Settings > delegates > JellyfinSettingsDelegate) ===== -->
 
     <string name="settings_jellyfin_delegate_config_error_empty">Introduce una dirección de servidor</string>
-    <string name="settings_jellyfin_delegate_config_error_scheme">La dirección debe empezar con http:// o https://</string>
     <string name="settings_jellyfin_delegate_signin_error_empty">Introduce tu nombre de usuario y contraseña</string>
 
     <!-- ===== Server settings delegate (Settings > delegates > ServerSettingsDelegate) ===== -->
@@ -2547,7 +2628,7 @@
     <string name="settings_systemize_dialog_detected_device">Dispositivo detectado: %1$s</string>
     <string name="settings_systemize_dialog_next_steps_heading">Próximos pasos</string>
     <string name="settings_systemize_dialog_step_format">%1$d. %2$s</string>
-    <string name="settings_systemize_dialog_success_footnote">Necesita un dispositivo con root. El cambio es reversible: elimina el módulo de Magisk llamado \"Argosy Systemize\" y reinicia. Si el texto de tu menú es distinto, el archivo del script sigue siendo correcto; solo apunta tu opción de ejecutar como root hacia él.</string>
+    <string name="settings_systemize_dialog_success_footnote">Necesita un dispositivo con root. Para deshacerlo más adelante, usa Quitar de las aplicaciones del sistema en esta página; tus datos se mantienen. Si el texto de tu menú es distinto, el archivo del script sigue siendo correcto; solo apunta tu opción de ejecutar como root hacia él.</string>
     <string name="settings_systemize_dialog_error_title">No se pudo guardar el script</string>
     <string name="settings_systemize_dialog_error_hint">Puede faltar el acceso al almacenamiento. Concede el acceso a todos los archivos en la configuración e inténtalo de nuevo.</string>
 
@@ -2562,6 +2643,12 @@
     <string name="settings_root_script_dialog_output_heading">Salida del script</string>
     <string name="settings_root_script_dialog_reboot_hint">Reinicia para terminar y luego establece Argosy como tu lanzador predeterminado.</string>
     <string name="settings_root_script_dialog_reboot_button">Reiniciar ahora</string>
+    <string name="settings_root_script_dialog_unsystemize_reboot_hint">Reinicia para terminar. Después, Argosy funcionará como una app normal.</string>
+    <string name="settings_root_script_backup_title">¿Quitar de las apps del sistema?</string>
+    <string name="settings_root_script_backup_body">Si el paso a app normal falla, podrías perder las imágenes en caché y las partidas guardadas que no se hayan sincronizado.</string>
+    <string name="settings_root_script_backup_cancel_button">Cancelar</string>
+    <string name="settings_root_script_backup_export_note">Se hizo una copia de tus ajustes en %1$s.</string>
+    <string name="settings_root_script_backup_continue_button">Continuar</string>
     <string name="settings_root_script_step_open_retroid">Abre Settings > Advanced > Run script as Root</string>
     <string name="settings_root_script_step_open_ayn">Abre Settings > Advanced Settings > Run script as Root</string>
     <string name="settings_root_script_step_open_ayaneo">Abre Settings > Optimization Assistant > Root Script</string>
@@ -2653,6 +2740,8 @@
     <string name="settings_libretro_def_skip_duplicate_frames_subtitle">Reduce el uso de CPU omitiendo fotogramas sin cambios</string>
     <string name="settings_libretro_def_low_latency_audio_title">Audio de baja latencia</string>
     <string name="settings_libretro_def_low_latency_audio_subtitle">Reduce el retraso del audio para una respuesta más rápida</string>
+    <string name="settings_libretro_def_audio_latency_title">Latencia de audio</string>
+    <string name="settings_libretro_def_audio_latency_option_auto">Auto</string>
     <string name="settings_libretro_def_audio_volume_title">Volumen</string>
     <string name="settings_libretro_def_audio_volume_subtitle" formatted="false">Nivel de salida del emulador (100% es sin cambios)</string>
     <string name="settings_libretro_def_vsync_title">VSync</string>

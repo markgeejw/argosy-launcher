@@ -6,8 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import com.nendo.argosy.ui.theme.LocalMotionTier
-import com.nendo.argosy.ui.theme.MotionTier
+import com.nendo.argosy.ui.theme.reducedMotion
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -28,11 +27,16 @@ import com.nendo.argosy.ui.screens.running.RunningAppsScreen
 import com.nendo.argosy.ui.screens.library.LibraryScreen
 import com.nendo.argosy.ui.screens.media.MediaDetailScreen
 import com.nendo.argosy.ui.screens.media.MediaLibraryScreen
+import com.nendo.argosy.ui.screens.music.MUSIC_SETTINGS_SECTION
+import com.nendo.argosy.ui.screens.music.MusicScreen
 import com.nendo.argosy.ui.screens.doodle.DoodleScreen
+import com.nendo.argosy.ui.screens.musicstats.MusicStatsScreen
+import com.nendo.argosy.ui.screens.nowplaying.NowPlayingScreen
 import com.nendo.argosy.ui.screens.savetimeline.SaveTimelineScreen
 import com.nendo.argosy.ui.screens.search.SearchScreen
 import com.nendo.argosy.ui.screens.settings.ManagePinsScreen
 import com.nendo.argosy.ui.screens.settings.SettingsScreen
+import com.nendo.argosy.ui.screens.settings.SettingsSection
 import com.nendo.argosy.ui.screens.setup.SetupScreen
 import com.nendo.argosy.ui.screens.social.FeedEventDetailScreen
 import com.nendo.argosy.ui.screens.social.PostEditorScreen
@@ -57,16 +61,16 @@ fun NavGraph(
         }
     }
     val transitionOrigin = remember { NavTransitionOrigin() }
-    val reducedMotion = LocalMotionTier.current == MotionTier.Reduced
+    val reduced = reducedMotion()
     CompositionLocalProvider(LocalNavTransitionOrigin provides transitionOrigin) {
     NavHost(
         modifier = modifier.onGloballyPositioned { transitionOrigin.updateHost(it.boundsInWindow()) },
         navController = navController,
         startDestination = startDestination,
-        enterTransition = { navEnter(transitionOrigin, reducedMotion) },
-        exitTransition = { navExit(transitionOrigin, reducedMotion) },
-        popEnterTransition = { navPopEnter(transitionOrigin, reducedMotion) },
-        popExitTransition = { navPopExit(transitionOrigin, reducedMotion) }
+        enterTransition = { navEnter(transitionOrigin, reduced) },
+        exitTransition = { navExit(transitionOrigin, reduced) },
+        popEnterTransition = { navPopEnter(transitionOrigin, reduced) },
+        popExitTransition = { navPopExit(transitionOrigin, reduced) }
     ) {
         composable(Screen.FirstRun.route) {
             SetupScreen(
@@ -226,6 +230,14 @@ fun NavGraph(
             )
         }
 
+        composable(Screen.BuildingLibrary.route) {
+            com.nendo.argosy.ui.screens.buildinglibrary.BuildingLibraryScreen(
+                onBrowse = navigateToDefault,
+                onBack = { if (!navController.popBackStack()) navigateToDefault() },
+                onFinished = navigateToDefault
+            )
+        }
+
         composable(Screen.SaveSync.route) {
             com.nendo.argosy.ui.screens.savesync.SaveSyncScreen(
                 onBack = { if (!navController.popBackStack()) navigateToDefault() },
@@ -246,7 +258,8 @@ fun NavGraph(
         composable(route = Screen.Running.route) {
             RunningAppsScreen(
                 onBack = navigateToDefault,
-                onOpenGame = { gameId -> navController.navigate(Screen.GameDetail.createRoute(gameId)) }
+                onOpenGame = { gameId -> navController.navigate(Screen.GameDetail.createRoute(gameId)) },
+                onOpenNowPlaying = { navController.navigate(Screen.NowPlaying.route) }
             )
         }
 
@@ -305,6 +318,14 @@ fun NavGraph(
                 },
                 onOpenSaveTimeline = { timelineGameId ->
                     navController.navigate(Screen.SaveTimeline.createRoute(timelineGameId))
+                },
+                onOpenRAWebApiKeySettings = {
+                    navController.navigate(
+                        Screen.Settings.createRoute(
+                            section = com.nendo.argosy.ui.screens.settings.SettingsSection.RETRO_ACHIEVEMENTS.name,
+                            action = com.nendo.argosy.ui.screens.settings.SETTINGS_ACTION_RA_WEB_API_KEY
+                        )
+                    )
                 }
             )
         }
@@ -348,6 +369,27 @@ fun NavGraph(
                 onNavigateToLibrary = { libraryId ->
                     navController.navigate(Screen.MediaLibrary.createRoute(libraryId))
                 }
+            )
+        }
+
+        composable(Screen.Music.route) {
+            MusicScreen(
+                onBack = navigateToDefault,
+                onOpenNowPlaying = { navController.navigate(Screen.NowPlaying.route) },
+                onOpenMusicSettings = {
+                    navController.navigate(Screen.Settings.createRoute(section = MUSIC_SETTINGS_SECTION))
+                },
+                onOpenListening = { navController.navigate(Screen.MusicStats.route) },
+                onOpenRommSettings = {
+                    navController.navigate(Screen.Settings.createRoute(section = SettingsSection.ROMM.name))
+                }
+            )
+        }
+
+        composable(Screen.MusicStats.route) {
+            MusicStatsScreen(
+                onBack = { if (!navController.popBackStack()) navigateToDefault() },
+                onOpenNowPlaying = { navController.navigate(Screen.NowPlaying.route) }
             )
         }
 
@@ -500,6 +542,15 @@ fun NavGraph(
 
         composable(Screen.QuayPass.route) {
             QuayPassCheckInScreen(onBack = navigateToDefault)
+        }
+
+        composable(Screen.NowPlaying.route) {
+            NowPlayingScreen(
+                onBack = { if (!navController.popBackStack()) navigateToDefault() },
+                onOpenRommSettings = {
+                    navController.navigate(Screen.Settings.createRoute(section = SettingsSection.ROMM.name))
+                }
+            )
         }
     }
     }

@@ -9,7 +9,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -33,9 +32,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import com.nendo.argosy.R
+import androidx.compose.foundation.border
+import com.nendo.argosy.ui.common.LocalHighlightedRunningGame
 import com.nendo.argosy.ui.common.LocalOpenRunningGames
 import com.nendo.argosy.ui.common.LocalRunningGames
 import com.nendo.argosy.ui.common.RunningGamesUi
+import com.nendo.argosy.ui.components.nowplaying.NowPlayingPillSegment
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.util.clickableNoFocus
 import androidx.compose.material.icons.Icons
@@ -68,6 +70,7 @@ import com.nendo.argosy.hardware.toBatterySample
 import com.nendo.argosy.ui.theme.generated.ColorTokens
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import com.nendo.argosy.ui.theme.generated.MotionTokens
+import com.nendo.argosy.ui.theme.loopingFloat
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,6 +126,12 @@ val LocalArtworkScraping = androidx.compose.runtime.compositionLocalOf { false }
  * Whether the Activity page holds entries the player has not opened it to see.
  */
 val LocalActivityUnseen = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * Opens Now Playing from the status bar's now-playing segment. Each surface's host provides it;
+ * null hides the segment, which a host does while its control screen already shows Now Playing.
+ */
+val LocalOpenNowPlaying = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
 data class StatusBarItems(
     val clock: Boolean = true,
@@ -185,6 +194,26 @@ fun statusBarItemsOf(prefs: com.nendo.argosy.data.preferences.UserPreferences) =
  * Provides [LocalStatusBarItems] from [preferences] for a surface that renders outside ArgosyApp,
  * so its status bar follows the Interface toggles as they change.
  */
+/**
+ * Provides [LocalArtworkScraping] from the image cache's [progress] to [content]. Every surface
+ * that draws a [SystemStatusBar] outside `ArgosyApp` wraps it in this, or its caching icon never
+ * shows.
+ */
+@Composable
+fun ProvideArtworkScraping(
+    progress: kotlinx.coroutines.flow.StateFlow<com.nendo.argosy.data.cache.ImageCacheProgress>?,
+    content: @Composable () -> Unit
+) {
+    val scraping = if (progress == null) {
+        false
+    } else {
+        val state = progress.collectAsState()
+        val processing by remember(state) { androidx.compose.runtime.derivedStateOf { state.value.isProcessing } }
+        processing
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalArtworkScraping provides scraping, content = content)
+}
+
 @Composable
 fun ProvideStatusBarItems(
     preferences: kotlinx.coroutines.flow.Flow<com.nendo.argosy.data.preferences.UserPreferences>,
@@ -234,7 +263,22 @@ fun SystemStatusBar(
             } else ComponentDefaults.OverlayLegibility.scrimPaddingHorizDp.dp,
             vertical = if (scrim) Dimens.spacingSm else ComponentDefaults.OverlayLegibility.scrimPaddingVertDp.dp
         )
-    val content: @Composable (Modifier, Modifier) -> Unit = { clockModifier, itemModifier ->
+    val openNowPlaying = LocalOpenNowPlaying.current
+    val content: @Composable (Modifier, Modifier, Modifier) -> Unit = { clockModifier, itemModifier, segmentModifier ->
+        if (openNowPlaying != null) {
+            NowPlayingPillSegment(
+                onOpen = openNowPlaying,
+                textColor = effectiveColor,
+                textStyle = chromeTextStyle(
+                    MaterialTheme.typography.titleMedium,
+                    TypographyTokens.titleMedium,
+                    ComponentDefaults.FrostedSurface.chromeFontSizeSp.sp *
+                        ComponentDefaults.FrostedSurface.statusBatteryFontSizeRatio
+                ),
+                modifier = segmentModifier
+            )
+        }
+
         if (isScrapingArtwork) {
             ArtworkScrapeIndicator(color = effectiveColor, modifier = itemModifier)
         }
@@ -294,7 +338,7 @@ fun SystemStatusBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
                 ) {
-                    content(Modifier.weight(1f, fill = false), Modifier)
+                    content(Modifier.weight(1f, fill = false), Modifier, Modifier.weight(1f, fill = false))
                 }
             }
             indicators(Modifier)
@@ -305,7 +349,7 @@ fun SystemStatusBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
         ) {
-            content(Modifier.weight(1f, fill = false), Modifier)
+            content(Modifier.weight(1f, fill = false), Modifier, Modifier.weight(1f, fill = false))
             indicators(Modifier)
         }
     }
@@ -323,6 +367,8 @@ private fun RunningSlotStrip(running: RunningGamesUi, onOpen: () -> Unit) {
     val loaded = theme.focusAccent.copy(alpha = strip.loadedAlpha)
     val external = theme.textPrimary.copy(alpha = strip.externalAlpha)
     val description = stringResource(R.string.ui_status_bar_running_desc)
+    val highlighted = LocalHighlightedRunningGame.current
+    val ring = theme.textPrimary.takeIf { highlighted != null }
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(Dimens.radiusSm))
@@ -333,11 +379,13 @@ private fun RunningSlotStrip(running: RunningGamesUi, onOpen: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(unitGap)
     ) {
         running.slotUnits.forEach { unit ->
+            val picked = unit.gameId != null && unit.gameId == highlighted
             StripUnit(
                 width = strip.unitWidthDp.dp * unit.weight + unitGap * (unit.weight - 1),
-                color = loaded,
+                color = if (picked) theme.focusAccent else loaded,
                 shape = unitShape,
-                closingBase = theme.surfaceElevated.takeIf { unit.isClosing }
+                closingBase = theme.surfaceElevated.takeIf { unit.isClosing },
+                ring = ring.takeIf { picked }
             )
         }
         repeat(running.freeUnits) {
@@ -347,11 +395,13 @@ private fun RunningSlotStrip(running: RunningGamesUi, onOpen: () -> Unit) {
             if (index == 0 && (running.slotUnits.isNotEmpty() || running.freeUnits > 0)) {
                 Spacer(modifier = Modifier.width(strip.externalGapDp.dp - unitGap))
             }
+            val picked = unit.gameId != null && unit.gameId == highlighted
             StripUnit(
                 width = strip.unitWidthDp.dp,
-                color = external,
+                color = if (picked) theme.textPrimary else external,
                 shape = unitShape,
-                closingBase = theme.surfaceElevated.takeIf { unit.isClosing }
+                closingBase = theme.surfaceElevated.takeIf { unit.isClosing },
+                ring = ring.takeIf { picked }
             )
         }
     }
@@ -370,11 +420,19 @@ private fun ActivityUnseenDot() {
 }
 
 @Composable
-private fun StripUnit(width: Dp, color: Color, shape: RoundedCornerShape, closingBase: Color? = null) {
+internal fun StripUnit(
+    width: Dp,
+    color: Color,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier,
+    closingBase: Color? = null,
+    ring: Color? = null
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .width(width)
             .height(ComponentDefaults.RunningStrip.unitHeightDp.dp)
+            .then(if (ring != null) Modifier.border(Dimens.borderThin, ring, shape) else Modifier)
             .clip(shape)
             .then(
                 if (closingBase == null) {
@@ -410,14 +468,15 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawClosingStripes(
 @Composable
 private fun ArtworkScrapeIndicator(color: Color, modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "artworkScrape")
-    val alpha = transition.animateFloat(
+    val alpha = transition.loopingFloat(
         initialValue = 0.35f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(MotionTokens.Tween.pulseMs, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "artworkScrapeAlpha"
+        label = "artworkScrapeAlpha",
+        stillValue = 1f
     )
     Icon(
         imageVector = Icons.Outlined.Image,

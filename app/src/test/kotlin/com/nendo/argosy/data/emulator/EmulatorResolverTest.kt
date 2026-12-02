@@ -12,6 +12,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -235,6 +236,43 @@ class EmulatorResolverTest {
     }
 
     @Test
+    fun `a game's ad-hoc app beats an installed known platform default`() = runTest {
+        val adHocPackage = "com.custom.emulator"
+        coEvery { emulatorConfigDao.getByGameId(1L) } returns createConfig(
+            gameId = 1L,
+            packageName = adHocPackage,
+            displayName = "Custom Emu"
+        )
+        coEvery { emulatorConfigDao.getDefaultForPlatform(10L) } returns createConfig(
+            platformId = 10L,
+            packageName = nethersx2.packageName,
+            isDefault = true
+        )
+        stubDetectorWith(installedEmulator(nethersx2))
+        every { installedAppResolver.isAppInstalled(adHocPackage) } returns true
+
+        val def = resolver.resolveEmulatorForGame(1L, 10L, "ps2")
+
+        assertEquals(adHocPackage, def?.packageName)
+        assertEquals("Custom Emu", def?.displayName)
+    }
+
+    @Test
+    fun `a game's uninstalled ad-hoc app falls back to the platform default`() = runTest {
+        val adHocPackage = "com.custom.emulator"
+        coEvery { emulatorConfigDao.getByGameId(1L) } returns createConfig(gameId = 1L, packageName = adHocPackage)
+        coEvery { emulatorConfigDao.getDefaultForPlatform(10L) } returns createConfig(
+            platformId = 10L,
+            packageName = nethersx2.packageName,
+            isDefault = true
+        )
+        stubDetectorWith(installedEmulator(nethersx2))
+        every { installedAppResolver.isAppInstalled(adHocPackage) } returns false
+
+        assertEquals(nethersx2.packageName, resolver.getEmulatorPackageForGame(1L, 10L, "ps2"))
+    }
+
+    @Test
     fun `the preferred def comes back itself when another def shares its package`() = runTest {
         val shared = EmulatorRegistry.getAll()
             .groupBy { it.packageName }
@@ -308,6 +346,36 @@ class EmulatorResolverTest {
         val expected = SessionEmulator(duckstation.packageName, "duckstation")
         assertEquals(expected, resolver.resolveSessionEmulator(1L, 10L, "psx", ""))
         assertEquals(expected, resolver.resolveSessionEmulator(1L, 10L, "psx", "com.unknown.app"))
+    }
+
+    @Test
+    fun `a game overridden to an installed ad-hoc app launches ad-hoc`() = runTest {
+        val adHocPackage = "com.custom.emulator"
+        coEvery { emulatorConfigDao.getByGameId(1L) } returns createConfig(gameId = 1L, packageName = adHocPackage)
+        stubDetectorWith()
+        every { installedAppResolver.isAppInstalled(adHocPackage) } returns true
+
+        assertTrue(resolver.launchesAdHoc(1L, 10L, "psx"))
+    }
+
+    @Test
+    fun `a game overridden to a registry emulator does not launch ad-hoc`() = runTest {
+        coEvery { emulatorConfigDao.getByGameId(1L) } returns createConfig(gameId = 1L, packageName = duckstation.packageName)
+        stubDetectorWith(installedEmulator(duckstation))
+
+        assertFalse(resolver.launchesAdHoc(1L, 10L, "psx"))
+    }
+
+    @Test
+    fun `only a synthesized def counts as ad-hoc`() {
+        val synthesized = EmulatorRegistry.synthesizeAdHocEmulatorDef(
+            packageName = "com.custom.emulator",
+            displayName = "Custom Emu",
+            platformSlug = "psx"
+        )
+
+        assertTrue(EmulatorRegistry.isAdHoc(synthesized))
+        assertFalse(EmulatorRegistry.isAdHoc(duckstation))
     }
 
     @Test

@@ -490,6 +490,7 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_create(
     jobject shaderConfig,
     jfloat refreshRate,
     jboolean preferLowLatencyAudio,
+    jint audioLatencyMs,
     jboolean forceSoftwareTiming,
     jboolean enableMicrophone,
     jboolean skipDuplicateFrames,
@@ -540,6 +541,7 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_create(
             JavaUtils::shaderFromJava(env, shaderConfig),
             refreshRate,
             preferLowLatencyAudio,
+            audioLatencyMs,
             forceSoftwareTiming,
             enableMicrophone,
             skipDuplicateFrames,
@@ -831,6 +833,14 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setAudioVo
     jfloat volume
 ) {
     LibretroDroid::getInstance().setAudioVolume(volume);
+}
+
+JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setAudioLatency(
+    JNIEnv* env,
+    jclass obj,
+    jint latencyMs
+) {
+    LibretroDroid::getInstance().setAudioLatency(latencyMs);
 }
 
 JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setShaderConfig(

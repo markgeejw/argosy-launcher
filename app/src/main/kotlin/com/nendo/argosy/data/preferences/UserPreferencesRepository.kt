@@ -3,6 +3,8 @@ package com.nendo.argosy.data.preferences
 import com.nendo.argosy.data.cache.GradientPreset
 import com.nendo.argosy.data.emulator.LaunchOrigin
 import com.nendo.argosy.data.model.stream.StreamSettings
+import com.nendo.argosy.core.input.ControllerProfile
+import com.nendo.argosy.core.input.ControllerProfiles
 import com.nendo.argosy.core.input.SoundConfig
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import com.nendo.argosy.core.input.SoundType
@@ -102,10 +104,7 @@ class UserPreferencesRepository @Inject constructor(
             hapticStrength = controls.hapticStrength,
             soundEnabled = controls.soundEnabled,
             soundVolume = controls.soundVolume,
-            swapAB = controls.swapAB,
-            swapXY = controls.swapXY,
-            controllerLayout = controls.controllerLayout,
-            swapStartSelect = controls.swapStartSelect,
+            controllerProfiles = controls.controllerProfiles,
             selectLCombo = controls.selectLCombo,
             selectRCombo = controls.selectRCombo,
             menuWrapMode = controls.menuWrapMode,
@@ -157,6 +156,7 @@ class UserPreferencesRepository @Inject constructor(
             instantDownloadThresholdMb = storage.instantDownloadThresholdMb,
             stageDownloadsInternally = storage.stageDownloadsInternally,
             folderNameFromRom = storage.folderNameFromRom,
+            platformFoldersFromServer = storage.platformFoldersFromServer,
             gridDensity = display.gridDensity,
             libraryLayout = display.libraryLayout,
             libraryListStyle = display.libraryListStyle,
@@ -220,7 +220,9 @@ class UserPreferencesRepository @Inject constructor(
             ambientAudioVolume = controls.ambientAudioVolume,
             ambientAudioUri = controls.ambientAudioUri,
             ambientAudioShuffle = controls.ambientAudioShuffle,
+            ambientAudioRepeat = controls.ambientAudioRepeat,
             ambientAudioPlayInBackground = controls.ambientAudioPlayInBackground,
+            ambientAudioGameVolume = controls.ambientAudioGameVolume,
             gameDetailThemeEnabled = controls.gameDetailThemeEnabled,
             imageCachePath = sync.imageCachePath,
             screenDimmerEnabled = display.screenDimmerEnabled,
@@ -233,6 +235,7 @@ class UserPreferencesRepository @Inject constructor(
             videoWallpaperDelaySeconds = display.videoWallpaperDelaySeconds,
             videoWallpaperMuted = display.videoWallpaperMuted,
             uiScale = display.uiScale,
+            reduceAnimations = display.reduceAnimations,
             gripReserveMode = display.gripReserveMode,
             gripReservePercent = display.gripReservePercent,
             gripAutoControllers = display.gripAutoControllers,
@@ -365,6 +368,7 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun migrateLegacyDefaultPlatform(idForDisplayName: (String) -> Long?) =
         displayPrefs.migrateLegacyDefaultPlatform(idForDisplayName)
     suspend fun setUiScale(scale: Int) = displayPrefs.setUiScale(scale)
+    suspend fun setReduceAnimations(enabled: Boolean) = displayPrefs.setReduceAnimations(enabled)
     suspend fun setGripReserveEnabled(enabled: Boolean) = displayPrefs.setGripReserveEnabled(enabled)
     suspend fun setGripReservePercent(percent: Int) = displayPrefs.setGripReservePercent(percent)
     suspend fun setBackgroundBlur(blur: Int) = displayPrefs.setBackgroundBlur(blur)
@@ -542,16 +546,16 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setSoundVolume(volume: Int) = controlsPrefs.setSoundVolume(volume)
     suspend fun setSoundConfigs(configs: Map<SoundType, SoundConfig>) = controlsPrefs.setSoundConfigs(configs)
     suspend fun setSoundConfig(type: SoundType, config: SoundConfig?) = controlsPrefs.setSoundConfig(type, config)
-    suspend fun setSwapAB(enabled: Boolean) = controlsPrefs.setSwapAB(enabled)
-    suspend fun setSwapXY(enabled: Boolean) = controlsPrefs.setSwapXY(enabled)
-    suspend fun setControllerLayout(layout: String) = controlsPrefs.setControllerLayout(layout)
-    suspend fun setSwapStartSelect(enabled: Boolean) = controlsPrefs.setSwapStartSelect(enabled)
+    suspend fun editControllerProfile(controllerId: String?, change: (ControllerProfile) -> ControllerProfile) =
+        controlsPrefs.editControllerProfile(controllerId, change)
+    suspend fun forgetControllerProfile(controllerId: String) = controlsPrefs.forgetControllerProfile(controllerId)
     suspend fun setSelectLCombo(value: String) = controlsPrefs.setSelectLCombo(value)
     suspend fun setSelectRCombo(value: String) = controlsPrefs.setSelectRCombo(value)
     suspend fun setAmbientAudioEnabled(enabled: Boolean) = controlsPrefs.setAmbientAudioEnabled(enabled)
     suspend fun setAmbientAudioVolume(volume: Int) = controlsPrefs.setAmbientAudioVolume(volume)
     suspend fun setAmbientAudioUri(uri: String?) = controlsPrefs.setAmbientAudioUri(uri)
     suspend fun setAmbientAudioShuffle(shuffle: Boolean) = controlsPrefs.setAmbientAudioShuffle(shuffle)
+    suspend fun setAmbientAudioGameVolume(volume: Int) = controlsPrefs.setAmbientAudioGameVolume(volume)
     suspend fun setGameDetailThemeEnabled(enabled: Boolean) = controlsPrefs.setGameDetailThemeEnabled(enabled)
     suspend fun setMenuWrapMode(mode: MenuWrapMode) = controlsPrefs.setMenuWrapMode(mode)
     suspend fun setSelectSwapMode(mode: SelectSwapMode) = controlsPrefs.setSelectSwapMode(mode)
@@ -578,6 +582,7 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setStageDownloadsInternally(enabled: Boolean) = storagePrefs.setStageDownloadsInternally(enabled)
 
     suspend fun setFolderNameFromRom(enabled: Boolean) = storagePrefs.setFolderNameFromRom(enabled)
+    suspend fun setPlatformFoldersFromServer(enabled: Boolean) = storagePrefs.setPlatformFoldersFromServer(enabled)
     suspend fun setCustomBiosPath(path: String?) = storagePrefs.setCustomBiosPath(path)
     suspend fun setWeeklyIntegrityCheckEnabled(enabled: Boolean) = storagePrefs.setWeeklyIntegrityCheckEnabled(enabled)
     suspend fun setLastIntegrityCheckTime(timeMs: Long) = storagePrefs.setLastIntegrityCheckTime(timeMs)
@@ -773,6 +778,7 @@ data class BuiltinEmulatorSettings(
     val skipDuplicateFrames: Boolean = false,
     val lowLatencyAudio: Boolean = true,
     val audioVolume: Int = 100,
+    val audioLatencyMs: Int = com.nendo.argosy.core.emulator.AudioLatencySteps.AUTO_MS,
     val forceSoftwareTiming: Boolean = false,
     val rumbleEnabled: Boolean = true,
     val motionEnabled: Boolean = true,
@@ -862,6 +868,9 @@ data class BuiltinEmulatorSettings(
     val audioVolumeDisplay: String
         get() = "${audioVolume}%"
 
+    val audioLatencyDisplay: String
+        get() = com.nendo.argosy.core.emulator.AudioLatencySteps.tokenFor(audioLatencyMs)
+
     val fastForwardSpeedDisplay: String
         get() = "${fastForwardSpeed}x"
 
@@ -934,10 +943,7 @@ data class UserPreferences(
     val hapticStrength: Float = ControlsPreferences.DEFAULT_HAPTIC_STRENGTH,
     val soundEnabled: Boolean = false,
     val soundVolume: Int = 40,
-    val swapAB: Boolean = false,
-    val swapXY: Boolean = false,
-    val controllerLayout: String = "auto",
-    val swapStartSelect: Boolean = false,
+    val controllerProfiles: ControllerProfiles = ControllerProfiles(),
     val selectLCombo: String = "quick_menu",
     val selectRCombo: String = "quick_settings",
     val menuWrapMode: MenuWrapMode = MenuWrapMode.HARD_STOP,
@@ -972,6 +978,7 @@ data class UserPreferences(
     val instantDownloadThresholdMb: Int = 50,
     val stageDownloadsInternally: Boolean = true,
     val folderNameFromRom: Boolean = false,
+    val platformFoldersFromServer: Boolean = false,
     val gridDensity: GridDensity = GridDensity.NORMAL,
     val libraryLayout: LibraryLayout = LibraryLayout.GRID,
     val libraryListStyle: LibraryListStyle = LibraryListStyle.RELAXED,
@@ -1054,7 +1061,9 @@ data class UserPreferences(
     val ambientAudioVolume: Int = 50,
     val ambientAudioUri: String? = null,
     val ambientAudioShuffle: Boolean = false,
+    val ambientAudioRepeat: MusicRepeatMode = MusicRepeatMode.ALL,
     val ambientAudioPlayInBackground: Boolean = false,
+    val ambientAudioGameVolume: Int = ControlsPreferences.DEFAULT_AMBIENT_AUDIO_GAME_VOLUME,
     val gameDetailThemeEnabled: Boolean = false,
     val imageCachePath: String? = null,
     val screenDimmerEnabled: Boolean = true,
@@ -1065,6 +1074,7 @@ data class UserPreferences(
     val videoWallpaperDelaySeconds: Int = 3,
     val videoWallpaperMuted: Boolean = com.nendo.argosy.ui.theme.generated.ComponentDefaults.Background.videoWallpaperMuted,
     val uiScale: Int = 100,
+    val reduceAnimations: Boolean = false,
     val gripReserveMode: GripReserveMode = GripReserveMode.OFF,
     val gripReservePercent: Int = 35,
     val gripAutoControllers: com.nendo.argosy.domain.model.GripAutoControllers =

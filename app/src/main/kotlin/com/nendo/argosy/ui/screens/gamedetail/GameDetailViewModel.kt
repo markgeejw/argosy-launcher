@@ -33,6 +33,7 @@ import com.nendo.argosy.ui.components.TextEntryRow
 import com.nendo.argosy.ui.screens.gamedetail.components.MenuItem
 import com.nendo.argosy.ui.screens.gamedetail.components.MenuLayoutState
 import com.nendo.argosy.ui.screens.gamedetail.components.menuLayout
+import com.nendo.argosy.ui.screens.gamedetail.components.unlockedFirst
 import com.nendo.argosy.ui.screens.gamedetail.components.SaveStatusEvent
 import com.nendo.argosy.ui.screens.gamedetail.components.SaveStatusInfo
 import com.nendo.argosy.domain.usecase.cache.RepairImageCacheUseCase
@@ -74,6 +75,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import com.nendo.argosy.ui.common.toRunningGamesUi
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -149,12 +151,16 @@ class GameDetailViewModel @Inject constructor(
     private val appsRepository: com.nendo.argosy.data.repository.AppsRepository,
     private val runningGames: com.nendo.argosy.data.emulator.background.RunningGames,
     val runningGameMenu: com.nendo.argosy.ui.screens.running.RunningGameMenu,
-    streamLaunch: com.nendo.argosy.ui.screens.stream.StreamLaunchController.Factory
+    private val gameMusic: com.nendo.argosy.ui.screens.gamedetail.delegates.GameMusicDelegate,
+    streamLaunch: com.nendo.argosy.ui.screens.stream.StreamLaunchController.Factory,
+    achievementCommentsFactory: com.nendo.argosy.ui.common.achievements.AchievementCommentsController.Factory
 ) : ViewModel() {
 
     val siblingChoiceState = siblingChoice.state
 
     val streamLauncher = streamLaunch.create(viewModelScope)
+
+    val achievementComments = achievementCommentsFactory.create(viewModelScope)
 
     private val companionOwner = com.nendo.argosy.ui.dualscreen.SlotOwner.of("game.detail", this)
     private var isDescribing = false
@@ -241,6 +247,7 @@ class GameDetailViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         isDescribing = false
+        if (moreOptionsDelegate.state.value.showMoreOptions) showLaunchDisplayNumbers(false)
         releaseCompanionSlot()
         imageCacheManager.resumeBackgroundCaching()
         gameThemeAudio.exit(currentGameId)
@@ -420,7 +427,8 @@ class GameDetailViewModel @Inject constructor(
                     it.copy(
                         focusedScreenshotIndex = ssState.focusedScreenshotIndex,
                         showScreenshotViewer = ssState.showScreenshotViewer,
-                        viewerScreenshotIndex = ssState.viewerScreenshotIndex
+                        viewerScreenshotIndex = ssState.viewerScreenshotIndex,
+                        viewerVideoPaused = ssState.viewerVideoPaused
                     )
                 }
             }
@@ -470,6 +478,13 @@ class GameDetailViewModel @Inject constructor(
                 }
             }
         }
+
+        moreOptionsDelegate.state
+            .map { it.showMoreOptions }
+            .distinctUntilChanged()
+            .drop(1)
+            .onEach { showing -> showLaunchDisplayNumbers(showing && _uiState.value.launchDisplayNumbers.size > 1) }
+            .launchIn(viewModelScope)
 
         viewModelScope.launch {
             perGameSettingsDelegate.state.collect { pgState ->
@@ -576,6 +591,13 @@ class GameDetailViewModel @Inject constructor(
                 val gameId = currentGameId
                 val game = gameRepository.getById(gameId) ?: return
                 configureEmulatorUseCase.setForGame(gameId, game.platformId, game.platformSlug, selection.emulator)
+                loadGame(gameId)
+                perGameSettingsDelegate.refresh(gameId)
+            }
+            is PickerSelection.OtherApp -> {
+                val gameId = currentGameId
+                val game = gameRepository.getById(gameId) ?: return
+                configureEmulatorUseCase.setAdHocForGame(gameId, game.platformId, selection.app.packageName, selection.app.displayName)
                 loadGame(gameId)
                 perGameSettingsDelegate.refresh(gameId)
             }
@@ -828,7 +850,22 @@ class GameDetailViewModel @Inject constructor(
             observeGameFiles(gameId, game.platformSlug, game.localPath)
             observeGameEntity(gameId)
             observeActiveSave(gameId)
+            refreshGameMusic(gameId)
         }
+    }
+
+    private fun refreshGameMusic(gameId: Long) {
+        viewModelScope.launch {
+            val hasMusic = gameMusic.hasMusic(gameId)
+            if (currentGameId == gameId) _uiState.update { it.copy(hasGameMusic = hasMusic) }
+        }
+    }
+
+    private fun playGameMusic() {
+        toggleMoreOptions()
+        val gameId = currentGameId
+        val label = _uiState.value.game?.title
+        viewModelScope.launch { gameMusic.play(gameId, label) }
     }
 
     private fun observeGameFiles(gameId: Long, platformSlug: String, localPath: String?) {
@@ -989,10 +1026,9 @@ class GameDetailViewModel @Inject constructor(
     private fun refreshGalleryScreenshotsInBackground(gameId: Long, rommId: Long, downloadEnabled: Boolean) {
         viewModelScope.launch {
             val rows = romMRepository.refreshGalleryScreenshots(gameId, rommId, downloadEnabled) ?: return@launch
-            val screenshots = rows.toScreenshotPairs()
             _uiState.update { state ->
                 val game = state.game?.takeIf { it.id == gameId } ?: return@update state
-                state.copy(game = game.copy(screenshots = screenshots))
+                state.copy(game = game.copy(screenshots = screenshotEntries(game.videoPath, rows)))
             }
         }
     }
@@ -1374,11 +1410,14 @@ class GameDetailViewModel @Inject constructor(
         val targets = if (opening) launchDisplayTargets() else emptyList()
         _uiState.update { it.copy(launchDisplayNumbers = targets.map { target -> target.number }) }
         moreOptionsDelegate.toggleMoreOptions()
-        val dsm = com.nendo.argosy.DualScreenManagerHolder.instance
-        if (opening && targets.size > 1) {
-            dsm?.showScreenNumbers(com.nendo.argosy.hardware.DisplayBadgeSize.SMALL)
+    }
+
+    private fun showLaunchDisplayNumbers(show: Boolean) {
+        val dsm = com.nendo.argosy.DualScreenManagerHolder.instance ?: return
+        if (show) {
+            dsm.showScreenNumbers(com.nendo.argosy.hardware.DisplayBadgeSize.SMALL)
         } else {
-            dsm?.hideScreenNumbers()
+            dsm.hideScreenNumbers()
         }
     }
 
@@ -1399,7 +1438,8 @@ class GameDetailViewModel @Inject constructor(
             hasManageableFiles = state.hasManageableFiles,
             platformSlug = state.game?.platformSlug,
             launchDisplayCount = state.launchDisplayNumbers.size,
-            offersDownload = state.stream?.leads == true
+            offersDownload = state.stream?.leads == true,
+            hasMusic = state.hasGameMusic
         )
     }
 
@@ -1481,6 +1521,7 @@ class GameDetailViewModel @Inject constructor(
                 _uiState.value.game?.platformId?.let(onNavigateToPlatformSettings)
             }
             MoreOptionAction.RatingsStatus -> showRatingsStatusMenu()
+            MoreOptionAction.PlayMusic -> playGameMusic()
             MoreOptionAction.RateGame -> showRatingPicker(RatingType.OPINION)
             MoreOptionAction.SetDifficulty -> showRatingPicker(RatingType.DIFFICULTY)
             MoreOptionAction.SetProgress -> showRatingPicker(RatingType.PROGRESS)
@@ -1634,6 +1675,10 @@ class GameDetailViewModel @Inject constructor(
         screenshotDelegate.setCurrentScreenshotAsBackground(
             viewModelScope, currentGameId, _uiState.value.game?.screenshots ?: emptyList()
         ) { loadGame(currentGameId) }
+    }
+
+    fun toggleViewerVideoPlayback() {
+        screenshotDelegate.toggleViewerVideoPlayback(_uiState.value.game?.screenshots ?: emptyList())
     }
 
     // --- Save management delegate forwarding ---
@@ -1884,6 +1929,7 @@ class GameDetailViewModel @Inject constructor(
             val picker = pickerModalDelegate.state.value
             when {
                 perGameSettingsDelegate.state.value.showMemcardPicker -> movePerGameMemcardFocus(-1)
+                picker.showAppPicker -> pickerModalDelegate.moveAppPickerFocus(-1)
                 picker.showEmulatorPicker -> moveEmulatorPickerFocus(-1)
                 picker.showCorePicker -> moveCorePickerFocus(-1)
                 else -> movePerGameSettingsFocus(-1)
@@ -1895,6 +1941,7 @@ class GameDetailViewModel @Inject constructor(
             val picker = pickerModalDelegate.state.value
             when {
                 perGameSettingsDelegate.state.value.showMemcardPicker -> movePerGameMemcardFocus(1)
+                picker.showAppPicker -> pickerModalDelegate.moveAppPickerFocus(1)
                 picker.showEmulatorPicker -> moveEmulatorPickerFocus(1)
                 picker.showCorePicker -> moveCorePickerFocus(1)
                 else -> movePerGameSettingsFocus(1)
@@ -1918,6 +1965,7 @@ class GameDetailViewModel @Inject constructor(
             val picker = pickerModalDelegate.state.value
             when {
                 perGameSettingsDelegate.state.value.showMemcardPicker -> confirmPerGameMemcardSelection()
+                picker.showAppPicker -> pickerModalDelegate.confirmAppPickerSelection()
                 picker.showEmulatorPicker -> confirmEmulatorSelection()
                 picker.showCorePicker -> confirmCoreSelection()
                 else -> confirmPerGameSetting(onNavigateToPlatformSettings)
@@ -1929,6 +1977,7 @@ class GameDetailViewModel @Inject constructor(
             val picker = pickerModalDelegate.state.value
             when {
                 perGameSettingsDelegate.state.value.showMemcardPicker -> dismissPerGameMemcardPicker()
+                picker.showAppPicker -> pickerModalDelegate.dismissAppPicker()
                 picker.showEmulatorPicker -> dismissEmulatorPicker()
                 picker.showCorePicker -> dismissCorePicker()
                 else -> dismissPerGameSettings()
@@ -2014,9 +2063,9 @@ class GameDetailViewModel @Inject constructor(
 
     private fun screenshotCandidates(slot: ArtSlot): List<ArtCandidate> {
         if (!slot.pickerConfig.offersScreenshots) return emptyList()
-        return _uiState.value.game?.screenshots.orEmpty().map { shot ->
-            ArtCandidate(source = shot.cachedPath ?: shot.remoteUrl)
-        }
+        return _uiState.value.game?.screenshots.orEmpty()
+            .filterNot { it.isVideo }
+            .map { shot -> ArtCandidate(source = shot.cachedPath ?: shot.remoteUrl) }
     }
 
     fun setArtPickerQuery(query: String) = pickerModalDelegate.setArtPickerQuery(query)
@@ -2118,7 +2167,13 @@ class GameDetailViewModel @Inject constructor(
 
     fun dismissEmulatorPicker() = pickerModalDelegate.dismissEmulatorPicker()
     fun moveEmulatorPickerFocus(delta: Int) = pickerModalDelegate.moveEmulatorPickerFocus(delta)
-    fun confirmEmulatorSelection() = pickerModalDelegate.confirmEmulatorSelection()
+    fun confirmEmulatorSelection() {
+        viewModelScope.launch { pickerModalDelegate.confirmEmulatorSelection() }
+    }
+
+    fun showOtherAppPicker() {
+        viewModelScope.launch { pickerModalDelegate.showAppPicker() }
+    }
 
     fun showDiscPicker() { toggleMoreOptions(); playGame() }
     fun showVariantPickerFromMenu() {
@@ -2564,7 +2619,14 @@ class GameDetailViewModel @Inject constructor(
     }
 
     fun hideAchievementList() {
+        achievementComments.close()
         _uiState.update { it.copy(showAchievementList = false, achievementListFocusIndex = 0) }
+    }
+
+    fun openAchievementComments(index: Int = _uiState.value.achievementListFocusIndex) {
+        val achievement = _uiState.value.game?.achievements?.unlockedFirst()?.getOrNull(index) ?: return
+        _uiState.update { it.copy(achievementListFocusIndex = index) }
+        achievementComments.open(achievement)
     }
 
     fun moveAchievementListFocus(delta: Int) {
@@ -2662,6 +2724,7 @@ class GameDetailViewModel @Inject constructor(
         playOptionsDelegate.reset()
         screenshotDelegate.reset()
         siblingChoice.reset()
+        achievementComments.close()
         _uiState.update {
             it.copy(
                 showPermissionModal = false,
@@ -2720,6 +2783,7 @@ class GameDetailViewModel @Inject constructor(
                 pickerState.showDiscPicker -> { navigateDiscPicker(direction); InputResult.HANDLED }
                 pickerState.showArtPicker -> { moveArtPickerFocus(direction * pickerState.artPickerSlot.pickerConfig.columns); InputResult.HANDLED }
                 pickerState.showVariantPicker -> { pickerModalDelegate.moveVariantPickerFocus(direction); InputResult.HANDLED }
+                pickerState.showAppPicker -> { pickerModalDelegate.moveAppPickerFocus(direction); InputResult.HANDLED }
                 pickerState.showEmulatorPicker -> { moveEmulatorPickerFocus(direction); InputResult.HANDLED }
                 pickerState.showSteamLauncherPicker -> { moveSteamLauncherPickerFocus(direction); InputResult.HANDLED }
                 state.showAddToCollectionModal -> {
@@ -2771,7 +2835,7 @@ class GameDetailViewModel @Inject constructor(
                 state.showExtractionFailedPrompt -> { moveExtractionPromptFocus(-1); return InputResult.HANDLED }
                 pickerState.showFilePicker -> {
                     if (!pickerModalDelegate.moveFilePickerButtonFocus(-1)) {
-                        pickerModalDelegate.setFocusedFilePickerGroupCollapsed(collapse = true)
+                        pickerModalDelegate.collapseFocusedFilePickerFolder()
                     }
                     return InputResult.HANDLED
                 }
@@ -2812,7 +2876,7 @@ class GameDetailViewModel @Inject constructor(
                 state.showExtractionFailedPrompt -> { moveExtractionPromptFocus(1); return InputResult.HANDLED }
                 pickerState.showFilePicker -> {
                     if (!pickerModalDelegate.moveFilePickerButtonFocus(1)) {
-                        pickerModalDelegate.setFocusedFilePickerGroupCollapsed(collapse = false)
+                        pickerModalDelegate.expandFocusedFilePickerFolder()
                     }
                     return InputResult.HANDLED
                 }
@@ -2888,8 +2952,9 @@ class GameDetailViewModel @Inject constructor(
                 saveState.showStateReplaceAutoConfirmation -> confirmReplaceAutoWithSlot()
                 saveState.showScreenshotPreview -> dismissScreenshotPreview()
                 saveState.isVisible -> confirmSaveCacheSelection()
+                state.isViewerOnVideo -> toggleViewerVideoPlayback()
                 state.showScreenshotViewer -> closeScreenshotViewer()
-                state.showAchievementList -> {}
+                state.showAchievementList -> openAchievementComments()
                 state.showReviewList -> confirmReviewListSelection()
                 state.showPermissionModal -> return InputResult.HANDLED
                 state.showRatingPicker -> confirmRating()
@@ -2901,6 +2966,7 @@ class GameDetailViewModel @Inject constructor(
                 pickerState.showDiscPicker -> selectFocusedDisc()
                 pickerState.showArtPicker -> confirmArtPickerSelection()
                 pickerState.showVariantPicker -> confirmOrDownloadFocusedVariant()
+                pickerState.showAppPicker -> pickerModalDelegate.confirmAppPickerSelection()
                 pickerState.showEmulatorPicker -> confirmEmulatorSelection()
                 pickerState.showSteamLauncherPicker -> confirmSteamLauncherSelection()
                 state.showAddToCollectionModal -> confirmCollectionSelection()
@@ -2944,6 +3010,7 @@ class GameDetailViewModel @Inject constructor(
                 pickerState.showDiscPicker -> dismissDiscPicker()
                 pickerState.showArtPicker -> dismissArtPicker()
                 pickerState.showVariantPicker -> pickerModalDelegate.dismissVariantPicker()
+                pickerState.showAppPicker -> pickerModalDelegate.dismissAppPicker()
                 pickerState.showEmulatorPicker -> dismissEmulatorPicker()
                 pickerState.showSteamLauncherPicker -> dismissSteamLauncherPicker()
                 state.showPermissionModal -> dismissPermissionModal()
@@ -2978,6 +3045,7 @@ class GameDetailViewModel @Inject constructor(
             if (state.showPlayOptions) { dismissPlayOptions(); return InputResult.UNHANDLED }
             if (state.showMoreOptions) { toggleMoreOptions(); return InputResult.UNHANDLED }
             if (pickerState.showArtPicker) { pickerModalDelegate.dismissArtPicker(); return InputResult.UNHANDLED }
+            if (pickerState.showAppPicker) { pickerModalDelegate.dismissAppPicker(); return InputResult.UNHANDLED }
             if (pickerState.showEmulatorPicker) { dismissEmulatorPicker(); return InputResult.UNHANDLED }
             if (pickerState.showSteamLauncherPicker) { dismissSteamLauncherPicker(); return InputResult.UNHANDLED }
             if (state.showAddToCollectionModal) { dismissAddToCollectionModal(); return InputResult.UNHANDLED }
@@ -3012,7 +3080,10 @@ class GameDetailViewModel @Inject constructor(
             if (saveState.isVisible && !saveState.showRestoreConfirmation && !saveState.showRenameDialog && !saveState.showDeleteConfirmation && !saveState.showMigrateConfirmation && !saveState.showDeleteLegacyConfirmation) {
                 saveChannelTertiaryAction(); return InputResult.HANDLED
             }
-            if (state.showScreenshotViewer) { setCurrentScreenshotAsBackground(); return InputResult.HANDLED }
+            if (state.showScreenshotViewer) {
+                if (!state.isViewerOnVideo) setCurrentScreenshotAsBackground()
+                return InputResult.HANDLED
+            }
             if (state.downloadStatus == GameDownloadStatus.DOWNLOADED && state.game?.isBuiltInEmulator == true) { showPlayOptions(); return InputResult.HANDLED }
             if (state.hasSocialAccount && state.game?.igdbId != null) { togglePrivacy(); return InputResult.HANDLED }
             return InputResult.UNHANDLED

@@ -28,6 +28,7 @@ import com.nendo.argosy.ui.screens.settings.sections.RALayoutState
 import com.nendo.argosy.ui.screens.settings.sections.raFocusIndexOf
 import com.nendo.argosy.ui.screens.settings.sections.biosItemAtFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.SteamItem
+import com.nendo.argosy.ui.navigation.Screen
 import com.nendo.argosy.ui.screens.settings.sections.StorageItem
 import com.nendo.argosy.ui.screens.settings.sections.createStorageGamesLayoutInfo
 import com.nendo.argosy.ui.screens.settings.sections.createStorageLayoutInfo
@@ -116,8 +117,12 @@ private fun routeApplySectionExit(vm: SettingsViewModel, section: SettingsSectio
         SettingsSection.SHADER_STACK -> routeFlushShaderChain(vm)
         SettingsSection.STEAM_SETTINGS -> vm.cancelSteamQrAuth()
         SettingsSection.DRIVERS -> routeRefreshBuiltinGraphics(vm)
-        SettingsSection.SCREENS -> routeRefreshLaunchTargets(vm)
+        SettingsSection.SCREENS -> {
+            routeRefreshLaunchTargets(vm)
+            routeRefreshScreenPins(vm)
+        }
         SettingsSection.LAUNCH_TARGETS -> routeLeaveLaunchTargets(vm)
+        SettingsSection.EMULATOR_OPTIONS -> vm.emulatorOptionsDelegate.close()
         else -> {}
     }
 }
@@ -161,13 +166,17 @@ private fun routeApplySectionEntry(vm: SettingsViewModel, section: SettingsSecti
             vm.jellyfinDelegate.refreshMediaDirPath(vm.viewModelScope)
             vm.refreshJellyfinConnection()
         }
+        SettingsSection.NAVIDROME -> vm.checkNavidromeConnection()
         SettingsSection.PERMISSIONS -> vm.permissionsDelegate.refreshPermissions()
         SettingsSection.SHADER_STACK -> vm.shaderChainManager.loadChain(
             routeResolveShaderChainSettingsScope(vm._uiState.value).chainJson
         )
         SettingsSection.DRIVERS -> vm.driversDelegate.loadDrivers(vm.viewModelScope)
         SettingsSection.SCREENS -> routeRefreshScreens(vm)
-        SettingsSection.DISPLAYS -> routeRefreshLaunchTargets(vm)
+        SettingsSection.DISPLAYS -> {
+            routeRefreshLaunchTargets(vm)
+            routeRefreshScreenPins(vm)
+        }
         SettingsSection.LAUNCH_TARGETS -> routeEnterLaunchTargets(vm)
         SettingsSection.MANAGED_INSTALLERS -> vm.openManagedInstallers()
         else -> {}
@@ -232,13 +241,7 @@ internal fun routeShowEmulatorPicker(vm: SettingsViewModel, config: PlatformEmul
 }
 
 internal fun routeHandleVariantPickerItemTap(vm: SettingsViewModel, index: Int) {
-    if (vm._uiState.value.emulators.variantPickerFocusIndex == index) {
-        vm.confirmVariantSelection()
-    } else {
-        vm._uiState.update { state ->
-            state.copy(emulators = state.emulators.copy(variantPickerFocusIndex = index))
-        }
-    }
+    vm.emulatorDelegate.selectVariantAt(index)
 }
 
 internal fun routeDownloadCore(vm: SettingsViewModel, coreId: String) {
@@ -608,6 +611,16 @@ internal fun routeAdjustAmbientAudioVolume(vm: SettingsViewModel, delta: Int) {
         vm.hapticManager.vibrate(HapticPattern.BOUNDARY_HIT)
     }
     vm.ambientAudioDelegate.adjustVolume(vm.viewModelScope, delta)
+}
+
+internal fun routeAdjustAmbientAudioGameVolume(vm: SettingsViewModel, delta: Int) {
+    val levels = VolumeLevels.GAME_MUSIC
+    val currentIndex = levelIndexIn(vm.uiState.value.ambientAudio.gameVolume, levels)
+    val newIndex = (currentIndex + delta).coerceIn(0, levels.lastIndex)
+    if (newIndex == currentIndex && delta != 0) {
+        vm.hapticManager.vibrate(HapticPattern.BOUNDARY_HIT)
+    }
+    vm.ambientAudioDelegate.adjustGameVolume(vm.viewModelScope, delta)
 }
 
 internal fun routeCycleAmbientAudioVolume(vm: SettingsViewModel) {
@@ -1042,6 +1055,7 @@ internal fun routeSyncRomm(vm: SettingsViewModel) {
     vm.platformSyncQueue.enqueueLibrary(initializeFirst = false) {
         vm.viewModelScope.launch { vm.loadSettings() }
     }
+    vm._navigationEvents.tryEmit(SettingsViewModel.NavigationEvent(Screen.BuildingLibrary.route))
 }
 
 // --- Server / RA connection ---

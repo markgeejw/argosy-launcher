@@ -88,6 +88,7 @@
 
     <string name="gamedetail_section_description_heading">DESCRIÇÃO</string>
     <string name="gamedetail_section_screenshots_heading">CAPTURAS DE TELA</string>
+    <string name="gamedetail_section_screenshots_video_label">Vídeo de gameplay</string>
     <string name="gamedetail_section_related_heading">JOGOS RELACIONADOS</string>
     <string name="gamedetail_section_reviews_heading">AVALIAÇÕES</string>
     <string name="gamedetail_section_achievements_heading">CONQUISTAS</string>
@@ -201,11 +202,30 @@
     </plurals>
     <string name="gamedetail_achievement_list_footer_navigate">Navegar</string>
     <string name="gamedetail_achievement_list_footer_back">Voltar</string>
+    <string name="gamedetail_achievement_list_footer_comments">Comentários</string>
+    <string name="achievement_comments_heading">Comentários</string>
+    <string name="achievement_comments_loading">Carregando comentários...</string>
+    <string name="achievement_comments_empty">Ninguém comentou esta conquista ainda.</string>
+    <string name="achievement_comments_unavailable">Não foi possível alcançar o RetroAchievements.</string>
+    <string name="achievement_comments_retry">Tentar novamente</string>
+    <string name="achievement_comments_not_signed_in">Entre no RetroAchievements em Configurações para ler os comentários.</string>
+    <string name="achievement_comments_needs_key">Os comentários vêm do RetroAchievements e precisam da sua Chave Web API.</string>
+    <string name="achievement_comments_key_rejected">O RetroAchievements não aceitou a Chave Web API salva.</string>
+    <string name="achievement_comments_open_settings">Adicionar Chave Web API</string>
+    <string name="achievement_comments_enter_key">Digitar Chave Web API</string>
+    <string name="achievement_comments_key_field_label">Chave Web API</string>
+    <string name="achievement_comments_key_save">Salvar</string>
+    <string name="achievement_comments_key_checking">Verificando a chave com o RetroAchievements...</string>
+    <string name="achievement_comments_key_status_rejected">O RetroAchievements não aceitou esta chave.</string>
+    <string name="achievement_comments_key_status_unreachable">Não foi possível alcançar o RetroAchievements. Tente novamente.</string>
+    <string name="achievement_comments_back">Voltar</string>
 
     <string name="gamedetail_screenshot_viewer_position">%1$d / %2$d</string>
     <string name="gamedetail_screenshot_viewer_footer_navigate">Navegar</string>
     <string name="gamedetail_screenshot_viewer_footer_close">Fechar</string>
     <string name="gamedetail_screenshot_viewer_footer_set_background">Usar como plano de fundo</string>
+    <string name="gamedetail_screenshot_viewer_footer_play">Reproduzir</string>
+    <string name="gamedetail_screenshot_viewer_footer_pause">Pausar</string>
 
     <string name="gamedetail_option_item_current_description">Atual</string>
     <string name="gamedetail_option_item_value">[%1$s]</string>
@@ -306,6 +326,10 @@
     <!-- First row of the emulator picker. Verb phrase: falls back to whatever emulator the platform
          is set to use. -->
     <string name="gamedetail_emulator_picker_platform_default">Usar o padrão da plataforma</string>
+    <string name="gamedetail_emulator_picker_other_app">Outro app...</string>
+    <string name="gamedetail_emulator_picker_other_app_subtitle">Abrir este jogo com qualquer app instalado</string>
+    <string name="gamedetail_app_picker_title">Abrir %1$s com</string>
+    <string name="gamedetail_app_picker_intro">Escolha qualquer app instalado para este jogo. O restante da plataforma mantém o emulador dela.</string>
     <!-- Value beside the built-in emulator row. %1$s is the libretro core it runs for this game
          (an upstream name, never translated), %2$s the date and time that core build was
          published. "build" is a noun: the compiled release of the core. -->
@@ -401,6 +425,13 @@
     <string name="gamedetail_file_picker_expand_description">Expandir</string>
     <!-- Spoken description of the arrow on an open group heading. Verb: folds the group away. -->
     <string name="gamedetail_file_picker_collapse_description">Recolher</string>
+    <string name="gamedetail_file_picker_footer_fold">Expandir / Recolher</string>
+    <string name="gamedetail_file_picker_folder_select_description">Selecionar tudo na pasta</string>
+    <plurals name="gamedetail_file_picker_folder_file_count">
+        <item quantity="one">%1$d arquivo</item>
+        <item quantity="many">%1$d arquivos</item>
+        <item quantity="other">%1$d arquivos</item>
+    </plurals>
     <!-- Second line on a file row that is on the device and has been unticked. Verb phrase in the
          future: it will be erased when the changes are applied. -->
     <string name="gamedetail_file_picker_pending_remove">Será removido</string>
@@ -707,6 +738,7 @@
     <!-- Second line under that row when the device is offline, so strict mode cannot start. Verb
          phrase describing what is missing. -->
     <string name="gamedetail_play_options_new_hardcore_subtext_offline">Requer conexão com a internet</string>
+    <string name="gamedetail_play_options_hardcore_softcore_notice">As regras hardcore valem, mas o RetroAchievements registra esses desbloqueios como softcore até aprovar o Argosy para hardcore.</string>
 
     <!-- ================================= Rating picker ================================= -->
 

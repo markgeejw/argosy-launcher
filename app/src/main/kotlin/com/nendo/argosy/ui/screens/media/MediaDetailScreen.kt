@@ -366,14 +366,14 @@ private fun MediaSeriesPane(
                     onPlay = onPlay
                 )
 
-                uiState.isLoadingEpisodes -> Text(
+                uiState.isLoadingEpisodes || uiState.seasonsLoading -> Text(
                     text = stringResource(R.string.media_detail_episodes_loading),
                     style = MaterialTheme.typography.bodyMedium,
                     color = theme.textMute,
                     modifier = Modifier.fillMaxWidth().padding(Dimens.spacingLg)
                 )
 
-                episodesError != null -> MediaMessageState(
+                episodesError != null || uiState.seasonsUnavailable -> MediaMessageState(
                     icon = Icons.Outlined.Inbox,
                     title = stringResource(R.string.media_detail_episodes_error_title),
                     message = episodesError

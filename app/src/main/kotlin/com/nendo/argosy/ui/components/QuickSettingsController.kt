@@ -2,6 +2,7 @@ package com.nendo.argosy.ui.components
 
 import com.nendo.argosy.DualScreenManagerHolder
 import com.nendo.argosy.core.input.SoundType
+import com.nendo.argosy.data.preferences.ActiveControllerProfiles
 import com.nendo.argosy.data.preferences.ControlsPreferences
 import com.nendo.argosy.data.preferences.MenuWrapMode
 import com.nendo.argosy.data.preferences.ScreenOrientationMode
@@ -15,6 +16,8 @@ import com.nendo.argosy.hardware.DevicePerformanceResolver
 import com.nendo.argosy.hardware.DisplayRefreshController
 import com.nendo.argosy.hardware.FanController
 import com.nendo.argosy.hardware.HardwareStatsReader
+import com.nendo.argosy.hardware.LEDController
+import com.nendo.argosy.hardware.LedBrightnessSteps
 import com.nendo.argosy.hardware.PerformanceMode
 import com.nendo.argosy.hardware.PerformanceModeStore
 import com.nendo.argosy.hardware.VolumeController
@@ -108,12 +111,14 @@ private data class PageReadings(
  */
 class QuickSettingsController(
     private val preferencesRepository: UserPreferencesRepository,
+    private val activeControllerProfiles: ActiveControllerProfiles,
     private val brightnessController: BrightnessController,
     private val volumeController: VolumeController,
     private val performanceResolver: DevicePerformanceResolver,
     private val performanceStore: PerformanceModeStore,
     private val refreshController: DisplayRefreshController,
     private val hardwareStatsReader: HardwareStatsReader,
+    private val ledController: LEDController,
     socialRepository: SocialRepository,
     private val hapticManager: HapticFeedbackManager,
     private val soundManager: SoundFeedbackManager,
@@ -186,12 +191,13 @@ class QuickSettingsController(
         .distinctUntilChanged()
 
     val state: StateFlow<QuickSettingsState> = combine(
-        preferencesRepository.userPreferences,
+        combine(preferencesRepository.userPreferences, activeControllerProfiles.active, ::Pair),
         hudEnabled,
         socialRepository.connectionState,
         combine(device, levels, dualScreen, hardware, ::DeviceReadings),
         combine(power.state, activityWhileOpen, ::PageReadings)
-    ) { prefs, hud, social, (deviceSettings, displayLevels, screens, hardwareStats), (powerState, activityState) ->
+    ) { (prefs, activeController), hud, social, (deviceSettings, displayLevels, screens, hardwareStats), (powerState, activityState) ->
+        val controllerProfile = activeController.profile
         QuickSettingsState(
             themeMode = prefs.themeMode,
             screenOrientation = prefs.screenOrientation,
@@ -199,9 +205,9 @@ class QuickSettingsController(
             soundEnabled = prefs.soundEnabled,
             hapticEnabled = prefs.hapticEnabled,
             vibrationStrength = prefs.hapticStrength,
-            swapAB = prefs.swapAB,
-            swapXY = prefs.swapXY,
-            swapStartSelect = prefs.swapStartSelect,
+            swapAB = controllerProfile.swapAB,
+            swapXY = controllerProfile.swapXY,
+            swapStartSelect = controllerProfile.swapStartSelect,
             fanMode = deviceSettings.fanMode,
             fanSpeed = deviceSettings.fanSpeed,
             fanSupported = deviceSettings.fanSupported,
@@ -215,6 +221,9 @@ class QuickSettingsController(
             systemVolume = displayLevels.volume,
             screenBrightness = displayLevels.brightness,
             secondaryBrightness = displayLevels.secondaryBrightness,
+            ledAvailable = ledController.isAvailable,
+            ledEnabled = prefs.ambientLedEnabled,
+            ledBrightness = prefs.ambientLedBrightness / LedBrightnessSteps.MAX.toFloat(),
             isDualScreenActive = screens.active,
             isRolesSwapped = screens.rolesSwapped,
             hudEnabled = hud,
@@ -327,16 +336,34 @@ class QuickSettingsController(
         scope.launch { preferencesRepository.setHapticStrength(coerced) }
     }
 
+    fun setLedEnabled(enabled: Boolean) {
+        scope.launch { preferencesRepository.setAmbientLedEnabled(enabled) }
+    }
+
+    fun setLedBrightness(fraction: Float) {
+        val level = (fraction.coerceIn(0f, 1f) * LedBrightnessSteps.MAX).roundToInt()
+        scope.launch { preferencesRepository.setAmbientLedBrightness(level) }
+    }
+
+    private fun stepLed(state: QuickSettingsState, delta: Int): InputResult {
+        if (!state.ledEnabled) return InputResult.handled(SoundType.BOUNDARY)
+        val current = (state.ledBrightness * LedBrightnessSteps.MAX).roundToInt()
+        val next = LedBrightnessSteps.step(current, delta)
+        if (next == current) return InputResult.handled(SoundType.BOUNDARY)
+        scope.launch { preferencesRepository.setAmbientLedBrightness(next) }
+        return InputResult.HANDLED
+    }
+
     fun setSwapAB(enabled: Boolean) {
-        scope.launch { preferencesRepository.setSwapAB(enabled) }
+        scope.launch { activeControllerProfiles.setSwapAB(enabled) }
     }
 
     fun setSwapXY(enabled: Boolean) {
-        scope.launch { preferencesRepository.setSwapXY(enabled) }
+        scope.launch { activeControllerProfiles.setSwapXY(enabled) }
     }
 
     fun setSwapStartSelect(enabled: Boolean) {
-        scope.launch { preferencesRepository.setSwapStartSelect(enabled) }
+        scope.launch { activeControllerProfiles.setSwapStartSelect(enabled) }
     }
 
     fun setHudEnabled(enabled: Boolean) {
@@ -572,6 +599,7 @@ class QuickSettingsController(
                 delta,
                 ::setScreenOrientation
             )
+            QuickSettingsItem.Led -> stepLed(snapshot, delta)
             QuickSettingsItem.SystemVolume ->
                 stepVolume(snapshot.systemVolume, delta)
             QuickSettingsItem.UISounds ->
@@ -637,6 +665,11 @@ class QuickSettingsController(
             QuickSettingsItem.Accent -> {
                 val enabled = snapshot.primaryColor == null
                 setAccentEnabled(enabled)
+                InputResult.toggled(enabled, if (enabled) SoundType.TOGGLE else SoundType.SILENT)
+            }
+            QuickSettingsItem.Led -> {
+                val enabled = !snapshot.ledEnabled
+                setLedEnabled(enabled)
                 InputResult.toggled(enabled, if (enabled) SoundType.TOGGLE else SoundType.SILENT)
             }
             QuickSettingsItem.Haptic -> {

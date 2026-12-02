@@ -101,6 +101,19 @@ internal const val DRAWER_ACCOUNT_ROW_INDEX = 0
 internal const val DRAWER_NAV_ITEM_OFFSET = 1
 internal const val ACCOUNTS_SECTION_NAME = "ACCOUNTS"
 
+internal fun drawerRouteAt(items: List<DrawerItem>, focusIndex: Int): String? =
+    if (focusIndex == DRAWER_ACCOUNT_ROW_INDEX) {
+        Screen.Settings.createRoute(section = ACCOUNTS_SECTION_NAME)
+    } else {
+        items.getOrNull(focusIndex - DRAWER_NAV_ITEM_OFFSET)?.route
+    }
+
+internal fun drawerFocusIndexOf(items: List<DrawerItem>, route: String): Int? {
+    if (route == drawerRouteAt(items, DRAWER_ACCOUNT_ROW_INDEX)) return DRAWER_ACCOUNT_ROW_INDEX
+    val itemIndex = items.indexOfFirst { it.route == route }
+    return if (itemIndex >= 0) itemIndex + DRAWER_NAV_ITEM_OFFSET else null
+}
+
 data class DrawerState(
     val rommConnected: Boolean = false,
     val rommConnecting: Boolean = false,
@@ -152,11 +165,13 @@ data class NavRingState(
 private fun isNavRouteAvailable(
     route: String,
     socialConnected: Boolean,
-    mediaSignedIn: Boolean
+    mediaSignedIn: Boolean,
+    hasMusicSources: Boolean
 ): Boolean =
     when (route) {
         Screen.Social.route -> socialConnected
         Screen.MediaLibrary.route -> mediaSignedIn
+        Screen.Music.route -> hasMusicSources
         else -> true
     }
 
@@ -190,6 +205,7 @@ class ArgosyViewModel @Inject constructor(
     private val performanceModeStore: com.nendo.argosy.hardware.PerformanceModeStore,
     private val displayRefreshController: DisplayRefreshController,
     private val hardwareStatsReader: com.nendo.argosy.hardware.HardwareStatsReader,
+    private val ledController: com.nendo.argosy.hardware.LEDController,
     private val radioController: com.nendo.argosy.hardware.RadioController,
     private val platformSyncQueue: com.nendo.argosy.data.sync.PlatformSyncQueue,
     private val socialRepository: SocialRepository,
@@ -211,8 +227,15 @@ class ArgosyViewModel @Inject constructor(
     val permissionSheets: com.nendo.argosy.data.permissions.PermissionSheetController,
     private val powerActions: com.nendo.argosy.hardware.PowerActions,
     private val syncQueueManager: com.nendo.argosy.data.sync.SyncQueueManager,
-    private val activityHistory: com.nendo.argosy.core.notification.ActivityHistory
+    private val activityHistory: com.nendo.argosy.core.notification.ActivityHistory,
+    private val activeControllerProfiles: com.nendo.argosy.data.preferences.ActiveControllerProfiles,
+    musicLibrary: com.nendo.argosy.data.music.library.MusicLibrary
 ) : ViewModel() {
+
+    private val hasMusicSources: StateFlow<Boolean> = musicLibrary.configuredSources()
+        .map { it.isNotEmpty() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val runningGamesUi: StateFlow<com.nendo.argosy.ui.common.RunningGamesUi> = runningGames.state
         .map { it.toRunningGamesUi() }
@@ -308,11 +331,16 @@ class ArgosyViewModel @Inject constructor(
 
     fun refreshControllerDetection() = connectedControllerTracker.refresh()
 
-    fun triggerPostWizardSync() {
+    /**
+     * Starts the first library sync after setup. [onLibrarySyncQueued] runs on the main thread
+     * once a RomM sync is queued, and never when no server is connected.
+     */
+    fun triggerPostWizardSync(onLibrarySyncQueued: () -> Unit) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             romMRepository.initialize()
             if (romMRepository.isConnected()) {
                 platformSyncQueue.enqueueLibrary(initializeFirst = false)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onLibrarySyncQueued() }
             }
         }
     }
@@ -338,12 +366,12 @@ class ArgosyViewModel @Inject constructor(
 
     val uiState: StateFlow<ArgosyUiState> = combine(
         preferencesRepository.userPreferences,
-        connectedControllerTracker.activeLayout,
+        connectedControllerTracker.activePad,
         launcherStartup.complete,
         launcherStartup.status,
         setupStateRepository.needsSetup
-    ) { prefs, detectedLayout, startupDone, status, needsSetup ->
-        val glyphSwaps = prefs.buttonGlyphSwaps(detectedLayout)
+    ) { prefs, activePad, startupDone, status, needsSetup ->
+        val glyphSwaps = prefs.buttonGlyphSwaps(activePad)
         ArgosyUiState(
             setupIncomplete = needsSetup,
             isLoading = !startupDone,
@@ -370,12 +398,14 @@ class ArgosyViewModel @Inject constructor(
 
     val quickSettings = QuickSettingsController(
         preferencesRepository = preferencesRepository,
+        activeControllerProfiles = activeControllerProfiles,
         brightnessController = brightnessController,
         volumeController = volumeController,
         performanceResolver = performanceResolver,
         performanceStore = performanceModeStore,
         refreshController = displayRefreshController,
         hardwareStatsReader = hardwareStatsReader,
+        ledController = ledController,
         socialRepository = socialRepository,
         hapticManager = hapticManager,
         soundManager = soundManager,
@@ -448,7 +478,7 @@ class ArgosyViewModel @Inject constructor(
         get() {
             val socialConnected = socialRepository.connectionState.value is SocialConnectionState.Connected
             return allDrawerItems.filter {
-                isNavRouteAvailable(it.route, socialConnected, _isMediaSignedIn)
+                isNavRouteAvailable(it.route, socialConnected, _isMediaSignedIn, hasMusicSources.value)
             }
         }
 
@@ -458,11 +488,12 @@ class ArgosyViewModel @Inject constructor(
         socialRepository.connectionState,
         preferencesRepository.userPreferences,
         quickNavigationSource.enabled,
-        navBarVisibility.raised
-    ) { social, prefs, quickNavigation, raised ->
+        navBarVisibility.raised,
+        hasMusicSources
+    ) { social, prefs, quickNavigation, raised, musicSources ->
         val socialConnected = social is SocialConnectionState.Connected
         val pages = allDrawerItems.filter {
-            isNavRouteAvailable(it.route, socialConnected, prefs.isJellyfinSignedIn)
+            isNavRouteAvailable(it.route, socialConnected, prefs.isJellyfinSignedIn, musicSources)
         }
         val ring = if (quickNavigation) {
             NavRing.resolve(prefs.navRingRoutes).mapNotNull { token ->
@@ -523,6 +554,8 @@ class ArgosyViewModel @Inject constructor(
      */
     private val drawerNavLastIndex: Int get() = drawerItems.size
 
+    fun routeAtDrawerFocus(focusIndex: Int): String? = drawerRouteAt(drawerItems, focusIndex)
+
     fun initDrawerFocus(currentRoute: String?, parentRoute: String? = null) {
         var index = drawerItems.indexOfFirst { NavRing.routeMatches(it.route, currentRoute) }
         if (index < 0 && parentRoute != null) {
@@ -557,15 +590,9 @@ class ArgosyViewModel @Inject constructor(
             moveWrappedFocus(_navFocusIndex, 1, drawerNavLastIndex, uiState.value.menuWrapMode)
 
         override fun onConfirm(): InputResult {
-            val currentIndex = _navFocusIndex.value
-            if (currentIndex == DRAWER_ACCOUNT_ROW_INDEX) {
-                onNavigate(Screen.Settings.createRoute(section = ACCOUNTS_SECTION_NAME))
-                return InputResult.HANDLED
-            }
-            val itemIndex = currentIndex - DRAWER_NAV_ITEM_OFFSET
-            if (itemIndex in drawerItems.indices) {
-                Log.d("ArgosyViewModel", "Navigating to drawer item: ${drawerItems[itemIndex].route}")
-                onNavigate(drawerItems[itemIndex].route)
+            routeAtDrawerFocus(_navFocusIndex.value)?.let { route ->
+                Log.d("ArgosyViewModel", "Navigating to drawer item: $route")
+                onNavigate(route)
             }
             return InputResult.HANDLED
         }

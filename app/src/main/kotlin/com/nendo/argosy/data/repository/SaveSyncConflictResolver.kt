@@ -11,6 +11,7 @@ import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.data.sync.ConflictInfo
 import com.nendo.argosy.data.sync.CorruptZipException
+import com.nendo.argosy.data.sync.LiveSavePath
 import com.nendo.argosy.data.sync.SaveArchiver
 import com.nendo.argosy.data.sync.SavePathResolver
 import com.nendo.argosy.data.sync.platform.SaveContext
@@ -92,18 +93,19 @@ class SaveSyncConflictResolver @Inject constructor(
                             return@withContext SaveSyncResult.Error("Failed to place save: $reason")
                         }
                     } else if (game != null && gciConfig != null) {
+                        val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(game.id, game.platformId, game.platformSlug)
                         val placed = gciSaveHandler.extractDownload(
                             tempFile,
                             SaveContext(
                                 config = gciConfig,
                                 romPath = game.localPath,
                                 saveId = game.saveId ?: game.titleId,
-                                emulatorPackage = null,
+                                emulatorPackage = emulatorPackage,
                                 gameId = game.id,
                                 gameTitle = game.title,
                                 platformSlug = game.platformSlug,
                                 emulatorId = resolution.emulatorId,
-                                basePathOverride = savePathResolver.gciBaseOverride(gciConfig, game.id, game.platformSlug)
+                                basePathOverride = savePathResolver.gciBaseOverride(gciConfig, game.id, game.platformSlug, emulatorPackage)
                             )
                         )
                         placedPath = placed.targetPath?.takeIf { placed.success }
@@ -193,9 +195,9 @@ class SaveSyncConflictResolver @Inject constructor(
             gameId, resolvedEmulatorId, SaveSyncApiClient.syncKeyOf(channelName), ownerUserId
         )
 
-        val cachedPath = syncEntity?.localSavePath?.takeIf { path ->
-            saveHandlerRegistry.isValidCachedSavePath(game.platformSlug, path) && fal.exists(path)
-        }
+        val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(gameId, game.platformId, game.platformSlug)
+        val cachedPath = LiveSavePath.forPackage(syncEntity, emulatorPackage)
+            ?.takeIf { path -> saveHandlerRegistry.isValidCachedSavePath(game.platformSlug, path) && fal.exists(path) }
         if (cachedPath != null) {
             val saveId = game.saveId ?: game.titleId
             if (saveId != null) saveHandlerRegistry.getFolderHandler(game.platformSlug)?.namedArchiveRoots(cachedPath, saveId)
@@ -205,7 +207,6 @@ class SaveSyncConflictResolver @Inject constructor(
             Logger.debug(TAG, "[SaveSync] findLocalSavePath gameId=$gameId | Cached path stale on disk, re-discovering")
         }
 
-        val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(gameId, game.platformId, game.platformSlug)
         val coreName = apiClient.get().resolveCoreForGame(game, resolvedEmulatorId)
 
         return savePathResolver.discoverSavePath(

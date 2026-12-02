@@ -148,6 +148,7 @@ class ArgosyActivity : ComponentActivity() {
     @Inject lateinit var screenCaptureManager: ScreenCaptureManager
     @Inject lateinit var displayAffinityHelper: DisplayAffinityHelper
     @Inject lateinit var permissionHelper: com.nendo.argosy.util.PermissionHelper
+    @Inject lateinit var slotRegistry: com.nendo.argosy.libretro.slot.SlotRegistry
     @Inject lateinit var gameActionsDelegate: GameActionsDelegate
     @Inject lateinit var platformSyncQueue: com.nendo.argosy.data.sync.PlatformSyncQueue
     @Inject lateinit var gameThemeAudioCoordinator: com.nendo.argosy.ui.audio.GameThemeAudioCoordinator
@@ -326,6 +327,7 @@ class ArgosyActivity : ComponentActivity() {
                 steamRepository = steamRepository,
                 playSessionTracker = playSessionTracker,
                 permissionHelper = permissionHelper,
+                slotRegistry = slotRegistry,
                 repairImageCacheUseCase = repairImageCacheUseCase,
                 downloadFileStatusRepository = downloadFileStatusRepository,
                 gradientExtractionDelegate = gradientExtractionDelegate,
@@ -423,15 +425,19 @@ class ArgosyActivity : ComponentActivity() {
                             val preferences = dualScreenManager.preferencesRepository.userPreferences
                             com.nendo.argosy.ui.input.ProvideButtonGlyphs(
                                 preferences,
-                                connectedControllerTracker.activeLayout
+                                connectedControllerTracker.activePad
                             ) {
                                 com.nendo.argosy.ui.components.ProvideStatusBarItems(preferences) {
                                     val ownDisplay = androidx.compose.ui.platform.LocalView.current.display?.displayId
                                     val playerDisplay by dualScreenManager.mediaPlayerDisplay.collectAsState()
-                                    com.nendo.argosy.ui.dualscreen.PresentationSlotContent(
-                                        slot.onDisplay(ownDisplay, gameDisplay.value, playerDisplay),
-                                        showsNotifications = true
-                                    )
+                                    com.nendo.argosy.ui.components.ProvideArtworkScraping(
+                                        dualScreenManager.imageCacheManager.progress
+                                    ) {
+                                        com.nendo.argosy.ui.dualscreen.PresentationSlotContent(
+                                            slot.onDisplay(ownDisplay, gameDisplay.value, playerDisplay),
+                                            showsNotifications = true
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -557,9 +563,7 @@ class ArgosyActivity : ComponentActivity() {
                     event.keyCode,
                     event.action,
                     event.repeatCount,
-                    sessionStateStore.getSwapAB(),
-                    sessionStateStore.getSwapXY(),
-                    sessionStateStore.getSwapStartSelect()
+                    event.deviceId
                 )
             }
             return true
@@ -582,7 +586,7 @@ class ArgosyActivity : ComponentActivity() {
             Logger.verbose(TAG) { "dispatchKeyEvent: LOCAL handling key=${event.keyCode}" }
         }
         if (event.action == KeyEvent.ACTION_DOWN) {
-            ambientAudioManager.resumeFromSuspend()
+            ambientAudioManager.resumeFromLauncherInput()
         }
         if (gamepadInputHandler.handleKeyEvent(event)) {
             return true
@@ -597,7 +601,7 @@ class ArgosyActivity : ComponentActivity() {
         if (pointerGuard.consumes(event)) return true
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             val dimmed = isMediaDimmed()
-            ambientAudioManager.resumeFromSuspend()
+            ambientAudioManager.resumeFromLauncherInput()
             if (::dualScreenManager.isInitialized) {
                 dualScreenManager.notifyUserActivity("mainTouchDown")
             }
@@ -661,9 +665,7 @@ class ArgosyActivity : ComponentActivity() {
                 keyCode,
                 KeyEvent.ACTION_DOWN,
                 if (isRepeat) 1 else 0,
-                sessionStateStore.getSwapAB(),
-                sessionStateStore.getSwapXY(),
-                sessionStateStore.getSwapStartSelect()
+                android.view.KeyCharacterMap.VIRTUAL_KEYBOARD
             )
             return
         }

@@ -229,6 +229,17 @@ object MigrationRegistry {
         Migration_222_223,
         Migration_223_224,
         Migration_224_225,
+        Migration_225_226,
+        Migration_226_227,
+        Migration_227_228,
+        Migration_228_229,
+        Migration_229_230,
+        Migration_230_231,
+        Migration_231_232,
+        Migration_232_233,
+        Migration_233_234,
+        Migration_234_235,
+        Migration_235_236,
     )
 
     val ARRAY: Array<Migration> = ALL.toTypedArray()

@@ -2,6 +2,8 @@ package com.nendo.argosy.ui.screens.settings
 
 import androidx.annotation.StringRes
 import com.nendo.argosy.R
+import com.nendo.argosy.data.launcher.DroidDeckLauncher
+import com.nendo.argosy.data.launcher.GameNativeLauncher
 import com.nendo.argosy.data.model.PrivilegedReach
 import com.nendo.argosy.data.model.PrivilegedRoute
 import com.nendo.argosy.ui.common.BuiltinCoreSummary
@@ -101,6 +103,7 @@ enum class SettingsSection {
     SYNC_SETTINGS,
     STEAM_SETTINGS,
     JELLYFIN,
+    NAVIDROME,
     NETWORK_BLUETOOTH,
     RETRO_ACHIEVEMENTS,
     STORAGE,
@@ -140,6 +143,7 @@ enum class SettingsSection {
     CORE_MANAGEMENT,
     CORE_OPTIONS,
     PLATFORM_DETAIL,
+    EMULATOR_OPTIONS,
     SOCIAL,
     PERMISSIONS,
     DRIVERS,
@@ -335,6 +339,7 @@ data class DisplayState(
     val videoWallpaperDelaySeconds: Int = 3,
     val videoWallpaperMuted: Boolean = com.nendo.argosy.ui.theme.generated.ComponentDefaults.Background.videoWallpaperMuted,
     val uiScale: Int = 100,
+    val reduceAnimations: Boolean = false,
     val gripReserveMode: GripReserveMode = GripReserveMode.OFF,
     val gripReservePercent: Int = GRIP_RESERVE_DEFAULT_PERCENT,
     val gripAutoControllers: com.nendo.argosy.domain.model.GripAutoControllers =
@@ -365,6 +370,8 @@ data class DisplayState(
     val appsLaunchTarget: EmulatorDisplayTarget = EmulatorDisplayTarget.DEFAULT,
     val launchTargetScreens: LaunchTargetScreens = LaunchTargetScreens(),
     val launchTargetSetCount: Int = 0,
+    val navigationMenu: NavigationMenuChoices = NavigationMenuChoices(),
+    val dockPin: com.nendo.argosy.domain.model.DockPin = com.nendo.argosy.domain.model.DockPin.CONTROL,
     val screens: List<ScreenAssignment> = emptyList(),
     val screenRoleModalOpen: Boolean = false,
     val screenRoleModalFocus: Int = 0,
@@ -383,6 +390,29 @@ data class DisplayState(
 
     val selectedIconPackIndex: Int
         get() = iconPackOptions.indexOf(iconPack).coerceAtLeast(0)
+}
+
+data class NavigationMenuScreen(val key: String, val number: Int)
+
+/**
+ * The attached set's navigation menu pin beside the screens it can name, numbered as the screen
+ * badges number them.
+ */
+data class NavigationMenuChoices(
+    val pin: com.nendo.argosy.domain.model.NavigationMenuPin =
+        com.nendo.argosy.domain.model.NavigationMenuPin.Control,
+    val screens: List<NavigationMenuScreen> = emptyList()
+) {
+    val options: List<com.nendo.argosy.domain.model.NavigationMenuPin>
+        get() = listOf(
+            com.nendo.argosy.domain.model.NavigationMenuPin.Control,
+            com.nendo.argosy.domain.model.NavigationMenuPin.Presentation
+        ) + screens.map { com.nendo.argosy.domain.model.NavigationMenuPin.Panel(it.key) }
+
+    fun numberOf(pin: com.nendo.argosy.domain.model.NavigationMenuPin): Int? {
+        val panel = pin as? com.nendo.argosy.domain.model.NavigationMenuPin.Panel ?: return null
+        return screens.firstOrNull { it.key == panel.screenKey }?.number
+    }
 }
 
 /**
@@ -437,6 +467,7 @@ data class ControlsState(
     val swapAB: Boolean = false,
     val swapXY: Boolean = false,
     val swapStartSelect: Boolean = false,
+    val controllerProfileSaved: Boolean = false,
     val selectLCombo: String = "quick_menu",
     val selectRCombo: String = "quick_settings",
     val hasUsageStatsPermission: Boolean = false,
@@ -494,6 +525,7 @@ data class ManagedInstallerRow(
     val updateAvailable: Boolean,
     val tagAtInstall: String?,
     val latestSeenTag: String?,
+    val includePrereleases: Boolean = false,
     val imeEnabled: Boolean = false,
     val imeActive: Boolean = false
 )
@@ -581,6 +613,7 @@ data class SoundState(
 data class AmbientAudioState(
     val enabled: Boolean = false,
     val volume: Int = 50,
+    val gameVolume: Int = ControlsPreferences.DEFAULT_AMBIENT_AUDIO_GAME_VOLUME,
     val shuffle: Boolean = false,
     val gameDetailThemeEnabled: Boolean = false,
     val currentTrackName: String? = null,
@@ -600,7 +633,6 @@ data class EmulatorState(
     val showEmulatorPicker: Boolean = false,
     val emulatorPickerInfo: EmulatorPickerInfo? = null,
     val emulatorPickerFocusIndex: Int = 0,
-    val emulatorPickerSelectedIndex: Int? = null,
     val showSavePathModal: Boolean = false,
     val savePathModalInfo: SavePathModalInfo? = null,
     val savePathModalFocusIndex: Int = 0,
@@ -693,6 +725,16 @@ data class LaunchArgsModalState(
 )
 
 sealed interface RootScriptDialogState {
+    data class ConfirmBackup(
+        val script: com.nendo.argosy.data.model.RootScript,
+        val backupPath: String,
+        val focusIndex: Int = CANCEL_FOCUS
+    ) : RootScriptDialogState {
+        companion object {
+            const val CANCEL_FOCUS = 0
+            const val CONTINUE_FOCUS = 1
+        }
+    }
     data class Running(val script: com.nendo.argosy.data.model.RootScript) : RootScriptDialogState
     data class Finished(
         val result: com.nendo.argosy.data.model.RootScriptResult,
@@ -772,6 +814,7 @@ data class BuiltinVideoState(
     val framesEnabled: Boolean = false,
     val lowLatencyAudio: Boolean = true,
     val audioVolume: String = "100%",
+    val audioLatency: String = com.nendo.argosy.core.emulator.AudioLatencySteps.AUTO_TOKEN,
     val vsync: Boolean = true,
     val rewindEnabled: Boolean = true,
     val rewindSpeed: String = "1x",
@@ -1062,6 +1105,8 @@ data class StorageState(
     val instantDownloadThresholdMb: Int = 50,
     val stageDownloadsInternally: Boolean = true,
     val folderNameFromRom: Boolean = false,
+    val platformFoldersFromServer: Boolean = false,
+    val showFolderNameSwitchConfirm: FolderNameSwitchInfo? = null,
     val availableSpace: Long = 0,
     val hasAllFilesAccess: Boolean = false,
     val platformConfigs: List<PlatformStorageConfig> = emptyList(),
@@ -1274,6 +1319,11 @@ data class PlayTimeState(
 data class PlayTimeDeleteConfirm(
     val gameId: Long,
     val gameTitle: String
+)
+
+data class FolderNameSwitchInfo(
+    val useServerNames: Boolean,
+    val gameCount: Int
 )
 
 data class PlatformMigrationInfo(
@@ -1563,7 +1613,6 @@ data class NotInstalledSteamLauncher(
 )
 
 data class SteamSettingsState(
-    val gnInstalled: Boolean = false,
     val gnStoragePath: String? = null,
 
     val gameNativeSyncDirs: Map<com.nendo.argosy.data.launcher.GameNativeSyncFolder, String> = emptyMap(),
@@ -1605,7 +1654,10 @@ data class SteamSettingsState(
     val selectedLauncherPackage: String? = null,
     val variantPickerInfo: VariantPickerInfo? = null,
     val variantPickerFocusIndex: Int = 0
-)
+) {
+    val gnInstalled: Boolean get() = installedLaunchers.any { it.packageName == GameNativeLauncher.packageName }
+    val droidDeckInstalled: Boolean get() = installedLaunchers.any { it.packageName == DroidDeckLauncher.packageName }
+}
 
 /**
  * Everything the Jellyfin section renders. [quickConnectRequested] is set once the connection
@@ -1658,6 +1710,34 @@ data class JellyfinState(
 ) {
     val hasServer: Boolean get() = serverUrl.isNotBlank()
     val hasQuickConnectCode: Boolean get() = quickConnectRequested && quickConnectCode.isNotBlank()
+}
+
+enum class NavidromeConnectionStatus { UNKNOWN, CHECKING, CONNECTED, FAILED }
+
+data class NavidromeState(
+    val serverUrl: String = "",
+    val configuring: Boolean = false,
+    val configUrl: String = "",
+    val configFocusField: Int? = null,
+    val configError: String? = null,
+    val isSignedIn: Boolean = false,
+    val userName: String = "",
+    val serverVersion: String? = null,
+    val showLoginForm: Boolean = false,
+    val loginUsername: String = "",
+    val loginPassword: String = "",
+    val loginFocusField: Int? = null,
+    val isSigningIn: Boolean = false,
+    val signInError: String? = null,
+    val showSignOutConfirm: Boolean = false,
+    val connectionStatus: NavidromeConnectionStatus = NavidromeConnectionStatus.UNKNOWN,
+    val connectionError: String? = null
+) {
+    val hasServer: Boolean get() = serverUrl.isNotBlank()
+
+    override fun toString(): String =
+        "NavidromeState(serverUrl=$serverUrl, isSignedIn=$isSignedIn, userName=$userName, " +
+            "connectionStatus=$connectionStatus)"
 }
 
 data class UpdateCheckState(
@@ -1990,6 +2070,7 @@ data class SettingsUiState(
     val ambientAudio: AmbientAudioState = AmbientAudioState(),
     val emulators: EmulatorState = EmulatorState(),
     val platformDetail: PlatformDetailState = PlatformDetailState(),
+    val emulatorOptions: EmulatorOptionsState = EmulatorOptionsState(),
     val builtinVideo: BuiltinVideoState = BuiltinVideoState(),
     val builtinControls: BuiltinControlsState = BuiltinControlsState(),
     val coreManagement: CoreManagementState = CoreManagementState(),
@@ -2004,6 +2085,7 @@ data class SettingsUiState(
     val syncSettings: SyncSettingsState = SyncSettingsState(),
     val steam: SteamSettingsState = SteamSettingsState(),
     val jellyfin: JellyfinState = JellyfinState(),
+    val navidrome: NavidromeState = NavidromeState(),
     val retroAchievements: RASettingsState = RASettingsState(),
     val clientCert: ClientCertState = ClientCertState(),
     val accounts: AccountsState = AccountsState(),

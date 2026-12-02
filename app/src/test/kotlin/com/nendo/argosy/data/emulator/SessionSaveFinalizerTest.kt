@@ -112,6 +112,21 @@ class SessionSaveFinalizerTest {
     }
 
     @Test
+    fun `a game with no save on a shared card settles with nothing to save`() = runTest {
+        coEvery {
+            saveCacheManager.cacheCurrentSave(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns SaveCacheManager.CacheResult.Absent
+
+        val outcome = finalizer.finalize(input)
+
+        assertEquals(SessionSaveOutcome.NothingToSave, outcome)
+        assertTrue(outcome.isSettled)
+        coVerify(exactly = 0) { activeSaveRepository.activateCache(any(), any()) }
+        coVerify(exactly = 0) { saveCacheDao.clearAllDirtyFlags(any(), any()) }
+        coVerify(exactly = 0) { useCase(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `an upload links the cache row, clears the channel and drops queued uploads`() = runTest {
         val serverTime = Instant.parse("2026-10-01T00:00:00Z")
         syncReturns(SyncSaveOnSessionEndUseCase.Result.Uploaded(rommSaveId = 9L, serverTimestamp = serverTime))

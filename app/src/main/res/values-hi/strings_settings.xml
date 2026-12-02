@@ -107,6 +107,8 @@
     <!-- ===== Interface section ===== -->
 
     <string name="settings_interface_ui_scale_title">UI स्केल</string>
+    <string name="settings_interface_reduced_motion">कम मोशन</string>
+    <string name="settings_interface_reduced_motion_subtitle">धीमे डिवाइस पर बेहतर प्रदर्शन के लिए एनिमेशन, वीडियो प्रीव्यू और लूप होने वाले इफ़ेक्ट बंद करता है</string>
     <string name="settings_interface_compact_footer_title">कॉम्पैक्ट फ़ुटर</string>
     <string name="settings_interface_compact_footer_subtitle">पतली कंट्रोल गाइड बार का उपयोग करें</string>
     <string name="settings_interface_hide_system_nav_bar_title">सिस्टम नेविगेशन बार छिपाएँ</string>
@@ -174,6 +176,8 @@
     <string name="settings_installers_variant_universal">यूनिवर्सल</string>
     <string name="settings_storage_folder_name_from_rom_title">फ़ोल्डर का नाम ROM पर रखें</string>
     <string name="settings_storage_folder_name_from_rom_subtitle">गेम के फ़ोल्डर का नाम उसकी मुख्य ROM फ़ाइल पर रखें, एक्सटेंशन सहित, ताकि दूसरे फ़्रंटएंड उसे पहचान सकें। यह नए डाउनलोड पर लागू होता है।</string>
+    <string name="settings_storage_platform_folders_from_server_title">सर्वर के फ़ोल्डर नाम इस्तेमाल करें</string>
+    <string name="settings_storage_platform_folders_from_server_subtitle">हर प्लैटफ़ॉर्म फ़ोल्डर का नाम वैसा रखें जैसा आपका RomM सर्वर रखता है, ताकि यह लाइब्रेरी सर्वर के ढांचे से मेल खाए।</string>
     <string name="settings_installers_add_error_invalid">यह GitHub रिपॉज़िटरी लिंक नहीं है</string>
     <string name="settings_installers_add_error_duplicate">यह रिपॉज़िटरी पहले से सूची में है</string>
     <string name="settings_installers_subtitle_installed">इंस्टॉल है: %1$s</string>
@@ -192,6 +196,8 @@
     <string name="settings_installers_ime_enable_subtitle">Android कीबोर्ड को सिस्टम सेटिंग से ही चालू करने देता है</string>
     <string name="settings_installers_ime_select_title">सक्रिय कीबोर्ड चुनें</string>
     <string name="settings_installers_ime_select_subtitle">इसे टाइप करने वाला कीबोर्ड बनाएँ</string>
+    <string name="settings_installers_prereleases_title">प्री-रिलीज़ शामिल करें</string>
+    <string name="settings_installers_prereleases_subtitle">सबसे नए होने पर बीटा और नाइटली बिल्ड इंस्टॉल करें</string>
 
     <string name="settings_navigation_controller_layout_title">कंट्रोलर लेआउट</string>
     <string name="settings_navigation_controller_layout_auto">ऑटो</string>
@@ -205,6 +211,8 @@
     <string name="settings_navigation_swap_xy_subtitle">कॉन्टेक्स्ट मेनू और सेकेंडरी एक्शन बदलें</string>
     <string name="settings_navigation_swap_start_select_title">Start/Select बदलें</string>
     <string name="settings_navigation_swap_start_select_subtitle">Start और Select बटन के काम आपस में बदलें</string>
+    <string name="settings_navigation_forget_controller_title">इस कंट्रोलर को भूलें</string>
+    <string name="settings_navigation_forget_controller_subtitle">इस कंट्रोलर को डिफ़ॉल्ट लेआउट और बटन अदला-बदली पर वापस लाएँ</string>
     <string name="settings_navigation_ignore_controller_touchpad_title">गेम में टचपैड अनदेखा करें</string>
     <string name="settings_navigation_ignore_controller_touchpad_subtitle">गेम चलते समय कंट्रोलर का टचपैड लॉन्चर पर क्लिक नहीं कर सकता</string>
 
@@ -281,6 +289,15 @@
     <string name="settings_displays_display_roles_auto">ऑटो</string>
     <string name="settings_displays_display_roles_standard">कम्पैनियन स्क्रीन</string>
     <string name="settings_displays_display_roles_swapped">मुख्य स्क्रीन</string>
+    <string name="settings_displays_navigation_menu_title">नेविगेशन मेन्यू</string>
+    <string name="settings_displays_navigation_menu_subtitle">वह स्क्रीन जिस पर मेन्यू खुलता है। कंट्रोलर कंट्रोल स्क्रीन को ही चलाता रहता है।</string>
+    <string name="settings_displays_navigation_menu_control">कंट्रोल स्क्रीन</string>
+    <string name="settings_displays_navigation_menu_presentation">प्रेज़ेंटेशन स्क्रीन</string>
+    <string name="settings_displays_navigation_menu_screen">स्क्रीन %1$d</string>
+    <string name="settings_displays_dock_title">ऐप डॉक</string>
+    <string name="settings_displays_dock_subtitle">प्रेज़ेंटेशन स्क्रीन पर डॉक सिर्फ़ टच से चलता है।</string>
+    <string name="settings_displays_dock_control">कंट्रोल स्क्रीन</string>
+    <string name="settings_displays_dock_presentation">प्रेज़ेंटेशन स्क्रीन</string>
 
     <string name="settings_displays_screens_title">स्क्रीन व्यवस्था</string>
     <string name="settings_displays_screens_subtitle">हर जुड़ी स्क्रीन को एक काम सौंपें</string>
@@ -550,7 +567,7 @@
     <string name="settings_ra_logout_title_busy">लॉगआउट हो रहा है...</string>
     <string name="settings_ra_logout_subtitle">RetroAchievements से साइन आउट करें</string>
     <string name="settings_ra_web_api_key_title">वेब API की (वैकल्पिक)</string>
-    <string name="settings_ra_web_api_key_subtitle">यह आपके RetroAchievements कंट्रोल पैनल के Keys सेक्शन में मिलेगी। इससे रीकैप तेज़ और ज़्यादा विस्तृत होते हैं।</string>
+    <string name="settings_ra_web_api_key_subtitle">यह आपके RetroAchievements कंट्रोल पैनल के Keys सेक्शन में मिलेगी। इससे रीकैप तेज़ और ज़्यादा विस्तृत होते हैं, और अचीवमेंट के कमेंट दिखते हैं।</string>
     <string name="settings_ra_web_api_key_value_not_set">सेट नहीं है</string>
     <string name="settings_ra_web_api_key_value_saved_short">सेव है</string>
     <string name="settings_ra_web_api_key_value_rejected">की अस्वीकार हुई</string>
@@ -579,6 +596,7 @@
     <string name="settings_ra_play_mode_subtitle_ask">लॉन्च पर कैज़ुअल और हार्डकोर में से चुनने को कहें</string>
     <string name="settings_ra_play_mode_subtitle_casual">सेव स्टेट, चीट और रिवाइंड की अनुमति देता है। सॉफ्टकोर उपलब्धियाँ अर्जित करें।</string>
     <string name="settings_ra_play_mode_subtitle_hardcore">सेव स्टेट, चीट और रिवाइंड बंद करता है। हार्डकोर उपलब्धियाँ अर्जित करें।</string>
+    <string name="settings_ra_play_mode_subtitle_hardcore_softcore_unlocks">सेव स्टेट, चीट और रिवाइंड बंद करता है। जब तक RetroAchievements Argosy को हार्डकोर के लिए मंज़ूरी नहीं देता, वह अनलॉक को सॉफ्टकोर के रूप में दर्ज करता है।</string>
     <string name="settings_ra_play_mode_subtitle_default">गेम लॉन्च करते समय पसंदीदा मोड</string>
 
     <string name="settings_ra_section_retroarch">RETROARCH</string>
@@ -718,6 +736,9 @@
 
     <string name="settings_about_systemize_title">भारी एमुलेटर पर क्रैश रोकें</string>
     <string name="settings_about_systemize_subtitle">जब कोई भारी एमुलेटर ज़्यादातर RAM का उपयोग करता है तो Argosy फ़ोर्स-क्लोज़ हो सकता है। यह Argosy को सिस्टम ऐप बना देता है ताकि इसे अब बंद न किया जाए। रूट चाहिए।</string>
+    <string name="settings_about_unsystemize_title">सिस्टम ऐप से हटाएँ</string>
+    <string name="settings_about_unsystemize_subtitle">Argosy को फिर से सामान्य ऐप बनाता है ताकि इसे अनइंस्टॉल किया जा सके। आपके गेम, सेव और सेटिंग बनी रहती हैं। रूट और रीबूट चाहिए।</string>
+    <string name="settings_about_system_image_subtitle">इस डिवाइस के Android में Argosy पहले से सिस्टम ऐप के रूप में शामिल है, इसलिए यह भारी एमुलेटर के दौरान भी चलता रहता है।</string>
     <string name="settings_about_restart_title">Argosy रीस्टार्ट करें</string>
     <string name="settings_about_restart_subtitle">लॉन्चर बंद करके फिर से खोलें</string>
 
@@ -817,6 +838,7 @@
     <string name="settings_music_toggle_title">बैकग्राउंड संगीत</string>
     <string name="settings_music_toggle_subtitle">लॉन्चर उपयोग करते समय संगीत चलाएँ</string>
     <string name="settings_music_volume_title">वॉल्यूम</string>
+    <string name="settings_music_game_volume_title">गेम में संगीत वॉल्यूम</string>
 
     <string name="settings_music_playlist_title">संगीत प्लेलिस्ट</string>
     <string name="settings_music_playlist_empty">कोई ट्रैक नहीं</string>
@@ -1274,8 +1296,8 @@
     <string name="settings_steam_reset_library_title">Steam लाइब्रेरी रीसेट करें</string>
     <string name="settings_steam_reset_library_subtitle">सभी सिंक किए गए Steam गेम हटाएँ</string>
 
-    <string name="settings_steam_gn_required_title">GameNative आवश्यक है</string>
-    <string name="settings_steam_gn_required_message">Steam गेम GameNative, DroidDeck या GameHub के ज़रिए इंस्टॉल और लॉन्च होते हैं। आगे बढ़ने से पहले इनमें से कोई एक ऐप इंस्टॉल करें।</string>
+    <string name="settings_steam_gn_required_title">GameNative या DroidDeck आवश्यक है</string>
+    <string name="settings_steam_gn_required_message">Steam गेम GameNative या DroidDeck के ज़रिए इंस्टॉल और लॉन्च होते हैं। आगे बढ़ने से पहले इनमें से कोई एक ऐप इंस्टॉल करें।</string>
     <string name="settings_steam_gn_required_action">GameNative इंस्टॉल करें</string>
 
     <string name="settings_steam_login_title">Steam में लॉग इन करें</string>
@@ -1784,6 +1806,65 @@
     <string name="settings_platform_builtin_saves_subtitle">सेव स्टेट और फ़ोल्डर ओवरराइड</string>
     <string name="settings_platform_core_options_title">कोर विकल्प</string>
     <string name="settings_platform_core_options_subtitle">इस प्लेटफ़ॉर्म के लिए प्रति-कोर सेटिंग्स</string>
+    <string name="settings_platform_emulator_options_title">एमुलेटर विकल्प</string>
+    <string name="settings_platform_emulator_options_subtitle">कॉन्फ़िग फ़ाइलें और उनके मान</string>
+
+    <!-- ===== Emulator options submenu ===== -->
+    <string name="settings_emulator_options_header">एमुलेटर विकल्प</string>
+    <string name="settings_emulator_options_section_access">एक्सेस</string>
+    <string name="settings_emulator_options_emulator">एमुलेटर</string>
+    <string name="settings_emulator_options_loading">कॉन्फ़िग फ़ाइलें पढ़ी जा रही हैं</string>
+    <string name="settings_emulator_options_unsupported_title">समर्थित नहीं</string>
+    <string name="settings_emulator_options_unsupported_message">Argosy इस एमुलेटर की कॉन्फ़िग फ़ाइलें नहीं पढ़ता</string>
+    <string name="settings_emulator_options_failed_title">कॉन्फ़िग फ़ाइलें पढ़ी नहीं जा सकीं</string>
+    <string name="settings_emulator_options_failed_retry">फिर से कोशिश करें</string>
+    <string name="settings_emulator_options_data_folder">डेटा फ़ोल्डर</string>
+    <string name="settings_emulator_options_data_folder_none">कोई स्टोरेज वॉल्यूम नहीं मिला</string>
+    <string name="settings_emulator_options_read_access">पढ़ने की एक्सेस</string>
+    <string name="settings_emulator_options_read_none">कोई नहीं</string>
+    <string name="settings_emulator_options_route_file_access">सीधी फ़ाइल एक्सेस</string>
+    <string name="settings_emulator_options_route_alt_access">वैकल्पिक फ़ाइल एक्सेस</string>
+    <string name="settings_emulator_options_route_root">रूट</string>
+    <string name="settings_emulator_options_route_app_data_shell">शेल एक्सेस</string>
+    <string name="settings_emulator_options_editing">संपादन</string>
+    <string name="settings_emulator_options_edit_available">रूट के ज़रिए उपलब्ध</string>
+    <string name="settings_emulator_options_edit_needs_root">रूट ज़रूरी है</string>
+    <string name="settings_emulator_options_driver_system">सिस्टम ड्राइवर</string>
+    <string name="settings_emulator_options_edit_probe_failed">रूट सुरक्षा जाँच में विफल रहा</string>
+    <string name="settings_emulator_options_no_access_title">पढ़ने की एक्सेस नहीं</string>
+    <string name="settings_emulator_options_no_access_message">Argosy इस एमुलेटर का डेटा फ़ोल्डर नहीं पढ़ सकता</string>
+    <string name="settings_emulator_options_file_read">पढ़ी गई</string>
+    <string name="settings_emulator_options_file_missing">मौजूद नहीं</string>
+    <string name="settings_emulator_options_file_blocked">पढ़ी नहीं जा सकती</string>
+    <string name="settings_emulator_options_file_modified">%1$s को बदली गई</string>
+    <string name="settings_emulator_options_value_default">डिफ़ॉल्ट</string>
+    <string name="settings_emulator_options_value_with_default">%1$s (डिफ़ॉल्ट)</string>
+    <string name="settings_emulator_options_value_hidden">छिपा हुआ</string>
+    <string name="settings_emulator_options_value_unknown">अज्ञात</string>
+    <string name="settings_emulator_options_other_keys_title">अन्य कुंजियाँ</string>
+    <plurals name="settings_emulator_options_other_keys_count">
+        <item quantity="one">%d कुंजी</item>
+        <item quantity="other">%d कुंजियाँ</item>
+    </plurals>
+    <string name="settings_emulator_options_footer_files">फ़ाइलें</string>
+    <string name="settings_emulator_options_edit_applying">बदलाव लागू हो रहा है</string>
+    <string name="settings_emulator_options_option_blocked">%1$s (%2$s)</string>
+    <string name="settings_emulator_options_undo_title">बदलाव पूर्ववत करें</string>
+    <string name="settings_emulator_options_undo_subtitle">%1$s को पहले जैसा करें</string>
+    <string name="settings_emulator_options_edit_confirm_title">एमुलेटर बंद करें?</string>
+    <string name="settings_emulator_options_edit_confirm_message">सेटिंग्स बदलने के लिए Argosy %1$s को बंद करता है। चल रहे गेम की बिना सहेजी प्रगति खो जाती है।</string>
+    <string name="settings_emulator_options_edit_confirm_action">बंद करें और बदलें</string>
+    <string name="settings_emulator_options_edit_failed_title">%1$s नहीं बदला जा सका</string>
+    <string name="settings_emulator_options_edit_failed_not_allowed">यह मान यहाँ मान्य नहीं है</string>
+    <string name="settings_emulator_options_edit_failed_no_route">सेटिंग्स बदलने के लिए रूट चाहिए</string>
+    <string name="settings_emulator_options_edit_failed_missing">सेटिंग्स फ़ाइल नहीं मिली</string>
+    <string name="settings_emulator_options_edit_failed_unreadable">सेटिंग्स फ़ाइल पढ़ी नहीं जा सकी</string>
+    <string name="settings_emulator_options_edit_failed_running">एमुलेटर बंद नहीं हुआ</string>
+    <string name="settings_emulator_options_edit_failed_write">सेटिंग्स फ़ाइल लिखी नहीं जा सकी</string>
+    <string name="settings_emulator_options_edit_failed_verify">बदलाव टिका नहीं, फ़ाइल पहले जैसी कर दी गई</string>
+    <string name="settings_emulator_options_edit_failed_no_backup">पूर्ववत करने के लिए कोई सहेजी गई प्रति नहीं बची</string>
+    <string name="settings_emulator_options_edit_failed_changed_since">एमुलेटर ने तब से यह सेटिंग बदल दी है</string>
+    <string name="settings_emulator_options_edit_failed_game_running">इस एमुलेटर में एक गेम चल रहा है। पहले गेम बंद करें</string>
 
     <string name="settings_platform_stat_total_games">लाइब्रेरी में गेम</string>
     <string name="settings_platform_stat_downloaded">डाउनलोड किए गए</string>
@@ -2441,7 +2522,6 @@
     <!-- ===== Jellyfin settings delegate (Settings > delegates > JellyfinSettingsDelegate) ===== -->
 
     <string name="settings_jellyfin_delegate_config_error_empty">सर्वर एड्रेस डालें</string>
-    <string name="settings_jellyfin_delegate_config_error_scheme">एड्रेस http:// या https:// से शुरू होना चाहिए</string>
     <string name="settings_jellyfin_delegate_signin_error_empty">अपना यूज़रनेम और पासवर्ड डालें</string>
 
     <!-- ===== Server settings delegate (Settings > delegates > ServerSettingsDelegate) ===== -->
@@ -2475,7 +2555,7 @@
     <string name="settings_systemize_dialog_detected_device">पहचाना गया डिवाइस: %1$s</string>
     <string name="settings_systemize_dialog_next_steps_heading">अगले कदम</string>
     <string name="settings_systemize_dialog_step_format">%1$d. %2$s</string>
-    <string name="settings_systemize_dialog_success_footnote">रूटेड डिवाइस चाहिए। यह बदलाव पूर्ववत किया जा सकता है: \"Argosy Systemize\" नाम का Magisk मॉड्यूल हटाएँ और रीबूट करें। अगर आपके मेनू में शब्द अलग हैं, तो भी स्क्रिप्ट फ़ाइल सही है - बस अपने run-as-root विकल्प को उसी पर सेट करें।</string>
+    <string name="settings_systemize_dialog_success_footnote">रूटेड डिवाइस चाहिए। बाद में इसे पूर्ववत करने के लिए इसी पेज पर \"सिस्टम ऐप से हटाएँ\" का उपयोग करें, आपका डेटा बना रहता है। अगर आपके मेनू में शब्द अलग हैं, तो भी स्क्रिप्ट फ़ाइल सही है - बस अपने run-as-root विकल्प को उसी पर सेट करें।</string>
     <string name="settings_systemize_dialog_error_title">स्क्रिप्ट सेव नहीं हो सकी</string>
     <string name="settings_systemize_dialog_error_hint">स्टोरेज एक्सेस गुम हो सकता है। सेटअप में सभी फ़ाइलों तक एक्सेस दें और फिर से कोशिश करें।</string>
 
@@ -2490,6 +2570,12 @@
     <string name="settings_root_script_dialog_output_heading">स्क्रिप्ट आउटपुट</string>
     <string name="settings_root_script_dialog_reboot_hint">पूरा करने के लिए रीबूट करें, फिर Argosy को अपना डिफ़ॉल्ट लॉन्चर सेट करें।</string>
     <string name="settings_root_script_dialog_reboot_button">अभी रीबूट करें</string>
+    <string name="settings_root_script_dialog_unsystemize_reboot_hint">पूरा करने के लिए रीबूट करें। इसके बाद Argosy एक सामान्य ऐप की तरह चलेगा।</string>
+    <string name="settings_root_script_backup_title">सिस्टम ऐप्स से हटाएँ?</string>
+    <string name="settings_root_script_backup_body">अगर सामान्य ऐप में बदलना विफल हुआ, तो कैश की गई इमेज और बिना सिंक हुए सेव खो सकते हैं।</string>
+    <string name="settings_root_script_backup_cancel_button">रद्द करें</string>
+    <string name="settings_root_script_backup_export_note">आपकी सेटिंग्स का बैकअप %1$s में ले लिया गया है।</string>
+    <string name="settings_root_script_backup_continue_button">जारी रखें</string>
     <string name="settings_root_script_step_open_retroid">Settings > Advanced > Run script as Root खोलें</string>
     <string name="settings_root_script_step_open_ayn">Settings > Advanced Settings > Run script as Root खोलें</string>
     <string name="settings_root_script_step_open_ayaneo">Settings > Optimization Assistant > Root Script खोलें</string>
@@ -2580,6 +2666,8 @@
     <string name="settings_libretro_def_skip_duplicate_frames_subtitle">बिना बदले फ्रेम छोड़कर CPU उपयोग कम करें</string>
     <string name="settings_libretro_def_low_latency_audio_title">लो लेटेंसी ऑडियो</string>
     <string name="settings_libretro_def_low_latency_audio_subtitle">बेहतर रिस्पॉन्स के लिए ऑडियो देरी कम करें</string>
+    <string name="settings_libretro_def_audio_latency_title">ऑडियो लेटेंसी</string>
+    <string name="settings_libretro_def_audio_latency_option_auto">ऑटो</string>
     <string name="settings_libretro_def_audio_volume_title">वॉल्यूम</string>
     <string name="settings_libretro_def_audio_volume_subtitle" formatted="false">एमुलेटर आउटपुट स्तर (100% असंशोधित है)</string>
     <string name="settings_libretro_def_vsync_title">VSync</string>

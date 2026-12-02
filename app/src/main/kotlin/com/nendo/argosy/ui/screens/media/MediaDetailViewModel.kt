@@ -525,16 +525,17 @@ class MediaDetailViewModel @Inject constructor(
 
     private fun observeSeasons(seriesId: String) {
         seasonsJob = viewModelScope.launch {
+            _uiState.update { it.seasonsRefreshStarted() }
+            launch {
+                val arrived = seriesDelegate.refreshSeasons(seriesId)
+                if (seriesId != loadedItemId) return@launch
+                _uiState.update { it.seasonsRefreshEnded(arrived) }
+            }
             seriesDelegate.seasonsFlow(seriesId).collect { seasons ->
                 if (seriesId != loadedItemId) return@collect
                 val previousSeasonId = _uiState.value.selectedSeason?.itemId
                 val index = seasons.indexOfFirst { it.itemId == previousSeasonId }.takeIf { it >= 0 } ?: 0
-                _uiState.update {
-                    it.copy(
-                        seasons = seasons,
-                        seasonIndex = index.coerceAtMost((seasons.size - 1).coerceAtLeast(0))
-                    ).withRail()
-                }
+                _uiState.update { it.withSeasons(seasons, index).withRail() }
                 seasons.getOrNull(index)?.let { openSeason(seriesId, it.itemId) }
             }
         }

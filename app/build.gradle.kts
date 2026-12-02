@@ -34,8 +34,8 @@ android {
         applicationId = "com.nendo.argosy.kaegr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38203
-        versionName = "3.0.0-beta.7-kaegr.3"
+        versionCode = 39001
+        versionName = "3.1.2-kaegr.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -57,6 +57,7 @@ android {
         buildConfigField("String", "UCDATA_PATH", "\"$ucdataPath\"")
         buildConfigField("String", "DISCORD_APP_ID", "\"${envString("DISCORD_APP_ID")}\"")
         buildConfigField("Boolean", "DISCORD_SDK_ENABLED", envString("DISCORD_SDK_ENABLED", "false"))
+        buildConfigField("Boolean", "SELF_UPDATE", (!project.hasProperty("fdroid")).toString())
         buildConfigField("String", "SOCIAL_API_URL", "\"https://api.argosy.dev/\"")
         // QuayPass server signing pubkey(s): comma-separated base64 Ed25519
         // public keys. Multiple values supported for zero-downtime rotation.

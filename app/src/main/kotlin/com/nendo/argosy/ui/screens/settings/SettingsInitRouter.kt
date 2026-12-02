@@ -189,6 +189,17 @@ internal fun routeObserveDelegateStates(vm: SettingsViewModel) {
         vm._uiState.update { it.copy(jellyfin = jellyfin) }
     }.launchIn(vm.viewModelScope)
 
+    vm.navidromeDelegate.state.onEach { navidrome ->
+        vm._uiState.update { state ->
+            val updated = state.copy(navidrome = navidrome)
+            if (state.currentSection == SettingsSection.NAVIDROME) {
+                updated.copy(focusedIndex = state.focusedIndex.coerceIn(0, routeMaxFocusIndexOf(vm, updated)))
+            } else {
+                updated
+            }
+        }
+    }.launchIn(vm.viewModelScope)
+
     vm.raDelegate.state.onEach { ra ->
         vm._uiState.update { it.copy(retroAchievements = ra) }
     }.launchIn(vm.viewModelScope)
@@ -208,6 +219,17 @@ internal fun routeObserveDelegateStates(vm: SettingsViewModel) {
 
     vm.driversDelegate.state.onEach { drivers ->
         vm._uiState.update { it.copy(drivers = drivers) }
+    }.launchIn(vm.viewModelScope)
+
+    vm.emulatorOptionsDelegate.state.onEach { emulatorOptions ->
+        vm._uiState.update { state ->
+            val updated = state.copy(emulatorOptions = emulatorOptions)
+            if (state.currentSection == SettingsSection.EMULATOR_OPTIONS) {
+                updated.copy(focusedIndex = state.focusedIndex.coerceIn(0, routeMaxFocusIndexOf(vm, updated)))
+            } else {
+                updated
+            }
+        }
     }.launchIn(vm.viewModelScope)
 }
 
@@ -651,6 +673,7 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
             videoWallpaperDelaySeconds = prefs.videoWallpaperDelaySeconds,
             videoWallpaperMuted = prefs.videoWallpaperMuted,
             uiScale = prefs.uiScale,
+            reduceAnimations = prefs.reduceAnimations,
             gripReserveMode = prefs.gripReserveMode,
             gripReservePercent = prefs.gripReservePercent,
             gripAutoControllers = prefs.gripAutoControllers,
@@ -686,6 +709,7 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
             showStatusNetwork = prefs.showStatusNetwork
         ))
         routeRefreshLaunchTargets(vm)
+        routeRefreshScreenPins(vm)
 
         val detectionResult = vm.controlsDelegate.detectActiveController()
         val detectedLayoutName = when (detectionResult.layout) {
@@ -693,15 +717,17 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
             DetectedLayout.NINTENDO -> "Nintendo"
             null -> null
         }
+        val activeController = vm.controlsDelegate.activeControllerProfile(prefs)
         vm.controlsDelegate.updateState(ControlsState(
             hapticEnabled = prefs.hapticEnabled,
             vibrationStrength = prefs.hapticStrength,
-            controllerLayout = prefs.controllerLayout,
+            controllerLayout = activeController.profile.controllerLayout,
             detectedLayout = detectedLayoutName,
             detectedDeviceName = detectionResult.deviceName,
-            swapAB = prefs.swapAB,
-            swapXY = prefs.swapXY,
-            swapStartSelect = prefs.swapStartSelect,
+            swapAB = activeController.profile.swapAB,
+            swapXY = activeController.profile.swapXY,
+            swapStartSelect = activeController.profile.swapStartSelect,
+            controllerProfileSaved = activeController.saved,
             selectLCombo = prefs.selectLCombo,
             selectRCombo = prefs.selectRCombo,
             hasSecondaryDisplay = vm.displayAffinityHelper.hasSecondaryDisplay,
@@ -730,6 +756,7 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
         vm.ambientAudioDelegate.updateState(AmbientAudioState(
             enabled = prefs.ambientAudioEnabled,
             volume = prefs.ambientAudioVolume,
+            gameVolume = prefs.ambientAudioGameVolume,
             shuffle = prefs.ambientAudioShuffle,
             gameDetailThemeEnabled = prefs.gameDetailThemeEnabled,
             currentTrackName = vm.ambientAudioDelegate.state.value.currentTrackName,
@@ -829,6 +856,7 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
             librarySyncError = jellyfinInFlight.librarySyncError
         ))
         vm.jellyfinDelegate.refreshMediaDirPath(vm.viewModelScope)
+        vm.navidromeDelegate.hydrate()
 
         vm.storageDelegate.updateState(StorageState(
             romStoragePath = prefs.romStoragePath ?: "",
@@ -841,6 +869,7 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
             instantDownloadThresholdMb = prefs.instantDownloadThresholdMb,
             stageDownloadsInternally = prefs.stageDownloadsInternally,
             folderNameFromRom = prefs.folderNameFromRom,
+            platformFoldersFromServer = prefs.platformFoldersFromServer,
             availableSpace = availableSpace,
             screenDimmerEnabled = prefs.screenDimmerEnabled,
             screenDimmerTimeoutMinutes = prefs.screenDimmerTimeoutMinutes,
@@ -967,6 +996,7 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
                     overscanCrop = refreshSettings.overscanCropDisplay,
                     lowLatencyAudio = refreshSettings.lowLatencyAudio,
                     audioVolume = refreshSettings.audioVolumeDisplay,
+                    audioLatency = refreshSettings.audioLatencyDisplay,
                     vsync = !refreshSettings.forceSoftwareTiming,
                     rewindEnabled = refreshSettings.rewindEnabled,
                     rewindSpeed = refreshSettings.rewindSpeedDisplay,

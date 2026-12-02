@@ -37,8 +37,12 @@ import com.nendo.argosy.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -53,6 +57,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val SYNC_PAGE_SIZE = 100
+private const val UNSEEN_PATH_IS_PRESENT = true
 private const val SYNC_RESUME_TTL_HOURS = 24L
 private const val PLATFORM_FETCH_ATTEMPTS = 3
 private const val PLATFORM_FETCH_BACKOFF_MS = 2000L
@@ -112,8 +117,20 @@ class RomMLibrarySyncService @Inject constructor(
     private val _syncProgress = MutableStateFlow(SyncProgress())
     val syncProgress: StateFlow<SyncProgress> = _syncProgress.asStateFlow()
 
+    private val _syncedGames = MutableSharedFlow<Long>(
+        extraBufferCapacity = SYNCED_GAMES_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /**
+     * The id of each game a sync has just written, with its art sources recorded, in sync order.
+     * Only collectors present at the time see an id; nothing is replayed.
+     */
+    val syncedGames: SharedFlow<Long> = _syncedGames.asSharedFlow()
+
     companion object {
         private val ROMM_SOURCES = listOf(GameSource.ROMM_REMOTE, GameSource.ROMM_SYNCED)
+        private const val SYNCED_GAMES_BUFFER = 256
     }
 
     suspend fun populateVirtualCollectionsIfNeeded() {
@@ -204,8 +221,8 @@ class RomMLibrarySyncService @Inject constructor(
                 val page = response.body()
                 if (page == null || page.items.isEmpty()) break
                 fetched += page.items.size
-                for (rom in page.items) {
-                    val platform = enabledRemoteIds[rom.platformId] ?: continue
+                syncRomPage(page.items, scope, batch) { _, rom, inPageTransaction, paths ->
+                    val platform = enabledRemoteIds[rom.platformId] ?: return@syncRomPage
                     _syncProgress.update {
                         it.copy(
                             currentPlatform = platform.name,
@@ -215,7 +232,7 @@ class RomMLibrarySyncService @Inject constructor(
                         )
                     }
                     touchedStorageIds += storagePlatformId(platform)
-                    syncRomInBatch(rom, filters, scope, batch)
+                    syncRomInBatch(rom, filters, scope, batch, inPageTransaction, paths)
                 }
                 if (page.items.size < SYNC_PAGE_SIZE) break
                 val total = page.total
@@ -1087,7 +1104,7 @@ class RomMLibrarySyncService @Inject constructor(
 
         if (existing == null) {
             platformDao.insert(entity)
-        } else {
+        } else if (existing != entity) {
             platformDao.update(entity)
         }
 
@@ -1145,10 +1162,45 @@ class RomMLibrarySyncService @Inject constructor(
         }
     }
 
-    private suspend fun syncRom(rom: RomMRom, scope: SyncScope): Pair<Boolean, GameEntity> {
+    private class RomTarget(val platformSlug: String, val platformId: Long)
+
+    private suspend fun targetOf(rom: RomMRom): RomTarget {
         val platformSlug = platformDao.getById(rom.platformId)?.slug
             ?: FileNames.sanitizeSlug(PlatformDefinitions.resolveImportSlug(rom.platformSlug, rom.platformName))
         val platformId = if (platformSlug == ANDROID_SLUG) LocalPlatformIds.ANDROID else rom.platformId
+        return RomTarget(platformSlug, platformId)
+    }
+
+    private class PagePaths(private val presentByPath: Map<String, Boolean>) {
+        fun exists(path: String): Boolean = presentByPath[path] ?: UNSEEN_PATH_IS_PRESENT
+    }
+
+    private suspend fun pagePaths(roms: List<RomMRom>, scope: SyncScope): PagePaths {
+        val paths = mutableSetOf<String>()
+        for (rom in roms) {
+            try {
+                val existing = gameDao.getByRommId(rom.id)
+                if (existing != null) {
+                    existing.localPath?.let(paths::add)
+                } else {
+                    findUnlistedMigrationSources(rom, targetOf(rom).platformId, scope)
+                        .mapNotNullTo(paths) { it.localPath }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.warn(TAG, "pagePaths: could not read ROM ${rom.id} ahead of its page: ${e.message}")
+            }
+        }
+        return PagePaths(paths.associateWith { fileAccessLayer.exists(it) })
+    }
+
+    private suspend fun syncRom(
+        rom: RomMRom,
+        scope: SyncScope,
+        exists: (String) -> Boolean = fileAccessLayer::exists
+    ): Pair<Boolean, GameEntity> {
+        val (platformSlug, platformId) = targetOf(rom).let { it.platformSlug to it.platformId }
         val existing = gameDao.getByRommId(rom.id)
 
         val migrationSources = if (existing == null) {
@@ -1161,7 +1213,7 @@ class RomMLibrarySyncService @Inject constructor(
 
         val validatedExisting = existing?.let { game ->
             val path = game.localPath
-            if (path != null && !fileAccessLayer.exists(path)) {
+            if (path != null && !exists(path)) {
                 Logger.warn(TAG, "syncRom: existing localPath no longer exists: $path, clearing for ${rom.name}")
                 game.copy(localPath = null, fileOrigin = FileOrigin.ADOPTED)
             } else {
@@ -1170,11 +1222,9 @@ class RomMLibrarySyncService @Inject constructor(
         }
 
         val localDataSource = validatedExisting ?: GameMigrationHelper.aggregateMultiDiscData(migrationSources) { path ->
-            val exists = fileAccessLayer.exists(path)
-            if (!exists) {
-                Logger.warn(TAG, "syncRom: migrated localPath no longer exists: $path")
+            exists(path).also { found ->
+                if (!found) Logger.warn(TAG, "syncRom: migrated localPath no longer exists: $path")
             }
-            exists
         }
 
         val screenshotUrls = rom.screenshotUrls.ifEmpty {
@@ -1280,6 +1330,7 @@ class RomMLibrarySyncService @Inject constructor(
         if (savedGame != null) {
             if (contentChanged) imageCacheManager.forgetCachedArt(savedGame.id)
             writeArtSources(savedGame.id, rom, artSources)
+            _syncedGames.tryEmit(savedGame.id)
             val screenshots = gameScreenshotDao.replaceSources(savedGame.id, screenshotUrls)
             if (screenshotCacheEnabledForSync && screenshots.any { !it.isCachedFromSource }) {
                 imageCacheManager.queueScreenshotCache(savedGame.id, rom.id, rom.name)
@@ -1364,6 +1415,42 @@ class RomMLibrarySyncService @Inject constructor(
         val processedDiscIds = mutableSetOf<Long>()
         val skipIndividualDiscIds = mutableSetOf<Long>()
         val decidedRomIds = mutableSetOf<Long>()
+
+        fun snapshot(): RomBatch = RomBatch().also { it.restore(this) }
+
+        fun restore(from: RomBatch) {
+            added = from.added
+            updated = from.updated
+            multiDiscGroups.clear()
+            multiDiscGroups.addAll(from.multiDiscGroups)
+            processedDiscIds.clear()
+            processedDiscIds.addAll(from.processedDiscIds)
+            skipIndividualDiscIds.clear()
+            skipIndividualDiscIds.addAll(from.skipIndividualDiscIds)
+            decidedRomIds.clear()
+            decidedRomIds.addAll(from.decidedRomIds)
+        }
+    }
+
+    private class RomFailedInPage(cause: Exception) : Exception(cause)
+
+    private suspend fun syncRomPage(
+        roms: List<RomMRom>,
+        scope: SyncScope,
+        batch: RomBatch,
+        each: suspend (index: Int, rom: RomMRom, inPageTransaction: Boolean, paths: PagePaths) -> Unit
+    ) {
+        val paths = pagePaths(roms, scope)
+        val before = batch.snapshot()
+        val committed = try {
+            database.withTransaction { roms.forEachIndexed { index, rom -> each(index, rom, true, paths) } }
+            true
+        } catch (e: RomFailedInPage) {
+            Logger.warn(TAG, "a ROM failed inside its page's transaction, syncing the page one ROM at a time | ${e.cause?.message}")
+            batch.restore(before)
+            false
+        }
+        if (!committed) roms.forEachIndexed { index, rom -> each(index, rom, false, paths) }
     }
 
     private fun trackSiblingMultiDisc(rom: RomMRom, batch: RomBatch) {
@@ -1386,7 +1473,9 @@ class RomMLibrarySyncService @Inject constructor(
         rom: RomMRom,
         filters: SyncFilterPreferences,
         scope: SyncScope,
-        batch: RomBatch
+        batch: RomBatch,
+        inPageTransaction: Boolean,
+        paths: PagePaths
     ) {
         batch.decidedRomIds.add(rom.id)
 
@@ -1426,10 +1515,13 @@ class RomMLibrarySyncService @Inject constructor(
         }
 
         try {
-            val (isNew, _) = syncRom(rom, scope)
+            val (isNew, _) = syncRom(rom, scope, paths::exists)
             if (isNew) batch.added++ else batch.updated++
             trackSiblingMultiDisc(rom, batch)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
+            if (inPageTransaction) throw RomFailedInPage(e)
             batch.decidedRomIds.remove(rom.id)
             romFailuresThisPass++
             Logger.warn(TAG, "syncRomInBatch: failed to sync ROM ${rom.id} (${rom.name}): ${e.message}")
@@ -1476,11 +1568,12 @@ class RomMLibrarySyncService @Inject constructor(
             romsPage.total?.let { platformTotal = it }
             publishGameProgress(storageId, processedRoms, platformTotal ?: totalFetched)
 
-            for (rom in romsPage.items) {
-                processedRoms++
-                publishGameProgress(storageId, processedRoms, platformTotal ?: totalFetched)
-                syncRomInBatch(rom, filters, platformScope, batch)
+            val pageStart = processedRoms
+            syncRomPage(romsPage.items, platformScope, batch) { index, rom, inPageTransaction, paths ->
+                publishGameProgress(storageId, pageStart + index + 1, platformTotal ?: totalFetched)
+                syncRomInBatch(rom, filters, platformScope, batch, inPageTransaction, paths)
             }
+            processedRoms = pageStart + pageCount
 
             if (pageCount < SYNC_PAGE_SIZE) break
             val knownTotal = platformTotal

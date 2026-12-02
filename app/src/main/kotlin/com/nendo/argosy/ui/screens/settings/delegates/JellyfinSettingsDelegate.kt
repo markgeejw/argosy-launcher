@@ -10,6 +10,7 @@ import com.nendo.argosy.core.notification.showError
 import com.nendo.argosy.data.download.MediaDownloadManager
 import com.nendo.argosy.data.media.MediaDirectoryManager
 import com.nendo.argosy.data.remote.jellyfin.JELLYFIN_CLIENT_CERTIFICATE_REQUIRED
+import com.nendo.argosy.data.remote.jellyfin.JellyfinConnectionManager
 import com.nendo.argosy.data.remote.jellyfin.JellyfinResult
 import com.nendo.argosy.data.remote.jellyfin.JellyfinSyncProgress
 import com.nendo.argosy.data.remote.jellyfin.JellyfinSyncResult
@@ -23,6 +24,7 @@ import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.ui.screens.settings.JellyfinState
 import com.nendo.argosy.ui.screens.settings.MediaRelocationPrompt
 import com.nendo.argosy.util.Logger
+import com.nendo.argosy.util.ServerAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -70,9 +72,11 @@ class JellyfinSettingsDelegate @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val mediaDownloadManager: MediaDownloadManager,
     private val notificationManager: NotificationManager,
+    private val connectionManager: JellyfinConnectionManager,
     @ApplicationContext private val context: Context
 ) {
     private val _state = MutableStateFlow(JellyfinState())
+    private var resolvingAddress = false
     val state: StateFlow<JellyfinState> = _state.asStateFlow()
 
     val librarySyncProgress: StateFlow<JellyfinSyncProgress> = mediaRepository.syncProgress
@@ -121,20 +125,22 @@ class JellyfinSettingsDelegate @Inject constructor(
     }
 
     fun commitServerConfig(scope: CoroutineScope, onFocusReset: () -> Unit, onSaved: () -> Unit) {
-        val url = _state.value.configUrl.trim().trimEnd('/')
-        if (url.isBlank()) {
+        val typed = _state.value.configUrl
+        if (typed.isBlank()) {
             _state.update {
                 it.copy(configError = context.getString(R.string.settings_jellyfin_delegate_config_error_empty))
             }
             return
         }
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            _state.update {
-                it.copy(configError = context.getString(R.string.settings_jellyfin_delegate_config_error_scheme))
-            }
-            return
-        }
+        if (resolvingAddress) return
+        resolvingAddress = true
         scope.launch {
+            val url = try {
+                ServerAddress.resolve(typed) { connectionManager.validateServer(it) is JellyfinResult.Success }
+                    .trimEnd('/')
+            } finally {
+                resolvingAddress = false
+            }
             preferencesRepository.setJellyfinServerUrl(url)
             _state.update {
                 it.copy(

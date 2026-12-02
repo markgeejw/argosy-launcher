@@ -13,16 +13,19 @@ import com.nendo.argosy.data.emulator.M3uManager
 import com.nendo.argosy.util.DiscSheets
 import com.nendo.argosy.util.FileNames
 import com.nendo.argosy.data.local.dao.GameArtDao
+import com.nendo.argosy.data.local.dao.GameChangeDao
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.dao.GameDiscDao
 import com.nendo.argosy.data.local.dao.GameFileDao
 import com.nendo.argosy.data.local.dao.GameScreenshotDao
+import com.nendo.argosy.data.local.dao.LibraryWallCover
 import com.nendo.argosy.data.local.dao.PlatformDao
 import com.nendo.argosy.data.local.dao.PlatformShowcaseStats
 import com.nendo.argosy.data.local.dao.UserRomsHiddenDao
 import com.nendo.argosy.data.local.dao.coverPathsForGamesChunked
 import com.nendo.argosy.data.local.dao.forGames
 import com.nendo.argosy.data.local.dao.getByIdsChunked
+import com.nendo.argosy.data.local.dao.getByIgdbIdsChunked
 import com.nendo.argosy.data.local.dao.resolved
 import com.nendo.argosy.data.local.dao.resolvedFor
 import com.nendo.argosy.data.local.dao.statsForGamesChunked
@@ -32,8 +35,6 @@ import com.nendo.argosy.data.local.entity.GameListItem
 import com.nendo.argosy.data.local.entity.GameScreenshotEntity
 import com.nendo.argosy.data.local.entity.PlatformEntity
 import com.nendo.argosy.data.platform.PlatformFolderResolver
-import com.nendo.argosy.data.platform.platformDownloadDir
-import com.nendo.argosy.data.platform.platformRomRoots
 import com.nendo.argosy.data.model.FileOrigin
 import com.nendo.argosy.data.model.ResolvedGameArt
 import com.nendo.argosy.data.model.GameSource
@@ -48,6 +49,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -91,7 +93,8 @@ class GameRepository @Inject constructor(
     private val gameArtDao: GameArtDao,
     private val gameScreenshotDao: GameScreenshotDao,
     private val platformFolderResolver: PlatformFolderResolver,
-    private val baseRomFileResolver: BaseRomFileResolver
+    private val baseRomFileResolver: BaseRomFileResolver,
+    private val gameChangeDao: GameChangeDao
 ) {
     private val legacyDownloadDir: File get() = platformFolderResolver.legacyAppDownloadsDir
 
@@ -105,13 +108,12 @@ class GameRepository @Inject constructor(
      */
     suspend fun getDownloadDirForPlatformId(platformId: Long): File? = withContext(Dispatchers.IO) {
         val platform = platformDao.getById(platformId) ?: return@withContext null
-        val base = platformFolderResolver.storageBase() ?: return@withContext null
-        platformDownloadDir(platform, platform.slug, base).also { it.mkdirs() }
+        platformFolderResolver.downloadDirForPlatform(platformId, platform.slug)?.also { it.mkdirs() }
     }
 
     private suspend fun candidateRootsFor(platform: PlatformEntity): List<File> {
-        val base = platformFolderResolver.storageBase() ?: return emptyList()
-        return platformRomRoots(platform, base, platformDao.getAllPlatforms())
+        if (platformFolderResolver.storageBase() == null) return emptyList()
+        return platformFolderResolver.romRootsForPlatform(platform.id, platform.slug)
     }
 
     private suspend fun getGlobalDownloadDir(): File? = platformFolderResolver.storageBase()
@@ -217,11 +219,8 @@ class GameRepository @Inject constructor(
         platformSlug: String
     ): String? {
         val fileName = File(originalPath).name
-        val candidateDirs = buildList {
-            platformDao.getById(platformId)?.customRomPath?.let { add(File(it)) }
-            preferencesRepository.userPreferences.first().romStoragePath?.let { add(File(it, platformSlug)) }
-            add(File(legacyDownloadDir, platformSlug))
-        }
+        val candidateDirs = platformFolderResolver.romRootsForPlatform(platformId, platformSlug) +
+            File(legacyDownloadDir, platformSlug)
 
         for (dir in candidateDirs) {
             if (!dir.exists()) continue
@@ -831,8 +830,22 @@ class GameRepository @Inject constructor(
         emitAll(gameDao.observeRecentlyPlayed(hiddenOwnerId(), limit))
     }
 
+    /**
+     * The cover of each visible game among [gameIds] that has one, in no particular order.
+     */
+    suspend fun libraryWallCovers(gameIds: List<Long>): List<LibraryWallCover> =
+        gameDao.libraryWallCovers(gameIds, hiddenOwnerId())
+
     suspend fun getFavorites(): List<GameEntity> =
         hydrateByIds(gameDao.getFavoriteIds(hiddenOwnerId()))
+
+    /**
+     * The first [limit] favorites in [getFavorites] order, with how many favorites there are in all.
+     */
+    suspend fun getFavoritesPage(limit: Int): Pair<List<GameEntity>, Int> {
+        val ids = gameDao.getFavoriteIds(hiddenOwnerId())
+        return hydrateByIds(ids.take(limit)) to ids.size
+    }
 
     suspend fun getRandomGame(): GameEntity? = gameDao.getRandomGame(hiddenOwnerId())
 
@@ -991,14 +1004,9 @@ class GameRepository @Inject constructor(
      * Ids of the games tagged with at least one of [regions]. A game whose stored region list is
      * empty or absent never matches.
      */
-    fun observeGameIdsInRegions(regions: Set<String>): Flow<Set<Long>> =
-        gameDao.observeRegionInfo().map { rows ->
-            rows.filter { row -> splitRegions(row.regions).any { it in regions } }
-                .mapTo(HashSet()) { it.id }
-        }
-
-    private fun splitRegions(joined: String?): List<String> =
-        joined?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+    fun observeGameIdsInRegions(regions: Set<String>): Flow<Set<Long>> = flow {
+        emitAll(GameScopeCursor(GameRegionScopeSource(gameChangeDao), gameChangeDao).observe())
+    }.map { rows -> rows.idsInRegions(regions) }.distinctUntilChanged()
 
     fun observeHiddenByPlatformList(platformId: Long): Flow<List<GameListItem>> = flow {
         emitAll(gameDao.observeHiddenByPlatformList(platformId, hiddenOwnerId()))
@@ -1008,28 +1016,24 @@ class GameRepository @Inject constructor(
         emitAll(gameDao.observeHiddenList(hiddenOwnerId()))
     }
 
-    fun observePlayableByPlatformList(platformId: Long): Flow<List<GameListItem>> = flow {
-        emitAll(gameDao.observePlayableByPlatformList(platformId, hiddenOwnerId()))
-    }
+    fun observePlayableByPlatformList(platformId: Long): Flow<List<GameListItem>> =
+        observeListScope(GameListScope.PlatformPlayable(platformId))
 
-    fun observeFavoritesByPlatformList(platformId: Long): Flow<List<GameListItem>> = flow {
-        emitAll(gameDao.observeFavoritesByPlatformList(platformId, hiddenOwnerId()))
-    }
+    fun observeFavoritesByPlatformList(platformId: Long): Flow<List<GameListItem>> =
+        observeListScope(GameListScope.PlatformFavorites(platformId))
 
-    fun observeByPlatformList(platformId: Long): Flow<List<GameListItem>> = flow {
-        emitAll(gameDao.observeByPlatformList(platformId, hiddenOwnerId()))
-    }
+    fun observeByPlatformList(platformId: Long): Flow<List<GameListItem>> =
+        observeListScope(GameListScope.Platform(platformId))
 
-    fun observeAllList(): Flow<List<GameListItem>> = flow {
-        emitAll(gameDao.observeAllList(hiddenOwnerId()))
-    }
+    fun observeAllList(): Flow<List<GameListItem>> = observeListScope(GameListScope.All)
 
-    fun observePlayableList(): Flow<List<GameListItem>> = flow {
-        emitAll(gameDao.observePlayableList(hiddenOwnerId()))
-    }
+    fun observePlayableList(): Flow<List<GameListItem>> = observeListScope(GameListScope.Playable)
 
-    fun observeFavoritesList(): Flow<List<GameListItem>> = flow {
-        emitAll(gameDao.observeFavoritesList(hiddenOwnerId()))
+    fun observeFavoritesList(): Flow<List<GameListItem>> = observeListScope(GameListScope.Favorites)
+
+    private fun observeListScope(scope: GameListScope): Flow<List<GameListItem>> = flow {
+        val source = GameListScopeSource(scope, hiddenOwnerId(), gameDao, gameChangeDao)
+        emitAll(GameScopeCursor(source, gameChangeDao).observe())
     }
 
     suspend fun getNewlyAdded(
@@ -1091,6 +1095,18 @@ class GameRepository @Inject constructor(
         platformId: Long,
         limit: Int = 20
     ): List<GameEntity> = gameDao.getByPlatformSorted(platformId, hiddenOwnerId(), limit)
+
+    suspend fun getPlatformLeadOrdered(platformId: Long, limit: Int): List<GameEntity> =
+        gameDao.getPlatformLeadOrdered(platformId, hiddenOwnerId(), limit)
+
+    suspend fun getGatheringDust(cutoff: Instant, limit: Int): List<GameEntity> =
+        gameDao.getGatheringDust(cutoff, hiddenOwnerId(), limit)
+
+    suspend fun getAlmostThere(maxRemainingSec: Long, limit: Int): List<GameEntity> =
+        gameDao.getAlmostThere(maxRemainingSec, hiddenOwnerId(), limit)
+
+    suspend fun getByIgdbIds(igdbIds: Collection<Long>): List<GameEntity> =
+        gameDao.getByIgdbIdsChunked(igdbIds.distinct(), hiddenOwnerId())
 
     /**
      * A platform's games in the order a row carrying every game displays them: ownership tier, then
@@ -1239,6 +1255,9 @@ data class LibraryLinkSummary(
 
 private val BRACKETED_TAG = Regex("""\s*[(\[][^)\]]*[)\]]""")
 private val NON_ALPHANUMERIC = Regex("[^a-z0-9]+")
+
+fun splitRegions(joined: String?): List<String> =
+    joined?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
 
 internal fun titleKey(title: String): String =
     com.nendo.argosy.util.SearchNormalizer.normalize(title.replace(BRACKETED_TAG, ""))

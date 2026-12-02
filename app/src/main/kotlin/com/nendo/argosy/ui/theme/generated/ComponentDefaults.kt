@@ -351,6 +351,141 @@ object ComponentDefaults {
         const val pageDwellMs = 1800
     }
 
+    object HomeColumns {
+        const val slotsUltraWide = 7
+        const val slotsWide = 5
+        const val slotsCompact = 3
+        const val slotsPhone = 1
+        const val focusedWidthScale = 2f
+        const val wideAspectMin = 1.6f
+        const val ultraWideAspectMin = 2
+        const val sliverWidthRatio = 0.03f
+        const val stripWeightRatio = 0.76f
+        const val bandWeightRatio = 0.24f
+        const val unfocusedDimAlpha = 0.45f
+        const val sliverDimAlpha = 0.6f
+        const val coverWidthRatio = 0.32f
+        const val topScrimHeightRatio = 0.3f
+        const val topScrimAlpha = 0.75f
+        const val bottomScrimHeightRatio = 0.36f
+        const val bottomScrimAlpha = 0.9f
+        const val secondaryTextAlpha = 0.7f
+        const val kickerTrackingRatio = 0.14f
+        const val ringWidthDp = 2
+        const val dotSizeDp = 4
+        const val dotSizeActiveDp = 6
+        const val dotInactiveAlpha = 0.4f
+        const val stepControlsCenterRatio = 0.4f
+        const val bandTitleWeightRatio = 0.58f
+        const val bandSentenceMaxLines = 2
+        const val heroCrossfadeMs = 250
+        const val heroMaxZoom = 1.15f
+        const val heroAnalysisSizePx = 128
+        const val bandCoverOverlapRatio = 0.45f
+        const val activityStripHeightDp = 20
+        const val activityBarWidthRatio = 0.6f
+        const val activityBarGapDp = 2
+        const val activityTrackAlpha = 0.16f
+        const val progressLabelWidthRatio = 0.3f
+        const val progressLoadDebounceMs = 300
+        const val takeoverBeatMs = 600
+        const val takeoverInfoDelayMs = 400
+        const val takeoverLogoWidthRatio = 0.28f
+        const val takeoverCoverWidthRatio = 0.12f
+        const val takeoverScrimHeightRatio = 0.5f
+        const val waterAmplitudeRatio = 0.025f
+        const val compactWidthDp = 600
+        const val stripWeightRatioCompact = 0.7f
+        const val bandWeightRatioCompact = 0.3f
+        const val stripWeightRatioStacked = 0.6f
+        const val bandWeightRatioStacked = 0.4f
+        const val bandCoverOverlapRatioCompact = 0f
+        const val bandTitleWeightRatioCompact = 0.55f
+        const val bandTitleMaxLinesCompact = 2
+        const val progressLabelMinPanelWidthDp = 240
+    }
+
+    object LetterJumpOverlay {
+        const val letterFontSizeSp = 120
+        const val letterAlpha = 0.7f
+    }
+
+    object MusicColumns {
+        const val heroBlurDp = 24
+        const val heroSaturation = 0.35f
+        const val sleeveSizeRatio = 0.62f
+        const val sleeveStackOffsetRatio = 0.09f
+        const val sleeveBackDimAlpha = 0.35f
+        const val sleeveCenterBiasRatio = -0.4f
+        const val recordSlideRatio = 0.32f
+        const val recordLabelRatio = 0.5f
+        const val recordHoleRatio = 0.035f
+        const val recordGrooveCount = 5
+        const val recordGrooveAlpha = 0.07f
+        const val recordSheenAlpha = 0.12f
+        const val recordSlideMs = 450
+        const val recordSlideDelayMs = 150
+        const val trackNumberWidthDp = 32
+        const val flipDragDp = 48
+        const val flipMs = 320
+        const val contentsCoverWeightRatio = 0.42f
+        const val contentsSleeveRatio = 0.66f
+        const val contentsSleeveBiasRatio = -0.3f
+        const val skeletonColumns = 5
+        const val detailsTitleMaxLines = 1
+        const val neighbourMinWidthDp = 48
+        const val contentsReadingWidthRatio = 0.58f
+        const val showcaseStackWeightRatio = 0.45f
+        const val showcaseTitleMaxLines = 2
+    }
+
+    object MusicStats {
+        const val trackTileDp = 112
+        const val albumTileDp = 128
+        const val artistTileWidthDp = 152
+        const val gameCoverWidthDp = 84
+        const val gameCoverHeightDp = 112
+        const val recapCoverDp = 56
+        const val tileTitleMaxLines = 1
+    }
+
+    object BuildingLibrary {
+        const val wallColumns = 6
+        const val wallColumnsPresentation = 8
+        const val wallWidthRatio = 0.75f
+        const val infoWidthRatio = 0.32f
+        const val splitTopRatio = 0.44f
+        const val splitBottomRatio = 0.34f
+        const val splitFalloffRatio = 0.1f
+        const val hexSizeDp = 12
+        const val hexGapDp = 2
+        const val hexBaseAlpha = 0.02f
+        const val hexPulseMinAlpha = 0.1f
+        const val hexPulseMaxAlpha = 0.2f
+        const val hexFadeMs = 200
+        const val waveSpeedDpPerSecond = 120
+        const val waveSpeedVariation = 0.1f
+        const val waveAmplitudeDp = 24
+        const val waveLengthMinRatio = 0.4f
+        const val waveLengthMaxRatio = 0.8f
+        const val waveSpawnMinMs = 1500
+        const val waveSpawnMaxMs = 4000
+        const val waveMaxActive = 2
+        const val waveHitChance = 0.75f
+        const val waveHitMinAlpha = 0.1f
+        const val waveHitMaxAlpha = 0.15f
+        const val hexSpawnMs = 140
+        const val wallCoverLimit = 150
+        const val wallBatchMs = 250
+        const val wallSpawnStepMs = 120
+        const val wallRevealBacklog = 24
+        const val wallFollowPerSecond = 3
+        const val coverAspectRatio = 0.75f
+        const val wallFadeHeightRatio = 0.16f
+        const val finishHoldMs = 1500
+        const val startTimeoutMs = 8000
+    }
+
     object PageChooser {
         const val modalWidthDp = 520
         const val rowHeightDp = 64
@@ -360,6 +495,8 @@ object ComponentDefaults {
     object LaunchOverlay {
         const val scrimAlphaDark = 0.8f
         const val scrimAlphaLight = 0.55f
+        const val heroScrimAlphaDark = 0.5f
+        const val heroScrimAlphaLight = 0.35f
         const val progressWidthDp = 280
         const val fadeMs = 300
         const val veilMs = 700
@@ -414,6 +551,17 @@ object ComponentDefaults {
         const val loadedAlpha = 0.7f
         const val externalAlpha = 0.45f
         const val closingStripeDp = 2
+        const val glyphTroughAlpha = 0.45f
+    }
+
+    object StatusPill {
+        const val nowPlayingMaxWidthDp = 280
+        const val nowPlayingMarqueeDelayMs = 3000
+        const val nowPlayingMarqueeDpPerSecond = 24
+        const val equaliserBarCount = 3
+        const val equaliserCycleMs = 900
+        const val equaliserMinHeightRatio = 0.3f
+        const val equaliserBarWidthRatio = 0.2f
     }
 
     object RunningFrame {
@@ -480,17 +628,73 @@ object ComponentDefaults {
         const val backgroundAlpha = 0.8f
     }
 
+    object ResumePlayer {
+        const val cardMaxWidthDp = 520
+        const val cardHeightDp = 72
+        const val cardPaddingDp = 12
+        const val cardGapDp = 12
+        const val waveMinTextDp = 120
+        const val artistMinTextDp = 80
+        const val panelIdleCollapseMs = 5000
+    }
+
     object MusicPlayer {
         const val coverSizeDp = 64
-        const val coverExpandedMaxHeightDp = 280
         const val transportButtonDp = 40
         const val playButtonDp = 48
-        const val progressHeightDp = 4
         const val rowCoverDp = 40
         const val positionPollMs = 500
         const val searchDebounceMs = 350
-        const val artBloomAlphaDark = 0.35f
-        const val artBloomAlphaLight = 0.18f
+    }
+
+    object NowPlaying {
+        const val waveHeightDp = 28
+        const val waveHeightCompactDp = 16
+        const val waveAmplitudeDp = 5
+        const val waveAmplitudeCompactDp = 3
+        const val waveWavelengthDp = 5
+        const val pinchRadiusDp = 56
+        const val pinchRadiusCompactDp = 28
+        const val playedStrokeDp = 4
+        const val playedStrokeCompactDp = 3
+        const val restStrokeDp = 2
+        const val thumbWidthDp = 4
+        const val thumbHeightDp = 20
+        const val thumbHeightCompactDp = 12
+        const val wavePhaseCycleMs = 2200
+        const val waveRelaxMs = 420
+        const val restAlpha = 0.45f
+        const val discSizeDp = 280
+        const val simpleArtDp = 88
+        const val stageDiscDp = 144
+        const val recordRpm = 33.3f
+        const val cdRpm = 60f
+        const val spinStopMs = 900
+        const val uprightMinMs = 300
+        const val uprightMaxMs = 600
+        const val grooveCount = 6
+        const val grooveInnerRatio = 0.5f
+        const val grooveOuterRatio = 0.95f
+        const val recordLabelRatio = 0.5f
+        const val recordHoleRatio = 0.035f
+        const val cdHubRatio = 0.3f
+        const val cdHoleRatio = 0.12f
+        const val cdRainbowAlpha = 0.16f
+        const val queueWidthRatio = 0.55f
+        const val transportButtonDp = 48
+        const val playButtonDp = 64
+        const val waveBarWidthDp = 2
+        const val waveBarPitchDp = 4
+        const val waveFadeInMs = 600
+        const val waveBarAlpha = 0.22f
+        const val waveLoudnessFloorRatio = 0.35f
+        const val waveLoudnessSettleMs = 180
+        const val visualizerHeightRatio = 0.5f
+        const val visualizerBarGapDp = 8
+        const val visualizerBarAlpha = 0.14f
+        const val visualizerGlowAlpha = 0.2f
+        const val visualizerGlowDp = 28
+        const val visualizerFallRatioPerSecond = 1.6f
     }
 
     object Segmented {

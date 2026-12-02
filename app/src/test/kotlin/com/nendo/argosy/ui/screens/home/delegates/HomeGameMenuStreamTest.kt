@@ -24,6 +24,7 @@ class HomeGameMenuStreamTest {
         platformId = 7,
         platformSlug = "3ds",
         platformDisplayName = "3DS",
+        platformShortName = "3DS",
         coverPath = null,
         backgroundPath = null,
         developer = null,

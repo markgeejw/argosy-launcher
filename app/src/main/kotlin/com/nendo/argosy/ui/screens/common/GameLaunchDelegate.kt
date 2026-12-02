@@ -343,13 +343,15 @@ class GameLaunchDelegate @Inject constructor(
 
                 val resolvedVariantId = variantResolver.resolveVariant(game)?.id
 
-                val canResume = !sessionRequiresKill && playSessionTracker.canResumeSession(gameId, resolvedVariantId)
+                val canResume = !sessionRequiresKill &&
+                    playSessionTracker.canResumeSession(gameId, resolvedVariantId)
                 val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(gameId, game.platformId, game.platformSlug)
                 val evictsOwnSessionAlive = !canResume && !sessionRequiresKill && activeSession != null &&
                     activeSession.gameId == gameId && activeSession.emulatorPackage == emulatorPackage &&
                     backgroundGameLaunch.keepsAlive(activeSession.emulatorPackage)
                 var liveInBackground = if (canResume || evictsOwnSessionAlive) null
                 else backgroundGameLaunch.findLive(gameId, resolvedVariantId, emulatorPackage)
+                    ?.takeUnless { overrideLaunchMode == LaunchMode.RESUME_HARDCORE && !it.hardcore }
 
                 if (!canResume && !evictsOwnSessionAlive && liveInBackground == null &&
                     !preLaunchRecapStep.run(ticket, gameId, game.title)
@@ -391,6 +393,13 @@ class GameLaunchDelegate @Inject constructor(
                 }
 
                 val emulatorId = emulatorPackage?.let { emulatorResolver.resolveEmulatorId(it) }
+                if (emulatorPackage == EmulatorRegistry.BUILTIN_PACKAGE &&
+                    !backgroundGameLaunch.closeSlotHolding(gameId, resolvedVariantId)
+                ) {
+                    notificationManager.showError(NotificationText.Res(R.string.notif_gamelaunch_running_copy_not_closed))
+                    onLaunchFailed()
+                    return@launch
+                }
                 if (!emulatorClearedForLaunch(
                         ticket,
                         emulatorPackage,
@@ -681,7 +690,7 @@ class GameLaunchDelegate @Inject constructor(
                 ?.let { pad ->
                     intent.putExtra(LibretroActivity.EXTRA_LAUNCH_CONTROLLER_ID, controllerIdOf(pad))
                 }
-            if (launchMode?.isHardcore != true) placeInSlot(intent)
+            placeInSlot(intent)
         }
         return intent
     }
@@ -840,9 +849,22 @@ class GameLaunchDelegate @Inject constructor(
                     android.util.Log.d("GameLaunchDelegate", "launchSimple: ending session for game ${it.gameId} before fresh launch")
                     evictSessionReturningStopped(it)
                 }
+                val emulatorPackage = game?.let {
+                    emulatorResolver.getEmulatorPackageForGame(it.id, it.platformId, it.platformSlug)
+                }
+                if (game != null && emulatorPackage == EmulatorRegistry.BUILTIN_PACKAGE &&
+                    !backgroundGameLaunch.closeSlotHolding(
+                        game.id,
+                        variantFileId ?: variantResolver.resolveVariant(game)?.id
+                    )
+                ) {
+                    notificationManager.showError(NotificationText.Res(R.string.notif_gamelaunch_running_copy_not_closed))
+                    callbacks.onLaunchFailed()
+                    return@launch
+                }
                 val cleared = game == null || emulatorClearedForLaunch(
                     ticket,
-                    emulatorResolver.getEmulatorPackageForGame(game.id, game.platformId, game.platformSlug),
+                    emulatorPackage,
                     stoppedPackage,
                     noTrackedSession = activeSession == null || activeSession.isStream,
                     platformSlug = game.platformSlug

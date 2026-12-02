@@ -131,6 +131,7 @@
     <string name="notif_gamelaunch_no_emulator">Aucun émulateur installé pour cette plateforme</string>
     <string name="notif_gamelaunch_busy_syncing">La synchronisation est toujours en cours. Réessayez dans un instant.</string>
     <string name="notif_gamelaunch_busy_launching">Un autre jeu est encore en cours de lancement</string>
+    <string name="notif_gamelaunch_running_copy_not_closed">Ce jeu est toujours ouvert et n\'a pas pu être fermé</string>
     <string name="notif_gamelaunch_no_rom_file">Fichier ROM introuvable</string>
     <string name="notif_gamelaunch_no_steam_launcher">Lanceur Steam non installé</string>
     <string name="notif_gamelaunch_no_steam_launcher_installed">Aucun lanceur Steam installé. Installez-en un dans Réglages &gt; Steam.</string>
@@ -195,6 +196,10 @@
     <string name="notif_review_error_server">Le serveur n\'a pas pu enregistrer l\'avis</string>
     <string name="notif_storage_migrate_failed_title">Échec de la migration</string>
     <string name="notif_storage_migrate_platform_failed_title">Échec de la migration de %1$s</string>
+    <string name="notif_storage_folder_names_busy">Terminez ou annulez les téléchargements avant de renommer les dossiers de plateforme</string>
+    <string name="notif_storage_folder_names_done">Dossiers de plateforme renommés</string>
+    <string name="notif_storage_folder_names_failed_title">Dossiers de plateforme inchangés</string>
+    <string name="notif_storage_folder_names_failed_subtitle">Impossible de déplacer %1$s</string>
     <string name="notif_storage_purge_failed_title">Échec de la purge de %1$s</string>
     <string name="notif_settings_cache_validate_failed">Échec de la vérification du cache d\'images</string>
     <string name="notif_settings_downloads_validate_failed">Échec de la vérification des téléchargements</string>

@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.nendo.argosy.data.local.dao.AchievementDao
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.remote.ra.RAAchievementPatch
+import com.nendo.argosy.data.remote.ra.RAHardcorePolicy
 import com.nendo.argosy.data.remote.ra.RAPatchData
 import com.nendo.argosy.data.repository.RA_BADGE_BASE_URL
 import com.nendo.argosy.data.repository.RAAwardResult
@@ -32,10 +33,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * What the session may claim about itself. HARDCORE is reached only after RetroAchievements
- * accepted a start-session request with h=1; PENDING covers the window between a hardcore
- * launch and that answer, and CASUAL is every other outcome, including a refused or
- * unreachable server. The launch-time restrictions are not derived from this value.
+ * Which rules the session plays under. HARDCORE needs a hardcore launch, a verified hash, a session
+ * RetroAchievements started and live definitions; PENDING waits for those; CASUAL is every other
+ * outcome. HARDCORE does not mean unlocks reach RetroAchievements as hardcore.
  */
 enum class RASessionMode { PENDING, HARDCORE, CASUAL }
 
@@ -53,7 +53,8 @@ class RetroAchievementsSessionManager(
     private val socialRepository: SocialRepository,
     private val scope: CoroutineScope,
     private val context: Context,
-    private val achievementRuntime: AchievementRuntime = NativeAchievementRuntime
+    private val achievementRuntime: AchievementRuntime = NativeAchievementRuntime,
+    private val raAcceptsHardcore: Boolean = RAHardcorePolicy.ACCEPTS_ARGOSY_HARDCORE
 ) {
     private val achievementInfo = mutableMapOf<Long, AchievementPatchInfo>()
     private val achievementUnlockQueue = mutableListOf<AchievementUnlock>()
@@ -80,6 +81,9 @@ class RetroAchievementsSessionManager(
 
     private val isHardcore: Boolean
         get() = _sessionMode.value == RASessionMode.HARDCORE
+
+    private val submitsHardcore: Boolean
+        get() = isHardcore && raAcceptsHardcore
 
     private var heartbeatJob: Job? = null
     private var cachedAchievementDefs: Array<com.swordfish.libretrodroid.AchievementDef>? = null
@@ -126,7 +130,11 @@ class RetroAchievementsSessionManager(
             val raId = gameRaId!!
             Log.d(TAG, "Starting RA session for raId=$raId, hardcore=$requestedHardcore")
             val verifiedHash = verification.matchedHash?.takeIf { verification.raId == raId }
-            val sessionResult = raRepository.startSession(raId, requestedHardcore && !hardcoreAbandoned, verifiedHash)
+            val sessionResult = raRepository.startSession(
+                raId,
+                requestedHardcore && !hardcoreAbandoned && raAcceptsHardcore,
+                verifiedHash
+            )
             if (sessionResult.success) {
                 raSessionActive = true
             } else {
@@ -146,7 +154,7 @@ class RetroAchievementsSessionManager(
             }
 
             val preUnlocked = if (sessionResult.success) {
-                sessionResult.unlocksFor(claimsHardcore)
+                sessionResult.unlocksFor(submitsHardcore)
             } else {
                 raRepository.getCachedAchievements(gameId)
                     .filter { it.isUnlocked }
@@ -226,7 +234,7 @@ class RetroAchievementsSessionManager(
             val ownerUserId = raRepository.activeOwnerUserId()
             for (achId in preUnlocked) {
                 if (achId in validIds) {
-                    if (isHardcore) {
+                    if (submitsHardcore) {
                         achievementDao.markUnlockedHardcore(gameId, achId, ownerUserId, now)
                     } else {
                         achievementDao.markUnlocked(gameId, achId, ownerUserId, now)
@@ -245,7 +253,7 @@ class RetroAchievementsSessionManager(
 
         if (announceConnection) {
             raConnectionInfo = RAConnectionInfo(
-                isHardcore = isHardcore,
+                isHardcore = submitsHardcore,
                 earnedCount = earnedAchievements,
                 totalCount = totalAchievements
             )
@@ -315,8 +323,8 @@ class RetroAchievementsSessionManager(
         Log.i(TAG, "  ID: $achievementId")
         Log.i(TAG, "  Title: ${info?.title}")
         Log.i(TAG, "  Points: ${info?.points}")
-        val hardcoreSession = isHardcore
-        Log.i(TAG, "  Hardcore: $hardcoreSession")
+        val submittedHardcore = submitsHardcore
+        Log.i(TAG, "  Hardcore: $isHardcore, submitted hardcore: $submittedHardcore")
 
         earnedAchievements++
 
@@ -325,10 +333,10 @@ class RetroAchievementsSessionManager(
             val result = raRepository.awardAchievement(
                 gameId = gameId,
                 achievementRaId = achievementId,
-                forHardcoreMode = hardcoreSession
+                forHardcoreMode = submittedHardcore
             )
 
-            var earnedHardcore = hardcoreSession
+            var earnedHardcore = submittedHardcore
             val awardConfirmed = when (result) {
                 is RAAwardResult.Success -> {
                     Log.i(TAG, "Achievement $achievementId awarded to RA successfully")
@@ -345,7 +353,7 @@ class RetroAchievementsSessionManager(
                 }
                 is RAAwardResult.Error -> {
                     Log.e(TAG, "Failed to award achievement to RA: ${result.message}")
-                    if (hardcoreSession) {
+                    if (submittedHardcore) {
                         earnedHardcore = false
                         Log.d(TAG, "Hardcore award failed; hardcore cannot be queued (needs live heartbeat), falling back to casual for $achievementId")
                         when (val casual = raRepository.awardAchievement(gameId, achievementId, forHardcoreMode = false)) {
@@ -400,7 +408,7 @@ class RetroAchievementsSessionManager(
                     achievementDescription = info?.description,
                     points = info?.points ?: 0,
                     badgeName = info?.badgeName,
-                    isHardcore = hardcoreSession,
+                    isHardcore = earnedHardcore,
                     earnedCount = earnedCount,
                     totalCount = totalCount,
                     unlockedAt = now
@@ -417,7 +425,7 @@ class RetroAchievementsSessionManager(
                     socialRepository.emitPerfectGame(
                         igdbId = gameIgdbId,
                         gameTitle = gameTitle,
-                        isHardcore = hardcoreSession,
+                        isHardcore = earnedHardcore,
                         earnedCount = earnedCount,
                         totalCount = totalCount
                     )
@@ -435,11 +443,11 @@ class RetroAchievementsSessionManager(
             description = info?.description,
             points = info?.points ?: 0,
             badgeUrl = badgeUrl,
-            isHardcore = hardcoreSession
+            isHardcore = submittedHardcore
         )
 
         achievementUnlockQueue.add(unlock)
-        ambientLedManager.flashAchievement(hardcoreSession)
+        ambientLedManager.flashAchievement(submittedHardcore)
         if (currentAchievementUnlock == null) {
             showNextUnlock()
         }

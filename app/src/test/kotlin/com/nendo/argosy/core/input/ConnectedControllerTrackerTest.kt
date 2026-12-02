@@ -18,8 +18,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 class ConnectedControllerTrackerTest {
 
@@ -48,11 +51,12 @@ class ConnectedControllerTrackerTest {
     @Test
     fun `glyph layout follows the pad that last sent input`() = runBlocking {
         val tracker = ConnectedControllerTracker(context)
-        assertEquals(DetectedLayout.XBOX, tracker.activeLayout.value)
+        assertEquals(ActivePad(controllerId = null, layout = DetectedLayout.XBOX), tracker.activePad.value)
 
         tracker.noteInput(keyDown(nintendoPad))
         awaitLayout(tracker, DetectedLayout.NINTENDO)
         assertEquals("Pad nintendo", tracker.detectActive().deviceName)
+        assertEquals(controllerIdOf(nintendoPad), tracker.activePad.value.controllerId)
 
         tracker.noteInput(keyDown(xboxPad))
         awaitLayout(tracker, DetectedLayout.XBOX)
@@ -65,7 +69,7 @@ class ConnectedControllerTrackerTest {
         awaitLayout(tracker, DetectedLayout.NINTENDO)
 
         connected(xboxPad)
-        tracker.refresh()
+        tracker.refresh().join()
 
         assertEquals(xboxPad.id, tracker.activeController.value?.deviceId)
         awaitLayout(tracker, DetectedLayout.XBOX)
@@ -78,7 +82,7 @@ class ConnectedControllerTrackerTest {
         val collector = launch(Dispatchers.Unconfined) { tracker.controllerEvents.toList(events) }
 
         connected(xboxPad)
-        tracker.refresh()
+        tracker.refresh().join()
         collector.cancel()
 
         assertEquals(
@@ -93,8 +97,31 @@ class ConnectedControllerTrackerTest {
         assertEquals(setOf(controllerIdOf(xboxPad)), tracker.connectedControllerIds.value)
     }
 
+    @Test
+    fun `a refresh returns at once while reading the pads is stuck`() = runBlocking {
+        val tracker = ConnectedControllerTracker(context)
+        val stuck = CountDownLatch(1)
+        every { InputDevice.getDeviceIds() } answers {
+            stuck.await()
+            intArrayOf(xboxPad.id)
+        }
+
+        thread {
+            Thread.sleep(1_500)
+            stuck.countDown()
+        }
+
+        val started = System.nanoTime()
+        val refresh = tracker.refresh()
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+
+        assertTrue("refresh blocked the caller for $elapsedMs ms", elapsedMs < 1_000)
+        withTimeout(5_000) { refresh.join() }
+        assertEquals(setOf(controllerIdOf(xboxPad)), tracker.connectedControllerIds.value)
+    }
+
     private suspend fun awaitLayout(tracker: ConnectedControllerTracker, layout: DetectedLayout) {
-        withTimeout(5_000) { tracker.activeLayout.first { it == layout } }
+        withTimeout(5_000) { tracker.activePad.first { it.layout == layout } }
     }
 
     private fun connected(vararg devices: InputDevice) {

@@ -64,6 +64,10 @@ sealed interface PresentationSlot {
 
     data class MediaPlayback(val itemId: String) : PresentationSlot
 
+    data class LibraryWall(
+        val tiles: List<com.nendo.argosy.ui.screens.buildinglibrary.LibraryWallTile>
+    ) : PresentationSlot
+
     data class Search(
         val owner: SlotOwner,
         val state: com.nendo.argosy.ui.screens.search.SearchPresentationState
@@ -72,6 +76,21 @@ sealed interface PresentationSlot {
     data class QuickMenu(
         val owner: SlotOwner,
         val state: com.nendo.argosy.ui.quickmenu.QuickMenuPresentationState
+    ) : PresentationSlot
+
+    data class NavigationMenu(
+        val owner: SlotOwner,
+        val items: List<com.nendo.argosy.ui.DrawerItem>,
+        val currentRoute: String?,
+        val drawerState: com.nendo.argosy.ui.DrawerState
+    ) : PresentationSlot
+
+    data class NowPlayingStage(
+        val state: com.nendo.argosy.ui.screens.nowplaying.NowPlayingStageState
+    ) : PresentationSlot
+
+    data class MusicShowcase(
+        val state: com.nendo.argosy.ui.screens.music.MusicShowcaseState
     ) : PresentationSlot
 
     data class InGame(

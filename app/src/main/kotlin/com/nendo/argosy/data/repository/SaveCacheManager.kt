@@ -18,6 +18,7 @@ import com.nendo.argosy.data.platform.PlatformDefinitions
 import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.data.storage.FileAccessLayer
+import com.nendo.argosy.data.storage.isProvenAbsent
 import com.nendo.argosy.data.sync.ArchiveRoot
 import com.nendo.argosy.data.sync.ResolvedSaveUnit
 import com.nendo.argosy.data.sync.SaveArchiver
@@ -88,7 +89,13 @@ class SaveCacheManager @Inject constructor(
         data class Duplicate(val cacheId: Long, val contentHash: String) : CacheResult()
         data object Failed : CacheResult()
 
-        val success: Boolean get() = this != Failed
+        /**
+         * No save for the game exists at the save root.
+         * [Failed] covers a save that exists, or may exist, and was not cached.
+         */
+        data object Absent : CacheResult()
+
+        val success: Boolean get() = this is Created || this is Duplicate
     }
 
     sealed interface LocalSaveProbe {
@@ -127,7 +134,7 @@ class SaveCacheManager @Inject constructor(
             is SigilCollect.Found -> collected
             SigilCollect.Absent -> {
                 Logger.debug(TAG, "No save to cache for game $gameId under $emulatorId")
-                return@withContext CacheResult.Failed
+                return@withContext CacheResult.Absent
             }
             is SigilCollect.Unreadable -> {
                 Logger.warn(TAG, "Save for game $gameId under $emulatorId is unreadable: ${collected.reason}")
@@ -276,14 +283,16 @@ class SaveCacheManager @Inject constructor(
     }
 
     /**
-     * Files a server save into the cache. [activate] decides whether the new row also becomes the
-     * game's active save and the game's dirty flags are cleared; a history fill passes false so
-     * the save the user resumes from does not move under them.
+     * Files a server save into the cache under [savedName], the name the server gave it, whatever
+     * [downloadedFile] is called. [activate] decides whether the new row also becomes the game's
+     * active save and the game's dirty flags are cleared; a history fill passes false so the save
+     * the user resumes from does not move under them.
      */
     suspend fun cacheServerDownload(
         gameId: Long,
         emulatorId: String,
         downloadedFile: File,
+        savedName: String,
         channelName: String?,
         activate: Boolean,
         serverTimestamp: Instant? = null,
@@ -325,9 +334,9 @@ class SaveCacheManager @Inject constructor(
                 downloadedFile.copyTo(finalZip, overwrite = true)
                 "$relativeDir/$zipName" to finalZip
             } else {
-                val destFile = File(gameDir, downloadedFile.name)
+                val destFile = File(gameDir, savedName)
                 downloadedFile.copyTo(destFile, overwrite = true)
-                "$relativeDir/${downloadedFile.name}" to destFile
+                "$relativeDir/$savedName" to destFile
             }
 
             val saveSize = cachedFile.length()
@@ -541,7 +550,7 @@ class SaveCacheManager @Inject constructor(
     suspend fun protectBeforeOverwrite(gameId: Long, emulatorId: String, savePath: String): Boolean = withContext(Dispatchers.IO) {
         if (!fal.prepareSaveAccess(savePath)) return@withContext false
         when (sigilSaveHandler.collect(gameId, emulatorId)) {
-            SigilCollect.NotRouted -> isProvenAbsent(savePath) || when (holdsSaveForGame(gameId, savePath)) {
+            SigilCollect.NotRouted -> fal.isProvenAbsent(savePath) || when (holdsSaveForGame(gameId, savePath)) {
                 false -> true
                 null -> false
                 true -> cacheAsRollback(gameId, emulatorId, savePath) !is CacheResult.Failed
@@ -549,18 +558,6 @@ class SaveCacheManager @Inject constructor(
             SigilCollect.Absent -> true
             is SigilCollect.Unreadable -> false
             is SigilCollect.Found -> cacheAsRollback(gameId, emulatorId, savePath) !is CacheResult.Failed
-        }
-    }
-
-    private fun isProvenAbsent(savePath: String): Boolean {
-        if (fal.exists(savePath)) return false
-        var child = File(savePath)
-        while (true) {
-            val parent = child.parentFile ?: return false
-            if (fal.isListable(parent.path)) {
-                return fal.listFilesUnion(parent.path).none { it.name.equals(child.name, ignoreCase = true) }
-            }
-            child = parent
         }
     }
 
@@ -1412,6 +1409,39 @@ class SaveCacheManager @Inject constructor(
 
     suspend fun reassignCacheOwner(cacheId: Long, ownerUserId: Long?) =
         withContext(Dispatchers.IO) { saveCacheDao.updateOwner(cacheId, ownerUserId) }
+
+    /**
+     * Whether the save at [savePath] still hashes as it did when [gameId]'s sync record for
+     * [emulatorId] and [channelName] last matched a server save, by download or upload.
+     */
+    suspend fun isUnchangedServerPlacement(
+        gameId: Long,
+        emulatorId: String,
+        channelName: String?,
+        savePath: String
+    ): Boolean = withContext(Dispatchers.IO) {
+        val record = saveSyncDao.getByGameEmulatorAndChannel(
+            gameId,
+            emulatorId,
+            SaveSyncApiClient.syncKeyOf(channelName),
+            syncPreferencesRepository.getRommUserId()
+        ) ?: return@withContext false
+        if (record.rommSaveId == null) return@withContext false
+        val placed = record.localContentHash ?: return@withContext false
+        if (calculateLocalSaveHash(savePath, gameId, emulatorId) == placed) return@withContext true
+        val placedIdentity = record.localIdentityHash ?: return@withContext false
+        calculateLocalSaveIdentity(savePath, gameId, emulatorId) == placedIdentity
+    }
+
+    /**
+     * Sigil's identity hash of the save at [savePath]: the save data without companion files such
+     * as a cartridge clock. Null for a save Sigil does not route or cannot read.
+     */
+    suspend fun calculateLocalSaveIdentity(savePath: String, gameId: Long, emulatorId: String): String? =
+        withContext(Dispatchers.IO) {
+            if (!fal.exists(savePath)) return@withContext null
+            (sigilSaveHandler.collect(gameId, emulatorId) as? SigilCollect.Found)?.identityHash
+        }
 
     /**
      * Hash of the save at [savePath] exactly as [cacheCurrentSave] archives it and the server

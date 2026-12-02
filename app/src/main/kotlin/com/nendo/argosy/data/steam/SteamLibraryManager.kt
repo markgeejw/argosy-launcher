@@ -309,6 +309,22 @@ class SteamLibraryManager @Inject constructor(
         emptyList()
     }
 
+    private suspend fun fetchAppAccessTokens(apps: SteamApps, batch: List<Int>): Map<Int, Long> = try {
+        withTimeout(PICS_REQUEST_TIMEOUT_MS) {
+            apps.picsGetAccessTokens(batch, emptyList()).toFuture().await().appTokens
+        }
+    } catch (e: CancellationException) {
+        if (e is TimeoutCancellationException) {
+            Log.w(TAG, "PICS access tokens for ${batch.size} apps timed out")
+            emptyMap()
+        } else {
+            throw e
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "PICS access tokens for ${batch.size} apps failed", e)
+        emptyMap()
+    }
+
     private fun skipUnresolved(kind: String, batch: List<Int>, unknownIds: List<Int>, pending: MutableSet<Int>) {
         val unknown = unknownIds.filter { it in pending }
         if (unknown.isNotEmpty()) {
@@ -407,8 +423,9 @@ class SteamLibraryManager @Inject constructor(
         val batches = appIds.chunked(APP_BATCH_SIZE)
         for ((index, batch) in batches.withIndex()) {
             if (steamApps !== apps) return endSyncDisconnected()
+            val tokens = fetchAppAccessTokens(apps, batch)
             val responses = fetchProductInfo("app", batch) {
-                apps.picsGetProductInfo(batch.map { PICSRequest(it) }, emptyList())
+                apps.picsGetProductInfo(batch.map { PICSRequest(it, tokens[it] ?: 0L) }, emptyList())
             }
             responses.forEach { handleAppInfo(it) }
             skipUnresolved("app", batch, responses.flatMap { it.unknownApps }, pendingAppIds)
@@ -428,6 +445,7 @@ class SteamLibraryManager @Inject constructor(
                 val appType = common["type"]?.asString()?.lowercase()
 
                 if (appType != "game") {
+                    Log.d(TAG, "Skipping app $appId type=${appType ?: "none"} name=${common["name"]?.asString()}")
                     pendingAppIds.remove(appId)
                     continue
                 }

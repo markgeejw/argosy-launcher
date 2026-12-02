@@ -9,7 +9,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -45,7 +44,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nendo.argosy.DualScreenManagerHolder
 import com.nendo.argosy.R
@@ -76,8 +74,9 @@ import com.nendo.argosy.ui.filebrowser.FileFilter
 import com.nendo.argosy.ui.input.LocalInputDispatcher
 import com.nendo.argosy.ui.navigation.Screen
 import com.nendo.argosy.ui.navigation.depthEntryMotion
-import com.nendo.argosy.ui.theme.LocalMotionTier
-import com.nendo.argosy.ui.theme.MotionTier
+import com.nendo.argosy.ui.theme.animateModalBlur
+import com.nendo.argosy.ui.theme.modalScrim
+import com.nendo.argosy.ui.theme.reducedMotion
 import com.nendo.argosy.ui.primitives.ArgosyConfirmModal
 import com.nendo.argosy.ui.primitives.ArgosyConfirmModalHost
 import com.nendo.argosy.util.formatBytes
@@ -98,6 +97,9 @@ import com.nendo.argosy.ui.screens.settings.sections.DistributeResultModal
 import com.nendo.argosy.ui.screens.settings.sections.RomMItem
 import com.nendo.argosy.ui.screens.settings.sections.RomMLayoutState
 import com.nendo.argosy.ui.screens.settings.sections.rommFocusIndexOf
+import com.nendo.argosy.ui.screens.settings.sections.raFocusIndexOf
+import com.nendo.argosy.ui.screens.settings.sections.RAItem
+import com.nendo.argosy.ui.screens.settings.sections.RALayoutState
 import com.nendo.argosy.ui.screens.settings.sections.DriversSection
 import com.nendo.argosy.ui.screens.settings.sections.AmbientLedSection
 import com.nendo.argosy.ui.screens.settings.sections.AudioSection
@@ -115,6 +117,8 @@ import com.nendo.argosy.ui.screens.settings.sections.EmulatorsSection
 import com.nendo.argosy.ui.screens.settings.sections.PlatformDetailSection
 import com.nendo.argosy.ui.screens.settings.sections.PlatformDetailItem
 import com.nendo.argosy.ui.screens.settings.sections.platformDetailItemAtFocusIndex
+import com.nendo.argosy.ui.screens.settings.sections.EmulatorOptionsSection
+import com.nendo.argosy.ui.screens.settings.sections.emulatorOptionsSections
 import com.nendo.argosy.ui.screens.settings.sections.FrameSection
 import com.nendo.argosy.ui.screens.settings.sections.BuiltinVideoSection
 import com.nendo.argosy.ui.screens.settings.sections.BuiltinControlsSection
@@ -129,6 +133,7 @@ import com.nendo.argosy.ui.screens.settings.sections.ControllerGripSection
 import com.nendo.argosy.ui.screens.settings.sections.HomeScreenSection
 import com.nendo.argosy.ui.screens.settings.sections.InterfaceSection
 import com.nendo.argosy.ui.screens.settings.sections.JellyfinSection
+import com.nendo.argosy.ui.screens.settings.sections.NavidromeSection
 import com.nendo.argosy.ui.screens.settings.sections.NetworkSection
 import com.nendo.argosy.ui.components.connections.quickConnectionsCanForget
 import com.nendo.argosy.ui.components.connections.quickConnectionsFocusedRow
@@ -181,6 +186,8 @@ import com.nendo.argosy.ui.screens.settings.sections.LibrarySection
 import com.nendo.argosy.ui.screens.common.ClientCertPasswordModal
 import com.nendo.argosy.ui.screens.settings.components.ClientCertManagerModal
 
+const val SETTINGS_ACTION_RA_WEB_API_KEY = "raWebApiKey"
+
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -209,6 +216,10 @@ fun SettingsScreen(
                     "syncLibrary" -> viewModel.setFocusIndex(
                         rommFocusIndexOf(RomMItem.SyncLibrary, RomMLayoutState.from(viewModel.uiState.value))
                     )
+                    SETTINGS_ACTION_RA_WEB_API_KEY ->
+                        raFocusIndexOf(RAItem.WebApiKey, RALayoutState.from(viewModel.uiState.value))
+                            .takeIf { it >= 0 }
+                            ?.let(viewModel::setFocusIndex)
                 }
             }
         }
@@ -593,17 +604,14 @@ fun SettingsScreen(
         }
     }
 
-    val soundPickerBlur by animateDpAsState(
-        targetValue = if (uiState.sounds.showSoundPicker) Motion.blurRadiusModal else 0.dp,
-        animationSpec = Motion.focusSpringDp,
-        label = "soundPickerBlur"
-    )
+    val soundPickerBlur by animateModalBlur(uiState.sounds.showSoundPicker, label = "soundPickerBlur")
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .blur(soundPickerBlur)
+                .modalScrim(uiState.sounds.showSoundPicker)
                 .surfaceBackdrop(BackdropRole.CONTENT)
         ) {
             SettingsAmbientPresentation(uiState, viewModel)
@@ -656,7 +664,7 @@ fun SettingsScreen(
                         .depthEntryMotion(
                             key = uiState.currentSection,
                             depth = uiState.backStack.size,
-                            reduced = LocalMotionTier.current == MotionTier.Reduced
+                            reduced = reducedMotion()
                         )
                         .observeTouchDown { viewModel.enterTouchMode() }
                 ) {
@@ -668,6 +676,7 @@ fun SettingsScreen(
                         SettingsSection.SYNC_SETTINGS -> SyncSettingsSection(uiState, viewModel, imageCacheProgress)
                         SettingsSection.STEAM_SETTINGS -> SteamSection(uiState, viewModel)
                         SettingsSection.JELLYFIN -> JellyfinSection(uiState, viewModel)
+                        SettingsSection.NAVIDROME -> NavidromeSection(uiState, viewModel)
                         SettingsSection.NETWORK_BLUETOOTH -> NetworkSection(viewModel)
                         SettingsSection.RETRO_ACHIEVEMENTS -> RASettingsSection(uiState, viewModel)
                         SettingsSection.STORAGE -> StorageSection(uiState, viewModel)
@@ -722,6 +731,7 @@ fun SettingsScreen(
                                 }
                             }
                         )
+                        SettingsSection.EMULATOR_OPTIONS -> EmulatorOptionsSection(uiState, viewModel)
                         SettingsSection.BUILTIN_VIDEO -> BuiltinVideoSection(uiState, viewModel)
                         SettingsSection.BUILTIN_CONTROLS -> BuiltinControlsSection(uiState, viewModel)
                         SettingsSection.BUILTIN_SAVES -> BuiltinSavesSection(uiState, viewModel)
@@ -827,6 +837,7 @@ fun SettingsScreen(
                 state = dialog,
                 onMoveFocus = viewModel::moveRootScriptFocus,
                 onReboot = viewModel::rebootAfterRootScript,
+                onConfirmBackup = viewModel::confirmRootScriptBackup,
                 onDismiss = viewModel::dismissRootScriptDialog
             )
         }
@@ -911,12 +922,36 @@ fun SettingsScreen(
     )
 
     ArgosyConfirmModalHost(
+        visible = uiState.navidrome.showSignOutConfirm,
+        title = stringResource(R.string.settings_navidrome_signout_title),
+        message = stringResource(R.string.settings_navidrome_signout_message),
+        confirmLabel = stringResource(R.string.settings_navidrome_signout_confirm),
+        destructive = true,
+        onConfirm = { viewModel.confirmNavidromeSignOut() },
+        onDismiss = { viewModel.cancelNavidromeSignOut() }
+    )
+
+    ArgosyConfirmModalHost(
         visible = uiState.showImportSettingsConfirm,
         title = stringResource(R.string.settings_shell_modal_import_settings_title),
         message = stringResource(R.string.settings_shell_modal_import_settings_message),
         confirmLabel = stringResource(R.string.settings_shell_modal_import_settings_confirm),
         onConfirm = { viewModel.confirmImportSettings() },
         onDismiss = { viewModel.cancelImportSettings() }
+    )
+
+    val emulatorOptions = uiState.emulatorOptions
+    ArgosyConfirmModalHost(
+        visible = uiState.currentSection == SettingsSection.EMULATOR_OPTIONS && emulatorOptions.pendingEdit != null,
+        title = stringResource(R.string.settings_emulator_options_edit_confirm_title),
+        message = stringResource(
+            R.string.settings_emulator_options_edit_confirm_message,
+            emulatorOptions.emulatorName.orEmpty()
+        ),
+        confirmLabel = stringResource(R.string.settings_emulator_options_edit_confirm_action),
+        onConfirm = { viewModel.confirmEmulatorOptionEdit() },
+        onDismiss = { viewModel.cancelEmulatorOptionEdit() },
+        working = if (emulatorOptions.writing) stringResource(R.string.settings_emulator_options_edit_applying) else null
     )
 
     val syncWarning = uiState.permissions.saveSyncWarning
@@ -971,6 +1006,22 @@ fun SettingsScreen(
         onDismiss = { viewModel.cancelPlatformMigration() },
         neutralLabel = stringResource(R.string.settings_shell_modal_migrate_platform_skip),
         onNeutral = { viewModel.skipPlatformMigration() }
+    )
+
+    val folderNameSwitch = uiState.storage.showFolderNameSwitchConfirm
+    ArgosyConfirmModalHost(
+        visible = folderNameSwitch != null,
+        title = stringResource(
+            if (folderNameSwitch?.useServerNames == false) R.string.settings_shell_modal_folder_names_off_title
+            else R.string.settings_shell_modal_folder_names_on_title
+        ),
+        message = stringResource(
+            if (folderNameSwitch?.useServerNames == false) R.string.settings_shell_modal_folder_names_off_message
+            else R.string.settings_shell_modal_folder_names_on_message
+        ),
+        confirmLabel = stringResource(R.string.settings_shell_modal_folder_names_confirm),
+        onConfirm = { viewModel.confirmPlatformFolderNames() },
+        onDismiss = { viewModel.cancelPlatformFolderNames() }
     )
 
     val purgePlatformConfig = uiState.storage.showPurgePlatformConfirm?.let { platformId ->
@@ -1556,6 +1607,7 @@ private fun settingsSectionTitle(uiState: SettingsUiState): String = when (uiSta
     SettingsSection.SYNC_SETTINGS -> stringResource(R.string.settings_shell_header_sync_settings)
     SettingsSection.STEAM_SETTINGS -> stringResource(R.string.settings_shell_header_steam)
     SettingsSection.JELLYFIN -> stringResource(R.string.settings_shell_header_jellyfin)
+    SettingsSection.NAVIDROME -> stringResource(R.string.settings_navidrome_header)
     SettingsSection.NETWORK_BLUETOOTH -> stringResource(R.string.settings_shell_header_network)
     SettingsSection.RETRO_ACHIEVEMENTS -> stringResource(R.string.settings_shell_header_retroachievements)
     SettingsSection.STORAGE -> stringResource(R.string.settings_shell_header_storage)
@@ -1599,6 +1651,7 @@ private fun settingsSectionTitle(uiState: SettingsUiState): String = when (uiSta
         config?.platform?.name?.uppercase()
             ?: stringResource(R.string.settings_shell_header_platform_detail_fallback)
     }
+    SettingsSection.EMULATOR_OPTIONS -> stringResource(R.string.settings_emulator_options_header)
     SettingsSection.BUILTIN_VIDEO -> stringResource(R.string.settings_shell_header_builtin_video)
     SettingsSection.BUILTIN_CONTROLS -> stringResource(R.string.settings_shell_header_builtin_controls)
     SettingsSection.BUILTIN_SAVES -> stringResource(R.string.settings_shell_header_builtin_saves)
@@ -1947,7 +2000,11 @@ private fun SettingsFooter(
     val launchTargetsResetHint = stringResource(R.string.settings_shell_footer_launch_targets_reset)
     val networkForgetHint = stringResource(R.string.settings_shell_footer_network_forget)
     val networkGroupHint = stringResource(R.string.settings_shell_footer_network_group)
+    val emulatorOptionsFilesHint = stringResource(R.string.settings_emulator_options_footer_files)
     val launchTargetRows = remember(uiState.launchTargets) { launchTargetsLayout(uiState.launchTargets) }
+    val emulatorOptionsSectionCount = remember(uiState.emulatorOptions) {
+        emulatorOptionsSections(uiState.emulatorOptions).size
+    }
 
     val hints = buildList {
         if (uiState.currentSection != SettingsSection.BOX_ART &&
@@ -1993,6 +2050,11 @@ private fun SettingsFooter(
         }
         if (customFrameFocused) {
             add(InputButton.Y to removeFrameHint)
+        }
+        if (uiState.currentSection == SettingsSection.EMULATOR_OPTIONS &&
+            emulatorOptionsSectionCount >= 2
+        ) {
+            add(InputButton.LB_RB to emulatorOptionsFilesHint)
         }
         if (uiState.currentSection == SettingsSection.NETWORK_BLUETOOTH) {
             add(InputButton.LB_RB to networkGroupHint)
@@ -2157,11 +2219,13 @@ private fun SettingsFooter(
             val aLabel = when (focusedItem) {
                 is PlatformDetailItem.SyncToggle, is PlatformDetailItem.LegacyMode -> toggleLabelHint
                 is PlatformDetailItem.BuiltinVideo, is PlatformDetailItem.BuiltinControls,
-                is PlatformDetailItem.BuiltinSaves, is PlatformDetailItem.BuiltinCoreOptions -> openLabelHint
+                is PlatformDetailItem.BuiltinSaves, is PlatformDetailItem.BuiltinCoreOptions,
+                is PlatformDetailItem.EmulatorOptions -> openLabelHint
                 else -> selectLabelHint
             }
             add(InputButton.A to aLabel)
         } else if (uiState.currentSection != SettingsSection.SHADER_STACK &&
+            uiState.currentSection != SettingsSection.EMULATOR_OPTIONS &&
             uiState.currentSection != SettingsSection.PLAY_TIME &&
             uiState.currentSection != SettingsSection.PLAY_TIME_PLATFORMS &&
             uiState.currentSection != SettingsSection.PLAY_TIME_DEVICES &&

@@ -33,7 +33,8 @@ import java.time.Instant
         Index("franchises"),
         Index("genres"),
         Index("collections"),
-        Index("siblingGroupKey")
+        Index("siblingGroupKey"),
+        Index("changeSeq")
     ]
 )
 data class GameEntity(
@@ -160,7 +161,9 @@ data class GameEntity(
     @ColumnInfo(defaultValue = "0")
     val isTranslationVariant: Boolean = false,
     @ColumnInfo(defaultValue = "1")
-    val isGroupVisible: Boolean = true
+    val isGroupVisible: Boolean = true,
+    @ColumnInfo(defaultValue = "0")
+    val changeSeq: Long = 0
 ) {
     val effectiveRaId: Long? get() = if (raIdVerified) verifiedRaId else (verifiedRaId ?: raId)
 
@@ -234,6 +237,40 @@ data class GameListItem(
     val isRemovedFromRomm: Boolean
         get() = isServerRemovedRomm(source, rommId)
 }
+
+fun GameEntity.toListItem(isHidden: Boolean): GameListItem = GameListItem(
+    id = id,
+    platformId = platformId,
+    platformSlug = platformSlug,
+    title = title,
+    sortTitle = sortTitle,
+    localPath = localPath,
+    source = source,
+    isFavorite = isFavorite,
+    isHidden = isHidden,
+    isMultiDisc = isMultiDisc,
+    rommId = rommId,
+    steamAppId = steamAppId,
+    packageName = packageName,
+    steamLauncher = steamLauncher,
+    playCount = playCount,
+    playTimeMinutes = playTimeMinutes,
+    lastPlayed = lastPlayed,
+    genre = genre,
+    players = players,
+    rating = rating,
+    userRating = userRating,
+    userDifficulty = userDifficulty,
+    releaseYear = releaseYear,
+    addedAt = addedAt,
+    achievementCount = achievementCount,
+    earnedAchievementCount = earnedAchievementCount,
+    completion = completion,
+    status = status,
+    developer = developer,
+    igdbId = igdbId,
+    timeToBeatMainSec = timeToBeatMainSec
+)
 
 fun isServerRemovedRomm(source: GameSource, rommId: Long?): Boolean =
     (source == GameSource.ROMM_REMOTE || source == GameSource.ROMM_SYNCED) &&

@@ -70,20 +70,20 @@ class SigilPatchGuardTest(unittest.TestCase):
     def test_changed_pinned_source_fails_closed(self):
         result = self.configure(change_source=True)
         self.assertNotEqual(0, result.returncode)
-        self.assertRegex(result.stderr, r"differs from pinned\s+794d99fe")
+        self.assertRegex(result.stderr, r"differs from pinned\s+42921b1c")
 
     def test_incremental_build_rechecks_each_pinned_source(self):
         for name in ("save_profiles.c", "save_layout.c", "sync_profiles.c"):
             with self.subTest(name=name):
                 result = self.configure(change_after_configure=name)
                 self.assertNotEqual(0, result.returncode)
-                self.assertRegex(result.stderr, r"differs from pinned\s+794d99fe")
+                self.assertRegex(result.stderr, r"differs from pinned\s+42921b1c")
 
     @unittest.skipUnless(shutil.which("ninja"), "Ninja unavailable")
     def test_ninja_incremental_build_has_no_duplicate_dependency_rules(self):
         result = self.configure(nested_git=True, change_after_configure="save_layout.c", generator="Ninja")
         self.assertNotEqual(0, result.returncode)
-        self.assertRegex(result.stderr, r"differs from pinned\s+794d99fe")
+        self.assertRegex(result.stderr, r"differs from pinned\s+42921b1c")
         self.assertNotIn("multiple rules generate", result.stderr)
 
     def test_invalid_patch_fails_closed(self):

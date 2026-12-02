@@ -96,6 +96,7 @@
 
     <string name="gamedetail_section_description_heading">विवरण</string>
     <string name="gamedetail_section_screenshots_heading">स्क्रीनशॉट</string>
+    <string name="gamedetail_section_screenshots_video_label">गेमप्ले वीडियो</string>
     <string name="gamedetail_section_related_heading">संबंधित गेम</string>
     <string name="gamedetail_section_reviews_heading">समीक्षाएं</string>
     <string name="gamedetail_section_achievements_heading">अचीवमेंट्स</string>
@@ -156,6 +157,23 @@
     </plurals>
     <string name="gamedetail_achievement_list_footer_navigate">नेविगेट</string>
     <string name="gamedetail_achievement_list_footer_back">वापस</string>
+    <string name="gamedetail_achievement_list_footer_comments">कमेंट</string>
+    <string name="achievement_comments_heading">कमेंट</string>
+    <string name="achievement_comments_loading">कमेंट लोड हो रहे हैं...</string>
+    <string name="achievement_comments_empty">इस अचीवमेंट पर अभी तक किसी ने कमेंट नहीं किया है।</string>
+    <string name="achievement_comments_unavailable">RetroAchievements से संपर्क नहीं हो सका।</string>
+    <string name="achievement_comments_retry">फिर से कोशिश करें</string>
+    <string name="achievement_comments_not_signed_in">कमेंट पढ़ने के लिए सेटिंग्स में RetroAchievements में साइन इन करें।</string>
+    <string name="achievement_comments_needs_key">कमेंट RetroAchievements से आते हैं और इनके लिए आपकी वेब API की ज़रूरी है।</string>
+    <string name="achievement_comments_key_rejected">RetroAchievements ने आपकी सेव की हुई वेब API की स्वीकार नहीं की।</string>
+    <string name="achievement_comments_open_settings">वेब API की जोड़ें</string>
+    <string name="achievement_comments_enter_key">वेब API की डालें</string>
+    <string name="achievement_comments_key_field_label">वेब API की</string>
+    <string name="achievement_comments_key_save">सेव करें</string>
+    <string name="achievement_comments_key_checking">RetroAchievements से की जाँची जा रही है...</string>
+    <string name="achievement_comments_key_status_rejected">RetroAchievements ने यह की स्वीकार नहीं की।</string>
+    <string name="achievement_comments_key_status_unreachable">RetroAchievements से संपर्क नहीं हो सका। फिर से कोशिश करें।</string>
+    <string name="achievement_comments_back">वापस</string>
 
     <!-- ============================= Screenshot viewer ================================= -->
 
@@ -163,6 +181,8 @@
     <string name="gamedetail_screenshot_viewer_footer_navigate">नेविगेट</string>
     <string name="gamedetail_screenshot_viewer_footer_close">बंद करें</string>
     <string name="gamedetail_screenshot_viewer_footer_set_background">बैकग्राउंड सेट करें</string>
+    <string name="gamedetail_screenshot_viewer_footer_play">चलाएं</string>
+    <string name="gamedetail_screenshot_viewer_footer_pause">रोकें</string>
 
     <!-- ================================ Option rows =================================== -->
 
@@ -275,6 +295,7 @@
     <string name="gamedetail_play_options_new_hardcore">हार्डकोर</string>
     <string name="gamedetail_play_options_new_hardcore_subtext_online">केवल ऑनलाइन, कोई सेव स्टेट या चीट नहीं</string>
     <string name="gamedetail_play_options_new_hardcore_subtext_offline">इंटरनेट कनेक्शन जरूरी</string>
+    <string name="gamedetail_play_options_hardcore_softcore_notice">हार्डकोर नियम लागू होते हैं, लेकिन जब तक RetroAchievements Argosy को हार्डकोर के लिए मंज़ूरी नहीं देता, वह इन अनलॉक को सॉफ्टकोर के रूप में दर्ज करता है।</string>
 
     <!-- ============================== Permission modal ================================= -->
 
@@ -313,6 +334,10 @@
 
     <string name="gamedetail_emulator_picker_title">एमुलेटर चुनें</string>
     <string name="gamedetail_emulator_picker_platform_default">प्लेटफ़ॉर्म डिफ़ॉल्ट इस्तेमाल करें</string>
+    <string name="gamedetail_emulator_picker_other_app">कोई और ऐप...</string>
+    <string name="gamedetail_emulator_picker_other_app_subtitle">यह गेम किसी भी इंस्टॉल ऐप से चलाएं</string>
+    <string name="gamedetail_app_picker_title">%1$s इससे चलाएं</string>
+    <string name="gamedetail_app_picker_intro">इस गेम के लिए कोई भी इंस्टॉल ऐप चुनें। प्लेटफ़ॉर्म के बाकी गेम अपना एमुलेटर रखते हैं।</string>
     <string name="gamedetail_emulator_picker_builtin_core_build">%1$s (बिल्ड %2$s)</string>
 
     <string name="gamedetail_variant_picker_title">वैरिएंट चुनें</string>
@@ -351,6 +376,12 @@
     <string name="gamedetail_file_picker_footer_confirm">पुष्टि करें</string>
     <string name="gamedetail_file_picker_expand_description">विस्तार करें</string>
     <string name="gamedetail_file_picker_collapse_description">समेटें</string>
+    <string name="gamedetail_file_picker_footer_fold">विस्तार / समेटें</string>
+    <string name="gamedetail_file_picker_folder_select_description">फ़ोल्डर में सब चुनें</string>
+    <plurals name="gamedetail_file_picker_folder_file_count">
+        <item quantity="one">%1$d फ़ाइल</item>
+        <item quantity="other">%1$d फ़ाइलें</item>
+    </plurals>
     <string name="gamedetail_file_picker_pending_remove">हटा दी जाएगी</string>
     <string name="gamedetail_file_picker_pending_add">डाउनलोड होगी</string>
     <string name="gamedetail_file_picker_on_device">डिवाइस पर मौजूद</string>

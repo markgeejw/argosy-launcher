@@ -1,5 +1,6 @@
 package com.nendo.argosy.data.diagnostics
 
+import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.os.Process
@@ -9,16 +10,20 @@ import com.nendo.argosy.BuildConfig
 import com.nendo.argosy.data.emulator.EmulatorDetector
 import com.nendo.argosy.data.model.DisplaySnapshot
 import com.nendo.argosy.data.preferences.AppPreferencesRepository
+import com.nendo.argosy.data.preferences.ControlsPreferencesRepository
 import com.nendo.argosy.data.repository.InputConfigRepository
 import com.nendo.argosy.data.storage.FileAccessLayer
 import com.nendo.argosy.data.storage.FileInfo
 import com.nendo.argosy.data.storage.StoragePathUtils
 import com.nendo.argosy.data.update.BuildChannel
+import com.nendo.argosy.util.CrashRecorder
 import com.nendo.argosy.util.Logger
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.time.LocalDateTime
@@ -35,16 +40,18 @@ sealed interface DiagnosticsExportResult {
 
 /**
  * Writes one diagnostics zip to `Download/Argosy/` through [FileAccessLayer]: recent log files, or
- * Argosy's own logcat buffer when no log files exist, device build fields, the displays passed in, connected controllers, installed emulators, the
+ * Argosy's own logcat buffer when no log files exist, the crashes [CrashRecorder] kept, device build fields, the displays passed in, connected controllers, installed emulators, the
  * Argosy version and a settings dump. Logs and settings pass through [DiagnosticsRedactor].
  */
 @Singleton
 class DiagnosticsExporter @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val dataStore: DataStore<Preferences>,
     private val appPreferences: AppPreferencesRepository,
     private val fileAccessLayer: FileAccessLayer,
     private val emulatorDetector: EmulatorDetector,
-    private val inputConfigRepository: InputConfigRepository
+    private val inputConfigRepository: InputConfigRepository,
+    private val controlsPreferences: ControlsPreferencesRepository
 ) {
 
     suspend fun export(displays: List<DisplaySnapshot>): DiagnosticsExportResult = withContext(Dispatchers.IO) {
@@ -69,6 +76,7 @@ class DiagnosticsExporter @Inject constructor(
                 val logs = logFiles(logDirectory)
                 logs.forEach { log -> zip.writeLog(log, secrets) }
                 if (logs.isEmpty()) zip.writeLogcat(secrets)
+                CrashRecorder.crashFiles(context).forEach { crash -> zip.writeCrash(crash, secrets) }
             }
             DiagnosticsExportResult.Success(target)
         } catch (e: CancellationException) {
@@ -119,14 +127,26 @@ class DiagnosticsExporter @Inject constructor(
         )
     }
 
-    private suspend fun controllersText(secrets: Set<String>): String =
-        inputConfigRepository.getConnectedControllers().joinToString(BLOCK_SEPARATOR) { pad ->
+    private suspend fun controllersText(secrets: Set<String>): String {
+        val profiles = controlsPreferences.preferences.first().controllerProfiles
+        return inputConfigRepository.getConnectedControllers().joinToString(BLOCK_SEPARATOR) { pad ->
+            val savedKey = profiles.savedKeyFor(pad.controllerId)
+            val profile = profiles.forController(pad.controllerId)
             lines(
                 "device_id" to pad.deviceId,
                 "name" to DiagnosticsRedactor.redactText(pad.name, secrets),
                 "vendor_id" to hex(pad.vendorId),
                 "product_id" to hex(pad.productId),
-                "layout" to pad.detectedLayout?.name
+                "layout" to pad.detectedLayout?.name,
+                "profile" to when (savedKey) {
+                    null -> PROFILE_DEFAULTS
+                    pad.controllerId -> PROFILE_SAVED
+                    else -> PROFILE_SAME_MODEL
+                },
+                "profile_layout" to profile.controllerLayout,
+                "profile_swap_ab" to profile.swapAB,
+                "profile_swap_xy" to profile.swapXY,
+                "profile_swap_start_select" to profile.swapStartSelect
             )
         }.let { text ->
             val seats = inputConfigRepository.getControllerOrder()
@@ -135,6 +155,7 @@ class DiagnosticsExporter @Inject constructor(
                 }
             listOf(text, seats).filter { it.isNotBlank() }.joinToString(BLOCK_SEPARATOR)
         }
+    }
 
     private suspend fun emulatorsText(): String =
         emulatorDetector.detectEmulators().joinToString(LINE_SEPARATOR) { emulator ->
@@ -195,6 +216,11 @@ class DiagnosticsExporter @Inject constructor(
         }
     }
 
+    private fun ZipOutputStream.writeCrash(crash: File, secrets: Set<String>) {
+        val text = runCatching { crash.readText() }.getOrNull() ?: return
+        writeText("$CRASH_FOLDER/${crash.name}", DiagnosticsRedactor.redactText(text, secrets))
+    }
+
     private fun ZipOutputStream.writeText(name: String, text: String) {
         putNextEntry(ZipEntry(name))
         write(text.toByteArray(Charsets.UTF_8))
@@ -216,6 +242,7 @@ class DiagnosticsExporter @Inject constructor(
         const val LOG_FOLDER = "logs"
         const val LOG_EXTENSION = "log"
         const val LOGCAT_ENTRY = "logcat.txt"
+        const val CRASH_FOLDER = "crashes"
         const val LOG_FILE_LIMIT = 10
         const val LINE_SEPARATOR = "\n"
         const val BLOCK_SEPARATOR = "\n\n"
@@ -225,6 +252,9 @@ class DiagnosticsExporter @Inject constructor(
         const val ENTRY_CONTROLLERS = "controllers.txt"
         const val ENTRY_EMULATORS = "emulators.txt"
         const val ENTRY_SETTINGS = "settings.txt"
+        const val PROFILE_DEFAULTS = "defaults"
+        const val PROFILE_SAVED = "saved"
+        const val PROFILE_SAME_MODEL = "same_model"
         val TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
     }
 }

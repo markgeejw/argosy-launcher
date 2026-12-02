@@ -10,7 +10,9 @@ import com.nendo.argosy.data.launcher.SteamLauncher
 import com.nendo.argosy.data.launcher.SteamLaunchers
 import com.nendo.argosy.data.model.ArtSlot
 import com.nendo.argosy.data.model.allSelectableSelected
+import com.nendo.argosy.data.model.initiallyCollapsedFolders
 import com.nendo.argosy.data.model.selectableFileIds
+import com.nendo.argosy.data.model.selectableFileIdsWithin
 import com.nendo.argosy.data.model.visibleWithCollapsed
 import com.nendo.argosy.data.preferences.MenuWrapMode
 import com.nendo.argosy.ui.common.BuiltinCoreSummary
@@ -22,6 +24,10 @@ import com.nendo.argosy.ui.screens.gamedetail.ArtCandidate
 import com.nendo.argosy.ui.screens.gamedetail.artGridStep
 import com.nendo.argosy.ui.screens.gamedetail.pickerConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.nendo.argosy.data.platform.InstalledAppResolver
+import com.nendo.argosy.data.platform.LaunchableApp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,11 +78,17 @@ data class PickerModalState(
     val artPickerQuery: String = "",
     val artPickerSearchFocused: Boolean = false,
     val artPickerKeyboardOpen: Boolean = false,
-    val showArtFileBrowser: Boolean = false
+    val showArtFileBrowser: Boolean = false,
+
+    val showAppPicker: Boolean = false,
+    val appPickerApps: List<LaunchableApp> = emptyList(),
+    val appPickerFocusIndex: Int = 0
 ) {
     val hasAnyPickerOpen: Boolean
         get() = showEmulatorPicker || showCorePicker || showSteamLauncherPicker ||
-                showDiscPicker || showVariantPicker || showFilePicker || showArtPicker
+                showDiscPicker || showVariantPicker || showFilePicker || showArtPicker || showAppPicker
+
+    val otherAppRowIndex: Int get() = availableEmulators.size + 1
 
     val visibleFilePickerRows: List<com.nendo.argosy.data.model.FilePickerRow>
         get() = filePickerRows.visibleWithCollapsed(filePickerCollapsed)
@@ -84,6 +96,7 @@ data class PickerModalState(
 
 sealed class PickerSelection {
     data class Emulator(val emulator: InstalledEmulator?) : PickerSelection()
+    data class OtherApp(val app: LaunchableApp) : PickerSelection()
     data class Core(val coreId: String?) : PickerSelection()
     data class SteamLauncher(val launcher: com.nendo.argosy.data.launcher.SteamLauncher?) : PickerSelection()
     data class Disc(val discPath: String) : PickerSelection()
@@ -94,7 +107,8 @@ class PickerModalDelegate @Inject constructor(
     @ApplicationContext private val context: Context,
     private val emulatorDetector: EmulatorDetector,
     private val soundManager: SoundFeedbackManager,
-    private val builtinCoreSummaryLoader: BuiltinCoreSummaryLoader
+    private val builtinCoreSummaryLoader: BuiltinCoreSummaryLoader,
+    private val installedAppResolver: InstalledAppResolver
 ) {
     private val _state = MutableStateFlow(PickerModalState())
     val state: StateFlow<PickerModalState> = _state.asStateFlow()
@@ -254,15 +268,18 @@ class PickerModalDelegate @Inject constructor(
 
     fun moveEmulatorPickerFocus(delta: Int) {
         _state.update { state ->
-            val maxIndex = state.availableEmulators.size
-            val newIndex = computeWrappedIndex(state.emulatorPickerFocusIndex, delta, maxIndex, menuWrapMode)
+            val newIndex = computeWrappedIndex(state.emulatorPickerFocusIndex, delta, state.otherAppRowIndex, menuWrapMode)
             state.copy(emulatorPickerFocusIndex = newIndex)
         }
     }
 
-    fun confirmEmulatorSelection() {
+    suspend fun confirmEmulatorSelection() {
         val state = _state.value
         val index = state.emulatorPickerFocusIndex
+        if (index == state.otherAppRowIndex) {
+            showAppPicker()
+            return
+        }
         val emulator = if (index == 0) null else state.availableEmulators.getOrNull(index - 1)
         selectEmulator(emulator)
     }
@@ -270,6 +287,45 @@ class PickerModalDelegate @Inject constructor(
     fun selectEmulator(emulator: InstalledEmulator?) {
         _selection.value = PickerSelection.Emulator(emulator)
         _state.update { it.copy(showEmulatorPicker = false) }
+    }
+
+    suspend fun showAppPicker() {
+        val apps = withContext(Dispatchers.IO) { installedAppResolver.getLaunchableApps() }
+        _state.update {
+            it.copy(
+                showEmulatorPicker = false,
+                showAppPicker = true,
+                appPickerApps = apps,
+                appPickerFocusIndex = 0
+            )
+        }
+        soundManager.play(SoundType.OPEN_MODAL)
+    }
+
+    fun moveAppPickerFocus(delta: Int) {
+        _state.update { state ->
+            if (state.appPickerApps.isEmpty()) return@update state
+            val newIndex = computeWrappedIndex(state.appPickerFocusIndex, delta, state.appPickerApps.size - 1, menuWrapMode)
+            state.copy(appPickerFocusIndex = newIndex)
+        }
+    }
+
+    fun focusAppPickerRow(index: Int) {
+        _state.update { state ->
+            if (index !in state.appPickerApps.indices) state else state.copy(appPickerFocusIndex = index)
+        }
+    }
+
+    fun confirmAppPickerSelection() {
+        val state = _state.value
+        val app = state.appPickerApps.getOrNull(state.appPickerFocusIndex) ?: return
+        _selection.value = PickerSelection.OtherApp(app)
+        _state.update { it.copy(showAppPicker = false) }
+    }
+
+    fun dismissAppPicker() {
+        _state.update { it.copy(showAppPicker = false, showEmulatorPicker = true) }
+        soundManager.play(SoundType.CLOSE_MODAL)
     }
 
     // endregion
@@ -486,7 +542,7 @@ class PickerModalDelegate @Inject constructor(
                 filePickerSelected = preselectedFileIds,
                 filePickerFocusIndex = 0,
                 filePickerManageMode = manageMode,
-                filePickerCollapsed = emptySet()
+                filePickerCollapsed = rows.initiallyCollapsedFolders()
             )
         }
         soundManager.play(SoundType.OPEN_MODAL)
@@ -528,7 +584,9 @@ class PickerModalDelegate @Inject constructor(
 
     fun jumpFilePickerGroup(direction: Int) {
         _state.update { st ->
-            val headers = st.visibleFilePickerRows.withIndex().filter { it.value.isHeader }.map { it.index }
+            val headers = st.visibleFilePickerRows.withIndex()
+                .filter { it.value.isFolder && it.value.depth == 0 }
+                .map { it.index }
             if (headers.isEmpty()) return@update st
             val target = if (direction > 0) {
                 headers.firstOrNull { it > st.filePickerFocusIndex }
@@ -539,14 +597,14 @@ class PickerModalDelegate @Inject constructor(
         }
     }
 
-    fun toggleFilePickerGroupCollapse(groupKey: String) {
+    fun toggleFilePickerFolderCollapse(folderPath: String) {
         _state.update { st ->
             val oldVisible = st.visibleFilePickerRows
             val focusedRow = oldVisible.getOrNull(st.filePickerFocusIndex)
-            val newCollapsed = if (groupKey in st.filePickerCollapsed) {
-                st.filePickerCollapsed - groupKey
+            val newCollapsed = if (folderPath in st.filePickerCollapsed) {
+                st.filePickerCollapsed - folderPath
             } else {
-                st.filePickerCollapsed + groupKey
+                st.filePickerCollapsed + folderPath
             }
             val newVisible = st.filePickerRows.visibleWithCollapsed(newCollapsed)
             val newIndex = when {
@@ -554,31 +612,43 @@ class PickerModalDelegate @Inject constructor(
                     newVisible.size + (st.filePickerFocusIndex - oldVisible.size)
                 focusedRow != null ->
                     newVisible.indexOf(focusedRow).takeIf { it >= 0 }
-                        ?: newVisible.indexOfFirst { it.isHeader && it.groupKey == focusedRow.groupKey }.coerceAtLeast(0)
+                        ?: newVisible.indexOfFirst { it.folderPath == folderPath }
                 else -> 0
             }
             st.copy(filePickerCollapsed = newCollapsed, filePickerFocusIndex = newIndex.coerceAtLeast(0))
         }
     }
 
-    fun setFocusedFilePickerGroupCollapsed(collapse: Boolean): Boolean {
+    /**
+     * Collapses the focused open folder. On a file or a closed folder, focus moves to its parent.
+     */
+    fun collapseFocusedFilePickerFolder() {
         val st = _state.value
-        val row = st.visibleFilePickerRows.getOrNull(st.filePickerFocusIndex) ?: return false
-        if (!row.isHeader) return false
-        val isCollapsed = row.groupKey in st.filePickerCollapsed
-        if (collapse == isCollapsed) return false
-        toggleFilePickerGroupCollapse(row.groupKey)
-        return true
+        val visible = st.visibleFilePickerRows
+        val row = visible.getOrNull(st.filePickerFocusIndex) ?: return
+        val path = row.folderPath
+        if (path != null && path !in st.filePickerCollapsed) {
+            toggleFilePickerFolderCollapse(path)
+            return
+        }
+        val parent = row.parentPath ?: return
+        val parentIndex = visible.indexOfFirst { it.folderPath == parent }
+        if (parentIndex >= 0) _state.update { it.copy(filePickerFocusIndex = parentIndex) }
+    }
+
+    fun expandFocusedFilePickerFolder() {
+        val st = _state.value
+        val path = st.visibleFilePickerRows.getOrNull(st.filePickerFocusIndex)?.folderPath ?: return
+        if (path in st.filePickerCollapsed) toggleFilePickerFolderCollapse(path)
     }
 
     fun toggleFilePickerRow(row: com.nendo.argosy.data.model.FilePickerRow) {
         _state.update { st ->
             var selected = st.filePickerSelected
-            if (row.isHeader) {
-                val fileIds = st.filePickerRows
-                    .filter { !it.isHeader && it.groupKey == row.groupKey && !it.isLocked }
-                    .mapNotNull { it.rommFileId }
-                selected = if (fileIds.all { it in selected }) selected - fileIds.toSet() else selected + fileIds
+            val folderPath = row.folderPath
+            if (row.isFolder && folderPath != null) {
+                val fileIds = st.filePickerRows.selectableFileIdsWithin(folderPath)
+                selected = if (selected.containsAll(fileIds)) selected - fileIds else selected + fileIds
             } else if (row.rommFileId != null && !row.isLocked) {
                 selected = if (row.rommFileId in selected) {
                     selected - row.rommFileId

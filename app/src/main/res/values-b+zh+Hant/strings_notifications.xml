@@ -121,6 +121,7 @@
     <string name="notif_gamelaunch_no_emulator">此平台未安裝任何模擬器</string>
     <string name="notif_gamelaunch_busy_syncing">同步仍在進行中，請稍後再試。</string>
     <string name="notif_gamelaunch_busy_launching">另一款遊戲仍在啟動中</string>
+    <string name="notif_gamelaunch_running_copy_not_closed">這款遊戲仍在執行，無法關閉</string>
     <string name="notif_gamelaunch_no_rom_file">找不到ROM檔案</string>
     <string name="notif_gamelaunch_no_steam_launcher">尚未安裝Steam啟動程式</string>
     <string name="notif_gamelaunch_no_steam_launcher_installed">尚未安裝 Steam 啟動程式。請前往設定 &gt; Steam 安裝。</string>
@@ -183,6 +184,10 @@
     <string name="notif_review_error_server">伺服器無法儲存該評論</string>
     <string name="notif_storage_migrate_failed_title">遷移失敗</string>
     <string name="notif_storage_migrate_platform_failed_title">%1$s 遷移失敗</string>
+    <string name="notif_storage_folder_names_busy">請先完成或取消下載，再重新命名平台資料夾</string>
+    <string name="notif_storage_folder_names_done">平台資料夾已重新命名</string>
+    <string name="notif_storage_folder_names_failed_title">平台資料夾未變更</string>
+    <string name="notif_storage_folder_names_failed_subtitle">無法移動 %1$s</string>
     <string name="notif_storage_purge_failed_title">%1$s 清除失敗</string>
     <string name="notif_settings_cache_validate_failed">圖片快取檢查失敗</string>
     <string name="notif_settings_downloads_validate_failed">下載檢查失敗</string>

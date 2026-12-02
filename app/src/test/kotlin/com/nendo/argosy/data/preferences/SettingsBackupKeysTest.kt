@@ -17,7 +17,8 @@ class SettingsBackupKeysTest {
         "romm_device_client_version", "romm_snapshots_server", "romm_snapshots_supported", "ra_token", "ra_web_api_key", "ra_username", "ra_proxy_enabled",
         "ra_proxy_address", "social_session_token", "social_user_id", "social_username",
         "social_display_name", "jellyfin_access_token", "jellyfin_device_id",
-        "jellyfin_server_url", "jellyfin_user_id", "jellyfin_user_name", "quaypass_credential",
+        "jellyfin_server_url", "jellyfin_user_id", "jellyfin_user_name", "navidrome_server_url",
+        "navidrome_username", "navidrome_password", "navidrome_server_version", "quaypass_credential",
         "quaypass_credential_expires_at", "quaypass_client_install_id",
         "quaypass_install_key_alias", "quaypass_install_social_user_id"
     )
@@ -76,8 +77,8 @@ class SettingsBackupKeysTest {
         "ambient_led_custom_color", "ambient_led_custom_color_hue", "ambient_led_enabled",
         "ambient_led_screen_enabled", "ambient_led_transition_ms", "display_role_override",
         "dual_screen_enabled", "dual_screen_input_focus", "screen_dimmer_enabled",
-        "screen_dimmer_level", "screen_dimmer_timeout_minutes", "lid_sleep_enabled", "ui_scale",
-        "builtin_architecture_override", "builtin_gpu_driver", "grip_auto_controllers",
+        "screen_dimmer_level", "screen_dimmer_timeout_minutes", "lid_sleep_enabled", "ui_scale", "reduce_animations",
+        "builtin_architecture_override", "builtin_gpu_driver", "grip_auto_controllers", "controller_profiles",
         "screen_layouts", "screen_layouts_unreadable", "lock_screen_art_applied", "live_wallpaper_offered", "home_app_available",
         "games_display_target", "apps_display_target", "performance_saved_mode",
         "performance_root_granted", "shizuku_access_enabled", "privileged_access_prompt_answered",
@@ -111,7 +112,7 @@ class SettingsBackupKeysTest {
 
     private val setupConfirmations = setOf(
         "romm_library_confirmed", "rom_storage_path_confirmed", "save_sync_answered",
-        "default_home_declined", "legacy_setup_migrated", "setup_flow_finished",
+        "default_home_declined", "usage_access_declined", "legacy_setup_migrated", "setup_flow_finished",
         "setup_pages_seen"
     )
 

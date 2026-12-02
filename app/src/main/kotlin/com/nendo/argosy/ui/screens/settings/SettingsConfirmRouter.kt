@@ -3,6 +3,7 @@ package com.nendo.argosy.ui.screens.settings
 import androidx.lifecycle.viewModelScope
 import com.nendo.argosy.data.local.entity.getDisplayName
 import com.nendo.argosy.ui.input.InputDispatcher.Companion.computeWrappedIndex
+import com.nendo.argosy.data.launcher.GameNativeLauncher
 import com.nendo.argosy.data.steam.SteamConnectionState
 import com.nendo.argosy.ui.input.InputResult
 import com.nendo.argosy.ui.input.UiShortcut
@@ -81,6 +82,7 @@ import com.nendo.argosy.ui.screens.settings.sections.interfaceItemAtFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.mainSettingsItemAtFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.aboutMaxFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.SteamItem
+import com.nendo.argosy.ui.screens.settings.sections.hasSteamLauncher
 import com.nendo.argosy.ui.screens.settings.sections.steamItemAtFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.steamMaxFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.boxArtMaxFocusIndex
@@ -139,6 +141,14 @@ import com.nendo.argosy.ui.screens.settings.sections.JellyfinItem
 import com.nendo.argosy.ui.screens.settings.sections.JellyfinLayoutState
 import com.nendo.argosy.ui.screens.settings.sections.jellyfinItemAtFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.jellyfinMaxFocusIndex
+import com.nendo.argosy.ui.screens.settings.components.NAVIDROME_CONFIG_CANCEL_INDEX
+import com.nendo.argosy.ui.screens.settings.components.NAVIDROME_CONFIG_SAVE_INDEX
+import com.nendo.argosy.ui.screens.settings.components.NAVIDROME_LOGIN_CANCEL_INDEX
+import com.nendo.argosy.ui.screens.settings.components.NAVIDROME_LOGIN_SUBMIT_INDEX
+import com.nendo.argosy.ui.screens.settings.sections.NavidromeItem
+import com.nendo.argosy.ui.screens.settings.sections.NavidromeLayoutState
+import com.nendo.argosy.ui.screens.settings.sections.navidromeItemAtFocusIndex
+import com.nendo.argosy.ui.screens.settings.sections.navidromeMaxFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.RomMItem
 import com.nendo.argosy.ui.screens.settings.sections.SavesItem
 import com.nendo.argosy.ui.screens.settings.sections.SavesLayoutState
@@ -203,6 +213,7 @@ internal fun routeConfirm(vm: SettingsViewModel): InputResult {
                 MainSettingsItem.Steam -> vm.navigateToSection(SettingsSection.STEAM_SETTINGS)
                 MainSettingsItem.Jellyfin -> vm.navigateToSection(SettingsSection.JELLYFIN)
                 MainSettingsItem.Streaming -> vm.navigateToSection(SettingsSection.STREAMING)
+                MainSettingsItem.Navidrome -> vm.navigateToSection(SettingsSection.NAVIDROME)
                 MainSettingsItem.NetworkBluetooth -> vm.navigateToSection(SettingsSection.NETWORK_BLUETOOTH)
                 null -> {}
             }
@@ -213,6 +224,7 @@ internal fun routeConfirm(vm: SettingsViewModel): InputResult {
         SettingsSection.SAVES -> routeSavesConfirm(vm, state)
         SettingsSection.STEAM_SETTINGS -> routeSteamConfirm(vm, state)
         SettingsSection.JELLYFIN -> routeJellyfinConfirm(vm, state)
+        SettingsSection.NAVIDROME -> routeNavidromeConfirm(vm, state)
         SettingsSection.NETWORK_BLUETOOTH -> InputResult.HANDLED
         SettingsSection.RETRO_ACHIEVEMENTS -> {
             val ra = state.retroAchievements
@@ -312,6 +324,7 @@ internal fun routeConfirm(vm: SettingsViewModel): InputResult {
         SettingsSection.PLATFORMS -> routeEmulatorsConfirm(vm, state)
         SettingsSection.BUILTIN_EMULATOR -> routeBuiltinEmulatorConfirm(vm, state)
         SettingsSection.PLATFORM_DETAIL -> routePlatformDetailConfirm(vm, state)
+        SettingsSection.EMULATOR_OPTIONS -> routeEmulatorOptionsConfirm(vm, state)
         SettingsSection.BIOS -> routeBiosConfirm(vm, state)
         SettingsSection.PERMISSIONS -> routePermissionsConfirm(vm, state)
         SettingsSection.DRIVERS -> InputResult.HANDLED
@@ -361,6 +374,10 @@ private fun routeInstallersConfirm(vm: SettingsViewModel, state: SettingsUiState
         is InstallerItem.Entry -> {
             vm.installManagedInstaller(item.row.id)
             InputResult.handled(SoundType.SELECT)
+        }
+        is InstallerItem.Prereleases -> {
+            vm.toggleInstallerPrereleases(item.row.id)
+            InputResult.handled(SoundType.TOGGLE)
         }
         is InstallerItem.ImeEnable -> {
             vm.openInstallerImeSettings()
@@ -521,6 +538,40 @@ private fun routeJellyfinConfirm(vm: SettingsViewModel, state: SettingsUiState):
     return InputResult.HANDLED
 }
 
+private fun routeNavidromeConfirm(vm: SettingsViewModel, state: SettingsUiState): InputResult {
+    val navidrome = state.navidrome
+    if (navidrome.configuring) {
+        when (state.focusedIndex) {
+            NAVIDROME_CONFIG_SAVE_INDEX -> vm.commitNavidromeConfig()
+            NAVIDROME_CONFIG_CANCEL_INDEX -> vm.cancelNavidromeConfig()
+            else -> vm.setNavidromeConfigFocusField(state.focusedIndex)
+        }
+        return InputResult.HANDLED
+    }
+
+    if (navidrome.showLoginForm) {
+        when (state.focusedIndex) {
+            NAVIDROME_LOGIN_SUBMIT_INDEX -> vm.submitNavidromeSignIn()
+            NAVIDROME_LOGIN_CANCEL_INDEX -> vm.hideNavidromeLoginForm()
+            else -> vm.setNavidromeLoginFocusField(state.focusedIndex)
+        }
+        return InputResult.HANDLED
+    }
+
+    when (navidromeItemAtFocusIndex(state.focusedIndex, NavidromeLayoutState.from(state))) {
+        NavidromeItem.MusicServer -> vm.startNavidromeConfig()
+        NavidromeItem.Account -> if (navidrome.isSignedIn) {
+            vm.requestNavidromeSignOut()
+            return InputResult.handled(SoundType.OPEN_MODAL)
+        } else {
+            vm.showNavidromeLoginForm()
+        }
+        NavidromeItem.Connection -> vm.checkNavidromeConnection()
+        else -> {}
+    }
+    return InputResult.HANDLED
+}
+
 private fun routeSavesConfirm(vm: SettingsViewModel, state: SettingsUiState): InputResult {
     when (savesItemAtFocusIndex(state.focusedIndex, SavesLayoutState.from(state))) {
         SavesItem.SaveSync -> {
@@ -545,7 +596,9 @@ private fun routeSavesConfirm(vm: SettingsViewModel, state: SettingsUiState): In
 private fun routeSteamConfirm(vm: SettingsViewModel, state: SettingsUiState): InputResult {
     when (val item = steamItemAtFocusIndex(state.focusedIndex, state.steam)) {
         SteamItem.PreLogin -> routeSteamPreLoginConfirm(vm, state)
-        SteamItem.GnInstall -> {}
+        SteamItem.GnInstall -> if (state.steam.downloadingLauncherId == null) {
+            vm.installSteamLauncher(GameNativeLauncher.registryId)
+        }
         SteamItem.SyncLibrary -> vm.syncSteamLibrary()
         SteamItem.AddManual -> vm.showAddSteamGameDialog()
         SteamItem.GameNativeLibrary -> {
@@ -573,15 +626,12 @@ private fun routeSteamConfirm(vm: SettingsViewModel, state: SettingsUiState): In
     return InputResult.HANDLED
 }
 
-/**
- * A GameNative install is handled by the card's own click. A visible QR means A cancels it,
- * and any idle state (disconnected, connected after a cancel, or errored) starts a fresh
- * connect plus QR auth rather than resuming a flow that is no longer running.
- */
 private fun routeSteamPreLoginConfirm(vm: SettingsViewModel, state: SettingsUiState) {
     val steam = state.steam
     when {
-        !steam.gnInstalled -> {}
+        !hasSteamLauncher(steam) -> if (steam.downloadingLauncherId == null) {
+            vm.installSteamLauncher(GameNativeLauncher.registryId)
+        }
         steam.qrUrl != null -> vm.cancelSteamQrAuth()
         !steam.authPolling && steam.connectionState != SteamConnectionState.CONNECTING -> {
             vm.connectToSteam()
@@ -624,6 +674,10 @@ private fun routeStorageConfirm(vm: SettingsViewModel, state: SettingsUiState): 
         }
         StorageItem.FolderNameFromRom -> {
             vm.toggleFolderNameFromRom()
+            return InputResult.handled(SoundType.TOGGLE)
+        }
+        StorageItem.PlatformFoldersFromServer -> {
+            vm.togglePlatformFoldersFromServer()
             return InputResult.handled(SoundType.TOGGLE)
         }
         StorageItem.ResetLibrary -> vm.requestPurgeAll()
@@ -769,6 +823,7 @@ private fun routeInterfaceConfirm(vm: SettingsViewModel, state: SettingsUiState)
             vm.requestEnumPicker(InterfaceItem.ScreenOrientation.key)
             return InputResult.handled(SoundType.OPEN_MODAL)
         }
+        InterfaceItem.ReducedMotion -> vm.setReduceAnimations(!state.display.reduceAnimations)
         InterfaceItem.CompactFooter -> vm.setCompactFooter(!state.display.compactFooter)
         InterfaceItem.HideSystemNavigationBar ->
             vm.setHideSystemNavigationBar(!state.display.hideSystemNavigationBar)
@@ -810,6 +865,14 @@ private fun routeDisplaysConfirm(vm: SettingsViewModel, state: SettingsUiState):
         DisplaysItem.DualScreenMatchSize -> vm.setDualScreenMatchSize(!state.display.dualScreenMatchSize)
         DisplaysItem.DisplayRoles -> {
             vm.requestEnumPicker(DisplaysItem.DisplayRoles.key)
+            return InputResult.handled(SoundType.OPEN_MODAL)
+        }
+        DisplaysItem.NavigationMenu -> {
+            vm.requestEnumPicker(DisplaysItem.NavigationMenu.key)
+            return InputResult.handled(SoundType.OPEN_MODAL)
+        }
+        DisplaysItem.Dock -> {
+            vm.requestEnumPicker(DisplaysItem.Dock.key)
             return InputResult.handled(SoundType.OPEN_MODAL)
         }
         DisplaysItem.ScreenLayout -> vm.navigateToScreens()
@@ -876,6 +939,7 @@ private fun routeThemeMusicConfirm(vm: SettingsViewModel, state: SettingsUiState
             return InputResult.toggled(newEnabled, if (newEnabled) SoundType.TOGGLE else SoundType.SILENT)
         }
         ThemeMusicItem.BgmVolume -> vm.cycleAmbientAudioVolume()
+        ThemeMusicItem.GameMusicVolume -> return InputResult.handled(SoundType.SILENT)
         ThemeMusicItem.BgmPlaylist -> vm.openBgmPlaylistManager()
         ThemeMusicItem.BrowseServerMusic -> vm.openMusicBrowserBgm()
         ThemeMusicItem.BrowseLocalMusic -> vm.openBgmAddMusicBrowser()
@@ -1095,6 +1159,7 @@ private fun routeNavigationConfirm(vm: SettingsViewModel, state: SettingsUiState
             vm.setSwapStartSelect(swapped)
             return InputResult.toggled(swapped)
         }
+        NavigationItem.ForgetController -> vm.forgetActiveController()
         NavigationItem.CheckButtons -> {
             vm.openButtonCheck()
             return InputResult.handled(SoundType.OPEN_MODAL)
@@ -1285,7 +1350,8 @@ private fun routeAboutConfirm(vm: SettingsViewModel, state: SettingsUiState): In
             vm.requestImportSettings()
             return InputResult.handled(SoundType.OPEN_MODAL)
         }
-        AboutItem.SystemizeHelper -> vm.applyRootScript(com.nendo.argosy.data.model.RootScript.SYSTEMIZE)
+        AboutItem.SystemizeHelper ->
+            com.nendo.argosy.util.SystemAppStatus.systemAppScript(vm.context)?.let(vm::applyRootScript)
         AboutItem.RestartApp -> vm.restartApp()
         else -> {}
     }
@@ -1367,6 +1433,8 @@ private fun routeDismissTopOverlay(vm: SettingsViewModel): Boolean {
         state.server.rommConfiguring -> { vm.cancelRommConfig(); true }
         state.jellyfin.configuring -> { vm.cancelJellyfinConfig(); true }
         state.jellyfin.showLoginForm -> { vm.hideJellyfinLoginForm(); true }
+        state.navidrome.configuring -> { vm.cancelNavidromeConfig(); true }
+        state.navidrome.showLoginForm -> { vm.hideNavidromeLoginForm(); true }
         state.retroAchievements.webApiKeyEditor != null -> { vm.closeRAWebApiKeyEditor(); true }
         state.retroAchievements.showLoginForm -> { vm.hideRALoginForm(); true }
         state.currentSection == SettingsSection.PLATFORM_DETAIL && state.platformDetail.showRemoveConfirm -> {
@@ -1477,6 +1545,11 @@ private fun computeMaxFocusIndex(
         state.jellyfin.showLoginForm -> JELLYFIN_LOGIN_CANCEL_INDEX
         else -> jellyfinMaxFocusIndex(JellyfinLayoutState.from(state))
     }
+    SettingsSection.NAVIDROME -> when {
+        state.navidrome.configuring -> NAVIDROME_CONFIG_CANCEL_INDEX
+        state.navidrome.showLoginForm -> NAVIDROME_LOGIN_CANCEL_INDEX
+        else -> navidromeMaxFocusIndex(NavidromeLayoutState.from(state))
+    }
     SettingsSection.NETWORK_BLUETOOTH -> 0
     SettingsSection.RETRO_ACHIEVEMENTS -> if (state.retroAchievements.showLoginForm) {
         3
@@ -1514,6 +1587,8 @@ private fun computeMaxFocusIndex(
     SettingsSection.PLATFORMS -> emulatorsMaxFocusIndex(state.emulators.platforms)
     SettingsSection.BUILTIN_EMULATOR -> builtinEmulatorLayout.maxFocusIndex(state.emulators)
     SettingsSection.PLATFORM_DETAIL -> platformDetailMaxFocusIndex(state)
+    SettingsSection.EMULATOR_OPTIONS ->
+        com.nendo.argosy.ui.screens.settings.sections.emulatorOptionsMaxFocusIndex(state.emulatorOptions)
     SettingsSection.BUILTIN_VIDEO -> builtinVideoMaxFocusIndex(state.builtinVideo, state.platformLibretro.platformSettings)
     SettingsSection.BUILTIN_CONTROLS -> builtinControlsMaxFocusIndex(state.builtinControls)
     SettingsSection.BUILTIN_SAVES -> builtinSavesMaxFocusIndex(state.builtinVideo, state.platformLibretro.platformSettings)
@@ -1568,6 +1643,8 @@ private fun routePlatformDetailConfirm(vm: SettingsViewModel, state: SettingsUiS
         PlatformDetailItem.BuiltinControls -> vm.navigateToBuiltinControlsForPlatform(state.platformDetail.platformIndex)
         PlatformDetailItem.BuiltinSaves -> vm.navigateToBuiltinSavesForPlatform(state.platformDetail.platformIndex)
         PlatformDetailItem.BuiltinCoreOptions -> vm.navigateToCoreOptionsForPlatform()
+        PlatformDetailItem.EmulatorOptions ->
+            vm.navigateToEmulatorOptionsForPlatform(state.platformDetail.platformIndex)
         PlatformDetailItem.ClearArtCache -> vm.clearPlatformArtCache(config.platform.slug)
         PlatformDetailItem.ScanFiles -> vm.scanFilesForPlatform(config.platform.id)
         PlatformDetailItem.ScanApps -> vm.scanInstalledAndroidGames()
@@ -1599,6 +1676,50 @@ private fun routePlatformDetailConfirm(vm: SettingsViewModel, state: SettingsUiS
         else -> {}
     }
     return InputResult.HANDLED
+}
+
+private fun routeEmulatorOptionsConfirm(vm: SettingsViewModel, state: SettingsUiState): InputResult =
+    when (val row = com.nendo.argosy.ui.screens.settings.sections
+        .emulatorOptionsRowAtFocusIndex(state.focusedIndex, state.emulatorOptions)
+    ) {
+        is com.nendo.argosy.ui.screens.settings.sections.EmulatorOptionsRow.OtherKeysToggle -> {
+            vm.toggleEmulatorOptionsOtherKeys(row.fileId)
+            InputResult.handled(SoundType.TOGGLE)
+        }
+        com.nendo.argosy.ui.screens.settings.sections.EmulatorOptionsRow.Failed -> {
+            vm.retryEmulatorOptions()
+            InputResult.handled(SoundType.SELECT)
+        }
+        is com.nendo.argosy.ui.screens.settings.sections.EmulatorOptionsRow.Option ->
+            routeEmulatorOptionValueConfirm(vm, state, row.option)
+        is com.nendo.argosy.ui.screens.settings.sections.EmulatorOptionsRow.Undo -> {
+            if (state.emulatorOptions.writing) {
+                InputResult.handled(SoundType.SILENT)
+            } else {
+                vm.undoEmulatorOption(row.option.id)
+                InputResult.handled(SoundType.SELECT)
+            }
+        }
+        else -> InputResult.handled(SoundType.SILENT)
+    }
+
+private fun routeEmulatorOptionValueConfirm(
+    vm: SettingsViewModel,
+    state: SettingsUiState,
+    option: EmulatorOptionUi
+): InputResult {
+    if (!option.editable || !state.emulatorOptions.canWrite(option.id) || state.emulatorOptions.writing) {
+        return InputResult.handled(SoundType.SILENT)
+    }
+    return when {
+        option.choices.isNotEmpty() || option.id == state.emulatorOptions.driverOptionId -> {
+            vm.requestEnumPicker(com.nendo.argosy.ui.screens.settings.sections.emulatorOptionPickerKey(option))
+            InputResult.handled(SoundType.SELECT)
+        }
+        option.type == com.nendo.argosy.data.emulator.config.ConfigValueType.BOOL ->
+            vm.toggleEmulatorOption(option.id)?.let { InputResult.toggled(it) } ?: InputResult.handled(SoundType.SILENT)
+        else -> InputResult.handled(SoundType.SILENT)
+    }
 }
 
 private fun routeBuiltinEmulatorConfirm(vm: SettingsViewModel, state: SettingsUiState): InputResult {

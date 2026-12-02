@@ -79,7 +79,7 @@ class BackgroundGames @Inject constructor(
     fun start() {
         if (started) return
         started = true
-        scope.launch { keepAlivePolicy.grantUsageAccessOnRoot() }
+        scope.launch { keepAlivePolicy.grantUsageAccessOnRootUnlessDeclined() }
         scope.launch { restoreTransitionScale() }
         scope.launch {
             var previous: ActiveSession? = null
@@ -125,7 +125,7 @@ class BackgroundGames @Inject constructor(
     private suspend fun externalApps(): List<RunningApp> {
         if (!isSupported) return emptyList()
         val snapshot = read() ?: return emptyList()
-        val games = liveRecords(snapshot)
+        val games = gamesByPackage(liveRecords(snapshot), playSessionTracker.activeSession.value, snapshot.processes)
         val now = System.currentTimeMillis()
         return snapshot.tasks
             .filter { !appsRepository.isArgosy(it.packageName) && isLaunchable(it.packageName) }
@@ -415,4 +415,24 @@ class BackgroundGames @Inject constructor(
         const val VM_RSS = "VmRSS:"
         const val PS_MARKER = "--argosy-ps--"
     }
+}
+
+internal fun gamesByPackage(
+    liveRecords: Map<String, BackgroundGame>,
+    session: ActiveSession?,
+    processes: Map<String, ProcessStat>
+): Map<String, BackgroundGame> {
+    if (session == null || session.emulatorPackage == EmulatorRegistry.BUILTIN_PACKAGE || session.isStream) {
+        return liveRecords
+    }
+    val pid = processes[session.emulatorPackage]?.pid ?: return liveRecords
+    return liveRecords + (
+        session.emulatorPackage to BackgroundGame(
+            emulatorPackage = session.emulatorPackage,
+            gameId = session.gameId,
+            variantFileId = session.variantFileId,
+            pid = pid,
+            endedAtMillis = 0L
+        )
+    )
 }

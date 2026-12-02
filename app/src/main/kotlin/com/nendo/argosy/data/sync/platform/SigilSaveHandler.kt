@@ -14,6 +14,7 @@ import com.nendo.argosy.util.AppPaths
 import com.nendo.argosy.data.emulator.SavePathRegistry
 import com.nendo.argosy.data.emulator.SwitchProfileParser
 import com.nendo.argosy.data.emulator.savepath.FlycastStandaloneConfig
+import com.nendo.argosy.data.emulator.savepath.Pcsx2DataFolder
 import com.nendo.argosy.data.local.dao.EmulatorConfigDao
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.entity.GameEntity
@@ -21,6 +22,7 @@ import com.nendo.argosy.data.platform.PlatformDefinitions
 import com.nendo.argosy.data.remote.romm.RomMConnectionManager
 import com.nendo.argosy.data.repository.EmulatorSaveConfigRepository
 import com.nendo.argosy.data.storage.FileAccessLayer
+import com.nendo.argosy.data.storage.isProvenAbsent
 import com.nendo.argosy.data.sync.FalSigilFileAccess
 import com.nendo.argosy.data.titledb.TitleDbRepository
 import com.nendo.argosy.util.Logger
@@ -124,6 +126,8 @@ class SigilSaveHandler @Inject constructor(
 
     companion object {
         private const val TAG = "SigilSaveHandler"
+        private const val NEUTRAL_SRAM_NAME = "save.sram"
+        private val SRAM_NAMED_SINGLE_PLATFORMS = setOf("gb", "gbc", "gba")
 
         private val LAYOUTS: Map<String, Map<String, String>> = mapOf(
             "gc" to mapOf("dolphin" to "dolphin_standalone", "dolphin_mmjr" to "dolphin_standalone"),
@@ -142,7 +146,8 @@ class SigilSaveHandler @Inject constructor(
                 "citra" to "citra", "citra_mmj" to "citra", "borked3ds" to "citra",
                 "azahar" to "azahar", "lime3ds" to "lime3ds"
             ),
-            "dreamcast" to mapOf("flycast" to FLYCAST_STANDALONE_LAYOUT)
+            "dreamcast" to mapOf("flycast" to FLYCAST_STANDALONE_LAYOUT),
+            "gba" to mapOf("pokedaisy" to MGBA_STANDALONE_LAYOUT)
         )
 
         private val ROOT_ANCHORS: Map<String, List<String>> = mapOf(
@@ -176,6 +181,7 @@ class SigilSaveHandler @Inject constructor(
             "dreamcast" to setOf("flycast"),
             "gb" to GB_CORES,
             "gbc" to GB_CORES,
+            "gba" to setOf("mgba", "vbam", "gpsp", "vba_next"),
             "n64" to setOf("mupen64plus_next", "parallel_n64"),
             "wii" to setOf("dolphin"),
             "psp" to setOf("ppsspp"),
@@ -183,7 +189,7 @@ class SigilSaveHandler @Inject constructor(
         )
 
         private val BUILTIN_LIBRETRO_LAYOUTS: Map<String, Set<String>> = mapOf(
-            "psx" to setOf("mednafen_psx_hw", "pcsx_rearmed"),
+            "psx" to setOf("mednafen_psx_hw", "pcsx_rearmed", "swanstation"),
             "3ds" to setOf("azahar"),
             "gc" to setOf("dolphin"),
             "ps2" to setOf("pcsx2")
@@ -211,6 +217,9 @@ class SigilSaveHandler @Inject constructor(
         private val FLYCAST_PER_GAME_VALUES = setOf("VMU A1", "All VMUs")
         private const val FLYCAST_SHARED_DIR = "dc"
         const val FLYCAST_STANDALONE_LAYOUT = "flycast_standalone"
+        const val MGBA_STANDALONE_LAYOUT = "mgba_standalone"
+
+        val CONFIGURED_FOLDER_ROOT_LAYOUTS = setOf(FLYCAST_STANDALONE_LAYOUT, MGBA_STANDALONE_LAYOUT)
 
         private const val PCSX2_SLOT1_OPTION = "Slot1_Filename"
 
@@ -259,6 +268,20 @@ class SigilSaveHandler @Inject constructor(
                 else -> SigilCollect.SHAPE_FOLDER
             }
         }
+
+        /**
+         * The file name a unit is pushed under. Sigil names a single-file Game Boy family unit after
+         * the content. RomM's neutral name for that file is `save.sram`, and RomM up to 5.5.0-beta.1
+         * refuses any other name for it.
+         */
+        fun pushName(platformSlug: String, unit: SigilCollect.Found): String =
+            if (unit.shape == SigilCollect.SHAPE_SINGLE &&
+                PlatformDefinitions.getCanonicalSlug(platformSlug) in SRAM_NAMED_SINGLE_PLATFORMS
+            ) {
+                NEUTRAL_SRAM_NAME
+            } else {
+                unit.artifact
+            }
 
         fun layoutFor(emulatorId: String, platformSlug: String): String? {
             val canonical = PlatformDefinitions.getCanonicalSlug(platformSlug)
@@ -391,6 +414,12 @@ class SigilSaveHandler @Inject constructor(
             }
         }
 
+        internal fun missingRoot(fal: FileAccessLayer, root: String): SigilCollect? = when {
+            fal.isDirectory(root) -> null
+            fal.isProvenAbsent(root) -> SigilCollect.Absent
+            else -> SigilCollect.Unreadable("the save root $root can't be read")
+        }
+
         private fun anchorIndex(path: String, anchor: String): Int? {
             val marker = "/$anchor"
             return path.indexOf("$marker/").takeIf { it >= 0 }
@@ -472,8 +501,11 @@ class SigilSaveHandler @Inject constructor(
     ): SigilRoute? = withContext(Dispatchers.IO) {
         val game = gameDao.getById(gameId) ?: return@withContext null
         val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(game.id, game.platformId, game.platformSlug)
-        val effectiveId = emulatorId?.takeIf { it.isNotBlank() && it != "default" }
-            ?: emulatorPackage?.let { emulatorResolver.resolveEmulatorId(it) }
+        val explicitId = emulatorId?.takeIf { it.isNotBlank() && it != "default" }
+        val packageId = emulatorPackage?.let { emulatorResolver.resolveEmulatorId(it) }
+        if (explicitId == null && emulatorPackage != null && packageId == null) return@withContext null
+        val effectiveId = explicitId
+            ?: packageId
             ?: emulatorResolver.getPreferredEmulatorId(game.platformSlug)
             ?: return@withContext null
         if (effectiveId in PlatformSaveHandlerRegistry.UNIT_EMULATOR_IDS) {
@@ -493,7 +525,7 @@ class SigilSaveHandler @Inject constructor(
             root = found,
             emulatorPackage = emulatorPackage,
             profile = profileFor(layout, emulatorPackage, found),
-            options = optionsFor(layout, game.id, config.emulatorId)
+            options = optionsFor(layout, game, config.emulatorId, found)
         )
     }
 
@@ -559,11 +591,17 @@ class SigilSaveHandler @Inject constructor(
     private fun withUserDir(saveDir: String, layout: String): String =
         LIBRETRO_USER_DIRS[layout]?.let { File(saveDir, it).absolutePath } ?: saveDir
 
-    private suspend fun optionsFor(layout: String, gameId: Long, configEmulatorId: String): Map<String, String> {
+    private suspend fun optionsFor(
+        layout: String,
+        game: GameEntity,
+        configEmulatorId: String,
+        root: String
+    ): Map<String, String> {
         if (layout != PCSX2_STANDALONE_LAYOUT) return emptyMap()
-        val card = emulatorConfigDao.getSelectedMemcardForGame(gameId)
+        val chosen = emulatorConfigDao.getSelectedMemcardForGame(game.id)
             ?: emulatorSaveConfigRepository.getByEmulator(configEmulatorId)?.selectedMemcardPath
-        val name = card?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        val name = chosen?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: Pcsx2DataFolder.read(root, fal, game.saveId ?: game.titleId)?.slot1Card
             ?: return emptyMap()
         return mapOf(PCSX2_SLOT1_OPTION to name)
     }
@@ -591,7 +629,7 @@ class SigilSaveHandler @Inject constructor(
     }
 
     private suspend fun collect(route: SigilRoute, game: GameEntity, claimNewSaves: Boolean): SigilCollect {
-        if (!fal.isDirectory(route.root)) return SigilCollect.Absent
+        missingRoot(fal, route.root)?.let { return it }
         fal.prepareSaveAccess(*accessPaths(route))
         val ids = titleIdCandidates(game)
         val stateKey = stateKey(route, game)
@@ -669,7 +707,11 @@ class SigilSaveHandler @Inject constructor(
 
     suspend fun probe(route: SigilRoute, gameId: Long): SigilProbe = withContext(Dispatchers.IO) {
         val game = gameDao.getById(gameId) ?: return@withContext SigilProbe.Absent
-        if (!fal.isDirectory(route.root)) return@withContext SigilProbe.Absent
+        when (val missing = missingRoot(fal, route.root)) {
+            SigilCollect.Absent -> return@withContext SigilProbe.Absent
+            is SigilCollect.Unreadable -> return@withContext SigilProbe.Unreadable(missing.reason)
+            else -> Unit
+        }
         fal.prepareSaveAccess(*accessPaths(route))
         val ids = titleIdCandidates(game)
         val anchor = committedState(loadState(stateKey(route, game)))

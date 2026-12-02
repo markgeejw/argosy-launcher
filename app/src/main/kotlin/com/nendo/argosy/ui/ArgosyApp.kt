@@ -123,10 +123,8 @@ import com.nendo.argosy.ui.quickmenu.QuickMenuViewModel
 import com.nendo.argosy.DualScreenManager
 import com.nendo.argosy.ui.screens.settings.SettingsSection
 import com.nendo.argosy.ui.theme.Dimens
-import com.nendo.argosy.ui.theme.LocalLauncherTheme
 import com.nendo.argosy.ui.theme.Motion
 import com.nendo.argosy.ui.theme.gripReserveBottomInset
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -193,6 +191,8 @@ fun ArgosyApp(
         ?: remember { mutableStateOf(false) }
     val isRolesSwapped by dsm?.isRolesSwapped?.collectAsState()
         ?: remember { mutableStateOf(false) }
+    val menuOnPresentation by dsm?.navigationMenuOnPresentation?.collectAsState()
+        ?: remember { mutableStateOf(false) }
     val isOnHomeScreen = currentRoute == Screen.Home.route
 
     val isDualActive = isDualScreenDevice && companionActive
@@ -209,7 +209,9 @@ fun ArgosyApp(
     var wasOnWizard by remember { mutableStateOf(isOnWizard) }
     LaunchedEffect(isOnWizard) {
         if (wasOnWizard && !isOnWizard && !uiState.setupIncomplete) {
-            viewModel.triggerPostWizardSync()
+            viewModel.triggerPostWizardSync {
+                navController.navigate(Screen.BuildingLibrary.route)
+            }
         }
         wasOnWizard = isOnWizard
     }
@@ -527,6 +529,10 @@ fun ArgosyApp(
             navigateFromDrawer(route)
         }
     }
+    val openNowPlaying: () -> Unit = remember(closeDrawer, openQuickRoute) {
+        { closeDrawer(); openQuickRoute(Screen.NowPlaying.route) }
+    }
+    com.nendo.argosy.ui.components.nowplaying.NowPlayingPillOpenRequests(onOpen = openNowPlaying)
 
     val quickSettingsInputHandler = remember(
         viewModel, musicPlayerViewModel, inputDispatcher, openRommSignIn, openDeviceAccess, quickFriendsInputHandler,
@@ -544,7 +550,11 @@ fun ArgosyApp(
             pageHandlers = mapOf(
                 QuickSettingsPage.FRIENDS to quickFriendsInputHandler,
                 QuickSettingsPage.CONNECTIONS to quickConnectionsInputHandler,
-                QuickSettingsPage.MUSIC to MusicPlayerInputHandler(musicPlayerViewModel, openRommSignIn)
+                QuickSettingsPage.MUSIC to MusicPlayerInputHandler(
+                    musicPlayerViewModel,
+                    openRommSignIn,
+                    onOpenNowPlaying = { openQuickRoute(Screen.NowPlaying.route) }
+                )
             ),
             activePage = { viewModel.quickSettings.activePage() }
         )
@@ -866,10 +876,11 @@ fun ArgosyApp(
         }
     }
 
-    LaunchedEffect(isDrawerOpen) {
-        if (isDrawerOpen && !drawerState.isOpen) {
+    LaunchedEffect(isDrawerOpen, menuOnPresentation) {
+        val drawsHere = isDrawerOpen && !menuOnPresentation
+        if (drawsHere && !drawerState.isOpen) {
             drawerState.open()
-        } else if (!isDrawerOpen && drawerState.isOpen) {
+        } else if (!drawsHere && drawerState.isOpen) {
             drawerState.close()
         }
     }
@@ -1136,15 +1147,16 @@ fun ArgosyApp(
         com.nendo.argosy.ui.components.friends.LocalUserAvatarState provides localAvatarInfo,
         com.nendo.argosy.ui.common.LocalRunningGames provides runningGamesUi,
         com.nendo.argosy.ui.common.LocalRunningBreath provides runningBreath,
-        com.nendo.argosy.ui.common.LocalOpenRunningGames provides openRunningGames
+        com.nendo.argosy.ui.common.LocalOpenRunningGames provides openRunningGames,
+        com.nendo.argosy.ui.components.LocalOpenNowPlaying provides
+            openNowPlaying.takeIf { currentRoute != Screen.ROUTE_NOW_PLAYING }
     ) {
         if (uiState.isLoading) {
             AppSplashScreen(statusRes = uiState.startupStatusRes)
             return@CompositionLocalProvider
         }
 
-        val isDarkTheme = LocalLauncherTheme.current.isDarkTheme
-        val scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.35f)
+        val scrimColor = com.nendo.argosy.ui.components.mainDrawerScrimColor()
         val lastUserActivityAtMs by (
             dsm?.lastUserActivityAtMs
                 ?: remember { kotlinx.coroutines.flow.MutableStateFlow(0L) }
@@ -1251,22 +1263,37 @@ fun ArgosyApp(
 
                 var drawerWidthPx by remember { mutableStateOf(0f) }
 
+                val navigateFromMainDrawer: (String) -> Unit = { route ->
+                    inputDispatcher.unsubscribeDrawer()
+                    viewModel.setDrawerOpen(false)
+                    scope.launch { drawerState.close() }
+                    navigateFromDrawer(route)
+                }
+
+                if (menuOnPresentation && isDrawerOpen) {
+                    FooterHints(hints = emptyList())
+                    com.nendo.argosy.ui.components.MainDrawerOnPresentation(
+                        holder = viewModel,
+                        items = viewModel.drawerItems,
+                        currentRoute = currentRoute,
+                        drawerState = drawerUiState,
+                        routeAtFocus = viewModel::routeAtDrawerFocus,
+                        onNavigate = navigateFromMainDrawer,
+                        onDismiss = closeDrawer
+                    )
+                }
+
                 ModalNavigationDrawer(
                 drawerState = drawerState,
-                gesturesEnabled = !setupActive,
+                gesturesEnabled = !setupActive && !menuOnPresentation,
                 scrimColor = scrimColor,
                 drawerContent = {
                     MainDrawer(
                         items = viewModel.drawerItems,
                         currentRoute = currentRoute,
                         drawerState = drawerUiState,
-                        isOpen = isDrawerOpen,
-                        onNavigate = { route ->
-                            inputDispatcher.unsubscribeDrawer()
-                            viewModel.setDrawerOpen(false)
-                            scope.launch { drawerState.close() }
-                            navigateFromDrawer(route)
-                        },
+                        isOpen = isDrawerOpen && !menuOnPresentation,
+                        onNavigate = navigateFromMainDrawer,
                         modifier = Modifier.onSizeChanged { drawerWidthPx = it.width.toFloat() }
                     )
                 }
@@ -1282,9 +1309,13 @@ fun ArgosyApp(
                         }
                     }
                 }
-                val drawerBlur = (drawerBlurProgress * Motion.blurRadiusDrawer.value).dp
+                val drawerBlurRadius = Motion.tierModalBlur(
+                    com.nendo.argosy.ui.theme.LocalMotionTier.current,
+                    Motion.blurRadiusDrawer
+                )
+                val drawerBlur = (drawerBlurProgress * drawerBlurRadius.value).dp
                 val quickMenuBlur by androidx.compose.animation.core.animateDpAsState(
-                    targetValue = if (quickMenuState.isVisible) Motion.blurRadiusDrawer else 0.dp,
+                    targetValue = if (quickMenuState.isVisible) drawerBlurRadius else 0.dp,
                     animationSpec = androidx.compose.animation.core.tween(Motion.durationSlide),
                     label = "quickMenuBlur"
                 )
@@ -1380,7 +1411,9 @@ fun ArgosyApp(
 
             com.nendo.argosy.ui.components.LaunchOverlay(appPromptShowing = appPromptShowing)
 
-            val mutedNotificationKeys = if (currentRoute == Screen.SyncMonitor.route) {
+            val mutedNotificationKeys = if (
+                currentRoute == Screen.SyncMonitor.route || currentRoute == Screen.BuildingLibrary.route
+            ) {
                 com.nendo.argosy.domain.usecase.sync.SyncNotificationKeys.ALL
             } else {
                 emptySet()
@@ -1460,7 +1493,11 @@ fun ArgosyApp(
                     )
                 },
                 musicPage = {
-                    QuickSettingsMusicPage(viewModel = musicPlayerViewModel, onOpenRommSignIn = openRommSignIn)
+                    QuickSettingsMusicPage(
+                        viewModel = musicPlayerViewModel,
+                        onOpenRommSignIn = openRommSignIn,
+                        onOpenNowPlaying = { openQuickRoute(Screen.NowPlaying.route) }
+                    )
                 },
                 onDismiss = closeQuickSettings,
                 footerHints = listOfNotNull(

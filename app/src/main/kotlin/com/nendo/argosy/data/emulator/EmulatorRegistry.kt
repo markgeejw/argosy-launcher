@@ -386,7 +386,7 @@ object EmulatorRegistry {
                 "ngp", "ngpc", "neogeo", "neogeocd",
                 "msx", "msx2", "coleco",
                 "wonderswan", "wsc", "pokemini", "gameandwatch",
-                "arcade", "fbneo", "mame", "cps1", "cps2", "cps3", "supergrafx",
+                "arcade", "fbneo", "mame", "cps1", "cps2", "cps3", "model2", "model3", "supergrafx",
                 "c64", "c128", "plus4", "cpet", "vic20", "amiga", "dos", "windows", "zx", "pc9800",
                 "pc8800", "amstradcpc", "pico8", "scummvm", "appleii", "mac", "enterprise",
                 "ti83", "j2me", "intellivision", "megaduck", "cdi"
@@ -408,7 +408,7 @@ object EmulatorRegistry {
                 "ngp", "ngpc", "neogeo", "neogeocd",
                 "msx", "msx2", "coleco",
                 "wonderswan", "wsc", "pokemini", "gameandwatch",
-                "arcade", "fbneo", "mame", "cps1", "cps2", "cps3", "supergrafx",
+                "arcade", "fbneo", "mame", "cps1", "cps2", "cps3", "model2", "model3", "supergrafx",
                 "c64", "c128", "plus4", "cpet", "vic20", "amiga", "dos", "windows", "zx", "pc9800",
                 "pc8800", "amstradcpc", "pico8", "scummvm", "appleii", "mac", "enterprise",
                 "ti83", "j2me", "intellivision", "megaduck", "cdi"
@@ -430,7 +430,7 @@ object EmulatorRegistry {
                 "ngp", "ngpc", "neogeo", "neogeocd",
                 "msx", "msx2", "coleco",
                 "wonderswan", "wsc", "pokemini", "gameandwatch",
-                "arcade", "fbneo", "mame", "cps1", "cps2", "cps3", "supergrafx",
+                "arcade", "fbneo", "mame", "cps1", "cps2", "cps3", "model2", "model3", "supergrafx",
                 "c64", "c128", "plus4", "cpet", "vic20", "amiga", "dos", "windows", "zx", "pc9800",
                 "pc8800", "amstradcpc", "pico8", "scummvm", "appleii", "mac", "enterprise",
                 "ti83", "j2me", "intellivision", "megaduck", "cdi"
@@ -544,7 +544,8 @@ object EmulatorRegistry {
                 activityClass = "info.cemu.cemu.emulation.EmulationActivity"
             ),
             downloadUrl = "https://github.com/SSimco/Cemu/releases",
-            releaseSource = ReleaseSource.GitHub("SSimco/Cemu")
+            releaseSource = ReleaseSource.GitHub("SSimco/Cemu"),
+            drawsBothScreens = true
         ),
         // NOTE: Dual-screen fork uses same package name as official Cemu - only one can be installed
         EmulatorDef(
@@ -556,7 +557,8 @@ object EmulatorRegistry {
                 activityClass = "info.cemu.cemu.emulation.EmulationActivity"
             ),
             downloadUrl = "https://github.com/SapphireRhodonite/Cemu/releases",
-            releaseSource = ReleaseSource.GitHub("SapphireRhodonite/Cemu")
+            releaseSource = ReleaseSource.GitHub("SapphireRhodonite/Cemu"),
+            drawsBothScreens = true
         ),
         // NOTE: Original Citra is discontinued - use Azahar or Borked3DS instead
         EmulatorDef(
@@ -651,7 +653,8 @@ object EmulatorRegistry {
                 activityClass = "org.yuzu.yuzu_emu.activities.EmulationActivity",
             ),
             defaultLaunchMethod = LaunchMethod.SHELL,
-            downloadUrl = "https://github.com/JaviiDeveloper/eden-nx2-android/releases"
+            downloadUrl = "https://github.com/JaviiDeveloper/eden-nx2-android/releases",
+            releaseSource = ReleaseSource.GitHub("JaviiDeveloper/eden-nx2-android")
         ),
         EmulatorDef(
             id = "eden_duo",
@@ -662,7 +665,8 @@ object EmulatorRegistry {
                 activityClass = "org.yuzu.yuzu_emu.activities.EmulationActivity",
             ),
             defaultLaunchMethod = LaunchMethod.SHELL,
-            downloadUrl = "https://github.com/igawa6/eden-duo/releases"
+            downloadUrl = "https://github.com/igawa6/eden-duo/releases",
+            releaseSource = ReleaseSource.GitHub("igawa6/eden-duo")
         ),
         EmulatorDef(
             id = "lemon",
@@ -784,6 +788,15 @@ object EmulatorRegistry {
             launchAction = Intent.ACTION_MAIN,
             launchConfig = pizzaBoyLaunch("it.dbtecno.pizzaboygba"),
             downloadUrl = "https://play.google.com/store/apps/details?id=it.dbtecno.pizzaboygba"
+        ),
+        EmulatorDef(
+            id = "pizza_boy_ds",
+            packageName = "com.pizzaemulators.pbds",
+            displayName = "Pizza Boy Double Slice",
+            supportedPlatforms = setOf("nds"),
+            launchAction = Intent.ACTION_MAIN,
+            launchConfig = pizzaBoyLaunch("com.pizzaemulators.pbds"),
+            downloadUrl = "https://play.google.com/store/apps/details?id=com.pizzaemulators.pbds"
         ),
         EmulatorDef(
             id = "pizza_boy_gb",
@@ -1101,7 +1114,8 @@ object EmulatorRegistry {
             packageName = "com.rfandango.haku_x",
             displayName = "hakuX",
             supportedPlatforms = setOf("xbox"),
-            downloadUrl = "https://github.com/rfandango/hakuX/releases"
+            downloadUrl = "https://github.com/rfandango/hakuX/releases",
+            releaseSource = ReleaseSource.GitHub("rfandango/hakuX")
         ),
 
         EmulatorDef(
@@ -1116,6 +1130,7 @@ object EmulatorRegistry {
             ),
             defaultLaunchMethod = LaunchMethod.SHELL,
             downloadUrl = "https://github.com/rfandango/XenDroid/releases",
+            releaseSource = ReleaseSource.GitHub("rfandango/XenDroid"),
             packagePatterns = listOf("xendroid.compose*")
         ),
         EmulatorDef(
@@ -1250,6 +1265,10 @@ object EmulatorRegistry {
 
     fun isKnownPackage(packageName: String): Boolean = packageMap.containsKey(packageName)
 
+    fun isAdHoc(def: EmulatorDef): Boolean = def.id.startsWith(ADHOC_ID_PREFIX)
+
+    private const val ADHOC_ID_PREFIX = "adhoc_"
+
     /**
      * Synthesize an [EmulatorDef] for an ad-hoc app binding. The `id` is deterministic per
      * package so [EmulatorLaunchArgsEntity] overrides persist across restarts.
@@ -1259,7 +1278,7 @@ object EmulatorRegistry {
         displayName: String,
         platformSlug: String
     ): EmulatorDef = EmulatorDef(
-        id = "adhoc_$packageName",
+        id = "$ADHOC_ID_PREFIX$packageName",
         packageName = packageName,
         displayName = displayName,
         supportedPlatforms = setOf(platformSlug),
@@ -1289,7 +1308,7 @@ object EmulatorRegistry {
         "n64" to listOf(
             BUILTIN_ID, "mupen64plus_fz", "mupen64plus_fz_pro", "retroarch", "retroarch_64", "retroarch_32"
         ),
-        "nds" to listOf(BUILTIN_ID, "drastic", "seedlessds", "melonds", "melondualds", "retroarch", "retroarch_64", "retroarch_32", "pokedaisy"),
+        "nds" to listOf(BUILTIN_ID, "drastic", "seedlessds", "melonds", "melondualds", "pizza_boy_ds", "retroarch", "retroarch_64", "retroarch_32", "pokedaisy"),
         "3ds" to listOf(
             BUILTIN_ID, "azahar", "citra_mmj", "borked3ds", "citra",
             "retroarch", "retroarch_64", "retroarch_32"
@@ -1320,6 +1339,8 @@ object EmulatorRegistry {
         "cps1" to listOf(BUILTIN_ID, "fbalpha", "retroarch", "retroarch_64", "retroarch_32"),
         "cps2" to listOf(BUILTIN_ID, "fbalpha", "retroarch", "retroarch_64", "retroarch_32"),
         "cps3" to listOf(BUILTIN_ID, "fbalpha", "retroarch", "retroarch_64", "retroarch_32"),
+        "model2" to listOf("retroarch", "retroarch_64", "retroarch_32"),
+        "model3" to listOf("retroarch", "retroarch_64", "retroarch_32"),
         "neogeo" to listOf(BUILTIN_ID, "fbalpha", "retroarch", "retroarch_64", "retroarch_32"),
         "dos" to listOf(BUILTIN_ID, "magic_dosbox", "dosbox_turbo"),
         "scummvm" to listOf(BUILTIN_ID, "scummvm", "retroarch", "retroarch_64", "retroarch_32"),
@@ -1395,6 +1416,8 @@ object EmulatorRegistry {
         "cps1" to "fbneo",
         "cps2" to "fbneo",
         "cps3" to "fbneo",
+        "model2" to "mamearcade",
+        "model3" to "supermodel",
         "dos" to "dosbox_pure",
         "msx" to "bluemsx",
         "msx2" to "bluemsx",
@@ -1448,12 +1471,14 @@ object EmulatorRegistry {
         "neogeo" to listOf("fbneo", "fbalpha"),
         "neogeocd" to listOf("neocd", "fbneo"),
         "supergrafx" to listOf("mednafen_supergrafx"),
-        "arcade" to listOf("fbneo", "mame", "fbalpha"),
+        "arcade" to listOf("fbneo", "mame", "mamearcade", "mame2003_plus", "mame2010", "fbalpha", "fbalpha2012"),
         "fbneo" to listOf("fbneo", "fbalpha"),
-        "mame" to listOf("mame", "mame2003_plus", "mame2010"),
+        "mame" to listOf("mame", "mamearcade", "mame2003_plus", "mame2010", "fbneo"),
         "cps1" to listOf("fbneo", "fbalpha2012_cps1"),
         "cps2" to listOf("fbneo", "fbalpha2012_cps2"),
         "cps3" to listOf("fbneo", "fbalpha2012_cps3"),
+        "model2" to listOf("mamearcade"),
+        "model3" to listOf("supermodel"),
         "amstradcpc" to listOf("cap32", "crocods"),
         "dos" to listOf("dosbox_pure", "dosbox_core", "dosbox_svn"),
         "windows" to listOf("dosbox_pure", "dosbox_core"),
@@ -1678,6 +1703,7 @@ object EmulatorRegistry {
         ),
         "arcade" to listOf(
             RetroArchCore("fbneo", "FinalBurn Neo"),
+            RetroArchCore("mamearcade", "MAME (Git)"),
             RetroArchCore("mame2003_plus", "MAME 2003-Plus"),
             RetroArchCore("mame2010", "MAME 2010 (0.139)"),
             RetroArchCore("fbalpha2012", "FB Alpha 2012")
@@ -1688,7 +1714,12 @@ object EmulatorRegistry {
         ),
         "mame" to listOf(
             RetroArchCore("mame2003_plus", "MAME 2003-Plus"),
-            RetroArchCore("mame2010", "MAME 2010 (0.139)")
+            RetroArchCore("mamearcade", "MAME (Git)"),
+            RetroArchCore("mame2010", "MAME 2010 (0.139)"),
+            RetroArchCore("fbneo", "FinalBurn Neo")
+        ),
+        "model2" to listOf(
+            RetroArchCore("mamearcade", "MAME (Git)")
         ),
         "cps1" to listOf(
             RetroArchCore("fbneo", "FinalBurn Neo"),
@@ -1701,6 +1732,9 @@ object EmulatorRegistry {
         "cps3" to listOf(
             RetroArchCore("fbneo", "FinalBurn Neo"),
             RetroArchCore("fbalpha2012_cps3", "FB Alpha 2012 CPS-3")
+        ),
+        "model3" to listOf(
+            RetroArchCore("supermodel", "Supermodel")
         ),
         "msx" to listOf(
             RetroArchCore("bluemsx", "blueMSX"),
@@ -1828,6 +1862,8 @@ object EmulatorRegistry {
         "fbalpha2012_cps1" to "FB Alpha 2012 CPS-1",
         "fbalpha2012_cps2" to "FB Alpha 2012 CPS-2",
         "fbalpha2012_cps3" to "FB Alpha 2012 CPS-3",
+        "supermodel" to "Supermodel",
+        "mamearcade" to "MAME",
         "mame2003_plus" to "MAME 2003-Plus",
         "mame2010" to "MAME 2010 (0.139)",
         "cap32" to "Caprice32",
@@ -2069,7 +2105,7 @@ object EmulatorRegistry {
                 "ngp", "ngpc", "neogeo", "neogeocd",
                 "msx", "msx2", "coleco",
                 "wonderswan", "wsc", "pokemini", "gameandwatch",
-                "arcade", "fbneo", "mame", "cps1", "cps2", "cps3", "supergrafx",
+                "arcade", "fbneo", "mame", "cps1", "cps2", "cps3", "model2", "model3", "supergrafx",
                 "c64", "c128", "plus4", "cpet", "vic20", "amiga", "dos", "windows", "zx", "pc9800",
                 "pc8800", "amstradcpc", "pico8", "scummvm", "appleii", "mac", "enterprise",
                 "ti83", "j2me", "intellivision", "megaduck", "cdi"

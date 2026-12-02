@@ -8,6 +8,7 @@ import com.nendo.argosy.hardware.pad.MutedPadDevices
 import com.nendo.argosy.util.SafeCoroutineScope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -34,12 +35,20 @@ private const val CONNECT_SETTLE_MS = 1_500L
 fun controllerIdOf(device: InputDevice): String =
     "${device.vendorId}:${device.productId}:${device.descriptor}"
 
+/**
+ * The profile for the input device [deviceId], or [ControllerProfiles.defaults] when the device is
+ * gone or has none. Reads only the in-process device cache and the in-memory profiles.
+ */
+fun ControllerProfiles.forDevice(deviceId: Int): ControllerProfile =
+    forController(InputDevice.getDevice(deviceId)?.let(::controllerIdOf))
+
 @Singleton
 class ConnectedControllerTracker @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val inputManager = context.getSystemService(Context.INPUT_SERVICE) as InputManager
     private val scope = SafeCoroutineScope(Dispatchers.IO, "ConnectedControllerTracker")
+    private val refreshLane = Dispatchers.IO.limitedParallelism(1)
     private val activeState = ActiveControllerState()
     private val deviceGeneration = MutableStateFlow(0)
     private val presence = ControllerPresence()
@@ -71,19 +80,25 @@ class ConnectedControllerTracker @Inject constructor(
     val activeController: StateFlow<ActiveController?> = activeState.active
 
     /**
-     * Layout of [activeController], or of the first connected pad until one has sent input.
-     * Re-detected whenever the active pad changes or any input device is added, changed or removed.
+     * [activeController]'s id with its layout, or no id and the first connected pad's layout until
+     * a pad has sent input. Re-detected whenever the active pad changes or any input device is
+     * added, changed or removed.
      */
-    val activeLayout: StateFlow<DetectedLayout?> =
-        combine(activeController, deviceGeneration) { active, _ -> detectActive(active).layout }
+    val activePad: StateFlow<ActivePad> =
+        combine(activeController, deviceGeneration) { active, _ -> activePadOf(active) }
             .flowOn(Dispatchers.IO)
-            .stateIn(scope, SharingStarted.Eagerly, detectActive(null).layout)
+            .stateIn(scope, SharingStarted.Eagerly, activePadOf(null))
 
     private val removedDeviceIds: MutableSet<Int> = ConcurrentHashMap.newKeySet()
 
     private val listener = object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) = refresh()
-        override fun onInputDeviceChanged(deviceId: Int) = refresh()
+        override fun onInputDeviceAdded(deviceId: Int) {
+            refresh()
+        }
+
+        override fun onInputDeviceChanged(deviceId: Int) {
+            refresh()
+        }
         override fun onInputDeviceRemoved(deviceId: Int) {
             removedDeviceIds.add(deviceId)
             refresh()
@@ -113,7 +128,14 @@ class ConnectedControllerTracker @Inject constructor(
 
     fun detectActive(): DetectionResult = detectActive(activeController.value)
 
-    fun refresh() {
+    /**
+     * Re-reads the connected pads on a background lane, one refresh at a time, and returns that
+     * refresh. Reading a pad asks the system for its battery, which can stall for seconds on some
+     * Bluetooth pads, so the caller's thread never does it.
+     */
+    fun refresh(): Job = scope.launch(refreshLane) { refreshNow() }
+
+    private fun refreshNow() {
         val snapshot = readControllers()
         val events = synchronized(presence) {
             settler.offer(presence.update(snapshot), System.currentTimeMillis())
@@ -156,6 +178,9 @@ class ConnectedControllerTracker @Inject constructor(
 
     private fun detectActive(active: ActiveController?): DetectionResult =
         ControllerDetector.detectFor(deviceOf(active))
+
+    private fun activePadOf(active: ActiveController?): ActivePad =
+        ActivePad(controllerId = active?.controllerId, layout = detectActive(active).layout)
 
     private fun connectedPads(): List<InputDevice> =
         InputDevice.getDeviceIds()

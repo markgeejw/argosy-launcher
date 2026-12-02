@@ -14,6 +14,7 @@ import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.remote.romm.RomMDeviceIdRequest
 import com.nendo.argosy.data.remote.romm.originDeviceName
 import com.nendo.argosy.data.storage.FileAccessLayer
+import com.nendo.argosy.data.sync.LiveSavePath
 import com.nendo.argosy.data.sync.SaveArchiver
 import com.nendo.argosy.data.sync.SavePathResolver
 import com.nendo.argosy.data.sync.SaveUnitResolver
@@ -101,7 +102,7 @@ class SaveDownloader @Inject constructor(
             emulatorId = emulatorId,
             localSavePath = targetPath,
             coreName = coreName,
-            basePathOverride = overrideBaseFor(config, game.platformSlug)
+            basePathOverride = overrideBaseFor(config, game.platformSlug, emulatorPackage)
         )
         return unitSaveHandler.extractBundle(tempFile, saveContext)
     }
@@ -112,9 +113,9 @@ class SaveDownloader @Inject constructor(
      * build their own destination; without it a restore lands in the packaged default while
      * discovery keeps reading the override.
      */
-    private suspend fun overrideBaseFor(config: SavePathConfig?, platformSlug: String): String? =
+    private suspend fun overrideBaseFor(config: SavePathConfig?, platformSlug: String, emulatorPackage: String?): String? =
         config?.emulatorId?.let {
-            emulatorSaveConfigRepository.resolveEffectiveSavePath(it, platformSlug)
+            emulatorSaveConfigRepository.resolveEffectiveSavePath(it, platformSlug, emulatorPackage)
         }?.takeIf { it.isNotBlank() }
 
     private val downloadMutexes = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.sync.Mutex>()
@@ -215,6 +216,7 @@ class SaveDownloader @Inject constructor(
         }
 
         val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(gameId, game.platformId, game.platformSlug)
+        val cachedLocalPath = LiveSavePath.forPackage(syncEntity, emulatorPackage)
         val preferredCore = client.resolveCoreForGame(game, resolvedEmulatorId)
 
         val saveInfoResponse = try {
@@ -265,7 +267,7 @@ class SaveDownloader @Inject constructor(
             } else {
                 val folderHandler = client.getHandler(config, game.platformSlug, resolvedEmulatorId)
                 val folderSaveId = game.saveId ?: game.titleId
-                val cached = syncEntity.localSavePath
+                val cached = cachedLocalPath
                     ?.takeIf { fal.exists(it) }
                     ?.takeIf { folderSaveId == null || folderHandler.isCanonicalFolderPath(it, folderSaveId) }
                     ?.takeUnless {
@@ -294,14 +296,14 @@ class SaveDownloader @Inject constructor(
                 }
             }
         } else {
-            val strandedCard = syncEntity.localSavePath?.takeIf {
+            val strandedCard = cachedLocalPath?.takeIf {
                 game.platformSlug == "psx" &&
                     resolvedEmulatorId != DUCKSTATION_EMULATOR_ID &&
                     it.endsWith(DUCKSTATION_CARD_SUFFIX) &&
                     fal.exists(it)
             }
             strandedCardToMigrate = strandedCard
-            val cachedFilePath = syncEntity.localSavePath
+            val cachedFilePath = cachedLocalPath
                 ?.takeIf { strandedCard == null }
                 ?.takeIf { fal.exists(it) }
             if (strandedCard != null) {
@@ -381,6 +383,7 @@ class SaveDownloader @Inject constructor(
                             syncStatus = SaveSyncEntity.STATUS_SYNCED,
                             lastUploadedHash = serverSave.contentHash?.takeIf { client.getCapabilities().trustsServerHash },
                             localContentHash = saveCacheManager.get().calculateLocalSaveHash(preDownloadTargetPath, gameId, resolvedEmulatorId),
+                            localIdentityHash = saveCacheManager.get().calculateLocalSaveIdentity(preDownloadTargetPath, gameId, resolvedEmulatorId),
                             lastSyncDeviceId = serverSave.originDeviceId ?: currentDeviceSync?.deviceId ?: deviceId ?: syncEntity.lastSyncDeviceId,
                             lastSyncDeviceName = serverSave.originDeviceName() ?: currentDeviceSync?.deviceName ?: syncEntity.lastSyncDeviceName
                         )
@@ -540,7 +543,7 @@ class SaveDownloader @Inject constructor(
                     emulatorId = resolvedEmulatorId,
                     localSavePath = targetPath,
                     coreName = preferredCore,
-                    basePathOverride = overrideBaseFor(config, game.platformSlug)
+                    basePathOverride = overrideBaseFor(config, game.platformSlug, emulatorPackage)
                 )
                 val handler = if (sigilRoot != null) sigilSaveHandler else client.getHandler(config, game.platformSlug, resolvedEmulatorId)
                 fal.prepareSaveAccess(targetPath)
@@ -616,9 +619,9 @@ class SaveDownloader @Inject constructor(
                         platformSlug = game.platformSlug,
                         emulatorId = resolvedEmulatorId,
                         coreName = preferredCore,
-                        basePathOverride = savePathResolver.gciBaseOverride(config, gameId, game.platformSlug)
+                        basePathOverride = savePathResolver.gciBaseOverride(config, gameId, game.platformSlug, emulatorPackage)
                     )
-                    val existingMember = syncEntity.localSavePath
+                    val existingMember = cachedLocalPath
                         ?.takeIf { it.endsWith(".gci", ignoreCase = true) && fal.exists(it) }
                         ?: savePathResolver.discoverSavePath(
                             emulatorId = resolvedEmulatorId,
@@ -802,6 +805,10 @@ class SaveDownloader @Inject constructor(
                 val placedCacheId = when (cacheResult) {
                     is SaveCacheManager.CacheResult.Created -> cacheResult.cacheId
                     is SaveCacheManager.CacheResult.Duplicate -> cacheResult.cacheId
+                    SaveCacheManager.CacheResult.Absent -> {
+                        Logger.warn(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | Placed save not found for the game afterwards, nothing cached | target=$targetPath")
+                        0L
+                    }
                     SaveCacheManager.CacheResult.Failed -> 0L
                 }
                 if (placedCacheId > 0L) saveCacheDao.updateRommSaveId(placedCacheId, serverSave.id)
@@ -822,6 +829,7 @@ class SaveDownloader @Inject constructor(
                     syncStatus = SaveSyncEntity.STATUS_SYNCED,
                     lastUploadedHash = serverSave.contentHash?.takeIf { client.getCapabilities().trustsServerHash },
                     localContentHash = saveCacheManager.get().calculateLocalSaveHash(targetPath, gameId, resolvedEmulatorId),
+                    localIdentityHash = saveCacheManager.get().calculateLocalSaveIdentity(targetPath, gameId, resolvedEmulatorId),
                     lastSyncDeviceId = serverSave.originDeviceId ?: completedUploaderSync?.deviceId ?: syncEntity.lastSyncDeviceId,
                     lastSyncDeviceName = serverSave.originDeviceName() ?: completedUploaderSync?.deviceName ?: syncEntity.lastSyncDeviceName
                 )
@@ -898,7 +906,7 @@ class SaveDownloader @Inject constructor(
             return@withContext false
         }
 
-        val tempFile = File(context.cacheDir, "save_channel_${System.currentTimeMillis()}.tmp")
+        val tempFile = File(context.cacheDir, "save_channel_${System.nanoTime()}_${FileNames.sanitize(serverSave.fileName)}")
         try {
             response.body()?.byteStream()?.use { input ->
                 tempFile.outputStream().use { output ->
@@ -916,6 +924,7 @@ class SaveDownloader @Inject constructor(
                 gameId = gameId,
                 emulatorId = emulatorId ?: "unknown",
                 downloadedFile = tempFile,
+                savedName = FileNames.sanitize(serverSave.fileName),
                 channelName = channelName,
                 activate = true,
                 serverTimestamp = serverTime,
@@ -1012,7 +1021,7 @@ class SaveDownloader @Inject constructor(
             return@withContext null
         }
 
-        val tempFile = File(context.cacheDir, "save_precache_${serverSaveId}_${System.nanoTime()}.tmp")
+        val tempFile = File(context.cacheDir, "save_precache_${serverSaveId}_${System.nanoTime()}_${FileNames.sanitize(serverSave.fileName)}")
         try {
             response.body()?.byteStream()?.use { input ->
                 tempFile.outputStream().use { output ->
@@ -1032,6 +1041,7 @@ class SaveDownloader @Inject constructor(
                 gameId = gameId,
                 emulatorId = resolvedEmulatorId,
                 downloadedFile = tempFile,
+                savedName = FileNames.sanitize(serverSave.fileName),
                 channelName = channelName,
                 activate = activate,
                 serverTimestamp = serverTime,
@@ -1044,7 +1054,7 @@ class SaveDownloader @Inject constructor(
             when (result) {
                 is SaveCacheManager.CacheResult.Created -> result.cacheId
                 is SaveCacheManager.CacheResult.Duplicate -> result.cacheId
-                SaveCacheManager.CacheResult.Failed -> null
+                SaveCacheManager.CacheResult.Absent, SaveCacheManager.CacheResult.Failed -> null
             }
         } finally {
             tempFile.delete()

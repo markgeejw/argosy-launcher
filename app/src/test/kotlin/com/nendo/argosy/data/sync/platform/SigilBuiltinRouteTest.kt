@@ -72,6 +72,7 @@ class SigilBuiltinRouteTest {
         assertEquals("ppsspp", SigilSaveHandler.libretroLayoutFor("psp", "ppsspp", retroArch = false))
         assertEquals("mednafen_psx_hw", SigilSaveHandler.libretroLayoutFor("psx", "mednafen_psx_hw", retroArch = false))
         assertEquals("pcsx_rearmed", SigilSaveHandler.libretroLayoutFor("psx", "pcsx_rearmed", retroArch = false))
+        assertEquals("swanstation", SigilSaveHandler.libretroLayoutFor("psx", "swanstation", retroArch = false))
         assertEquals("azahar", SigilSaveHandler.libretroLayoutFor("3ds", "azahar", retroArch = false))
         assertEquals("azahar", SigilSaveHandler.libretroLayoutFor("n3ds", "azahar", retroArch = false))
         assertEquals("dolphin", SigilSaveHandler.libretroLayoutFor("gc", "dolphin", retroArch = false))
@@ -164,7 +165,8 @@ class SigilBuiltinRouteTest {
     @Test
     fun `a core with no layout of its own falls back to the generic libretro layout`() {
         assertEquals("libretro", SigilSaveHandler.genericLibretroLayoutFor("snes", "snes9x"))
-        assertEquals("libretro", SigilSaveHandler.genericLibretroLayoutFor("gba", "mgba"))
+        assertEquals("libretro", SigilSaveHandler.genericLibretroLayoutFor("gba", "mednafen_gba"))
+        assertNull(SigilSaveHandler.genericLibretroLayoutFor("gba", "mgba"))
         assertNull(SigilSaveHandler.genericLibretroLayoutFor("psp", "ppsspp"))
         assertNull(SigilSaveHandler.genericLibretroLayoutFor("gc", "dolphin"))
         assertNull(SigilSaveHandler.genericLibretroLayoutFor("n64", "mupen64plus_next_gles3"))
@@ -215,7 +217,26 @@ class SigilBuiltinRouteTest {
         assertNull(handler.localRoute(GAME_ID, RETROARCH))
     }
 
+    @Test
+    fun `a game that launches with an ad-hoc app gets no route instead of the preferred emulator's`() = runTest {
+        builtinGame("snes", "snes9x")
+        coEvery { emulatorResolver.getEmulatorPackageForGame(any(), any(), any()) } returns AD_HOC_PACKAGE
+        every { emulatorResolver.resolveEmulatorId(AD_HOC_PACKAGE) } returns null
+        coEvery { emulatorResolver.getPreferredEmulatorId("snes") } returns EmulatorRegistry.BUILTIN_ID
+
+        assertNull(handler.localRoute(GAME_ID))
+    }
+
+    @Test
+    fun `a game with no launch app still falls back to the preferred emulator's route`() = runTest {
+        builtinGame("snes", "snes9x")
+        coEvery { emulatorResolver.getPreferredEmulatorId("snes") } returns EmulatorRegistry.BUILTIN_ID
+
+        assertEquals("libretro", handler.localRoute(GAME_ID)?.layout)
+    }
+
     private companion object {
+        const val AD_HOC_PACKAGE = "com.custom.app"
         const val GAME_ID = 9L
         const val SAVES = "/data/user/0/com.nendo.argosy/files/libretro/saves"
         const val RETROARCH = "retroarch"

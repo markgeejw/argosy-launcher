@@ -20,6 +20,7 @@ import com.nendo.argosy.domain.usecase.game.LaunchGameUseCase
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
@@ -68,6 +69,9 @@ class GameLaunchDelegateTest {
     private val permissionWatch: com.nendo.argosy.data.permissions.PermissionWatch = mockk {
         coEvery { clearForLaunch() } returns true
     }
+    private val connectedControllerTracker: com.nendo.argosy.core.input.ConnectedControllerTracker = mockk(relaxed = true) {
+        every { activeDevice() } returns null
+    }
 
     @Before
     fun setUp() {
@@ -102,7 +106,19 @@ class GameLaunchDelegateTest {
         } returns result
     }
 
-    private fun delegate(tracker: LaunchProgressTracker, router: GameStartRouter) = GameLaunchDelegate(
+    private fun backgroundGameLaunch(): BackgroundGameLaunch = mockk {
+        coEvery { findLive(any(), any(), any()) } returns null
+        coEvery { keepsAlive(any()) } returns false
+        coEvery { clearForLaunch(any(), any()) } returns BackgroundGameLaunch.Clear.NOT_RUNNING
+        coEvery { makeRoomForBuiltIn(any(), any()) } returns true
+        coEvery { closeSlotHolding(any(), any()) } returns true
+    }
+
+    private fun delegate(
+        tracker: LaunchProgressTracker,
+        router: GameStartRouter,
+        background: BackgroundGameLaunch = backgroundGameLaunch()
+    ) = GameLaunchDelegate(
         slotRegistry = com.nendo.argosy.libretro.slot.SlotRegistry(),
         application = mockk(relaxed = true),
         gameRepository = gameRepository,
@@ -125,15 +141,110 @@ class GameLaunchDelegateTest {
         launchProgressTracker = tracker,
         launchHandoff = LaunchHandoff(tracker, mockk(relaxed = true), router, playSessionTracker, holdMs),
         resolveSnapshotConflict = mockk(relaxed = true),
-        connectedControllerTracker = mockk(relaxed = true),
+        connectedControllerTracker = connectedControllerTracker,
         preLaunchRecapStep = preLaunchRecapStep,
-        backgroundGameLaunch = mockk {
-            coEvery { findLive(any(), any(), any()) } returns null
-            coEvery { keepsAlive(any()) } returns false
-            coEvery { clearForLaunch(any(), any()) } returns BackgroundGameLaunch.Clear.NOT_RUNNING
-        },
+        backgroundGameLaunch = background,
         permissionWatch = permissionWatch
     )
+
+    @Test
+    fun `a fresh built-in start closes the slot already running the game before launching`() = runTest {
+        useCaseReturns(LaunchResult.Success(intent))
+        coEvery { emulatorResolver.getEmulatorPackageForGame(any(), any(), any()) } returns
+            com.nendo.argosy.data.emulator.EmulatorRegistry.BUILTIN_PACKAGE
+        val background = backgroundGameLaunch()
+
+        delegate(tracker(), router(), background).launchSimple(this, gameId, callbacks = callbacks())
+        runCurrent()
+
+        coVerifyOrder {
+            background.closeSlotHolding(gameId, any())
+            launchGameUseCase(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `a fresh built-in start is refused while the running copy will not close`() = runTest {
+        useCaseReturns(LaunchResult.Success(intent))
+        coEvery { emulatorResolver.getEmulatorPackageForGame(any(), any(), any()) } returns
+            com.nendo.argosy.data.emulator.EmulatorRegistry.BUILTIN_PACKAGE
+        val background = backgroundGameLaunch()
+        coEvery { background.closeSlotHolding(any(), any()) } returns false
+        var refused = false
+
+        delegate(tracker(), router(), background).launchSimple(
+            this,
+            gameId,
+            callbacks = callbacks(onLaunchFailed = { refused = true })
+        )
+        runCurrent()
+
+        assertTrue(refused)
+        coVerify(exactly = 0) {
+            launchGameUseCase(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `a resume that starts the built-in game fresh closes the slot already running it first`() = runTest {
+        coEvery { emulatorResolver.getEmulatorPackageForGame(any(), any(), any()) } returns
+            com.nendo.argosy.data.emulator.EmulatorRegistry.BUILTIN_PACKAGE
+        val background = backgroundGameLaunch()
+        coEvery { background.closeSlotHolding(any(), any()) } returns false
+        var refused = false
+
+        launchGame(delegate(tracker(), router(), background), onLaunchFailed = { refused = true })
+        runCurrent()
+
+        assertTrue(refused)
+        coVerify { background.closeSlotHolding(gameId, any()) }
+    }
+
+    @Test
+    fun `resume hardcore never resumes a casual copy left running`() = runTest {
+        coEvery { emulatorResolver.getEmulatorPackageForGame(any(), any(), any()) } returns
+            com.nendo.argosy.data.emulator.EmulatorRegistry.BUILTIN_PACKAGE
+        val background = backgroundGameLaunch()
+        val casualCopy = com.nendo.argosy.data.emulator.background.RunningApp(
+            taskId = 7, packageName = com.nendo.argosy.data.emulator.EmulatorRegistry.BUILTIN_PACKAGE,
+            displayId = 0, rssKb = null, game = null, runStartedAtMillis = null, hardcore = false, slotIndex = 1
+        )
+        coEvery { background.findLive(gameId, any(), any()) } returns casualCopy
+        coEvery { background.closeSlotHolding(any(), any()) } returns false
+
+        delegate(tracker(), router(), background).launchGame(
+            this, gameId, overrideLaunchMode = com.nendo.argosy.libretro.LaunchMode.RESUME_HARDCORE,
+            start = GameStart(gameId)
+        )
+        runCurrent()
+
+        coVerify(exactly = 0) { background.resume(any(), any(), any(), any()) }
+        coVerify { background.closeSlotHolding(gameId, any()) }
+    }
+
+    @Test
+    fun `a hardcore built-in launch goes to a free game slot`() = runTest {
+        every { intent.component } returns mockk<android.content.ComponentName> {
+            every { className } returns com.nendo.argosy.libretro.LibretroActivity::class.java.name
+        }
+        every { intent.getStringExtra(com.nendo.argosy.libretro.LibretroActivity.EXTRA_PLATFORM_SLUG) } returns "snes"
+        useCaseReturns(LaunchResult.Success(intent))
+        coEvery { emulatorResolver.getEmulatorPackageForGame(any(), any(), any()) } returns
+            com.nendo.argosy.data.emulator.EmulatorRegistry.BUILTIN_PACKAGE
+
+        delegate(tracker(), router()).launchSimple(
+            this,
+            gameId,
+            launchMode = com.nendo.argosy.libretro.LaunchMode.NEW_HARDCORE,
+            callbacks = callbacks()
+        )
+        runCurrent()
+
+        verify { intent.putExtra(com.nendo.argosy.libretro.LaunchMode.EXTRA_LAUNCH_MODE, "NEW_HARDCORE") }
+        verify(exactly = 1) {
+            intent.setClass(any(), com.nendo.argosy.libretro.slot.GameSlots.activities.first())
+        }
+    }
 
     private fun callbacks(onFailure: (Throwable) -> Unit = {}, onLaunchFailed: () -> Unit = {}) =
         LaunchResultCallbacks(

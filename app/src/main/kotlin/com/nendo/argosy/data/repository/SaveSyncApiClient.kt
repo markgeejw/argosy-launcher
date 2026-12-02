@@ -96,6 +96,9 @@ class SaveSyncApiClient @Inject constructor(
         emulatorId: String
     ): Boolean = saveHandlerRegistry.isSigilRoutedFor(gameId, config, platformSlug, emulatorId)
 
+    suspend fun launchesAdHoc(game: GameEntity): Boolean =
+        emulatorResolver.launchesAdHoc(game.id, game.platformId, game.platformSlug)
+
     suspend fun resolveEmulatorForGame(game: GameEntity): String? {
         val launchPackage = emulatorResolver.getEmulatorPackageForGame(game.id, game.platformId, game.platformSlug)
         if (launchPackage != null) {
@@ -104,7 +107,8 @@ class SaveSyncApiClient @Inject constructor(
                 Logger.verbose(TAG) { "[SaveSync] DISCOVER gameId=${game.id} | Resolved emulator from launch resolution | package=$launchPackage, emulatorId=$resolved" }
                 return resolved
             }
-            Logger.verbose(TAG) { "[SaveSync] DISCOVER gameId=${game.id} | Launch package is ad-hoc, falling back to preferred | package=$launchPackage" }
+            Logger.verbose(TAG) { "[SaveSync] DISCOVER gameId=${game.id} | Launch package is ad-hoc, no save sync | package=$launchPackage" }
+            return null
         }
 
         val preferred = emulatorResolver.getPreferredEmulatorId(game.platformSlug)
@@ -300,6 +304,7 @@ class SaveSyncApiClient @Inject constructor(
                     syncStatus = conflictDetector.determineSyncStatus(existing?.localUpdatedAt, serverTime),
                     lastUploadedHash = existing?.lastUploadedHash,
                     localContentHash = existing?.localContentHash,
+                    localIdentityHash = existing?.localIdentityHash,
                     lastSyncDeviceId = uploaderDeviceSync?.deviceId ?: existing?.lastSyncDeviceId,
                     lastSyncDeviceName = uploaderDeviceSync?.deviceName ?: existing?.lastSyncDeviceName,
                     ownerUserId = existing?.ownerUserId ?: ownerUserId
@@ -357,13 +362,19 @@ class SaveSyncApiClient @Inject constructor(
         ?: saveUploader.get()
             .uploadCacheEntry(gameId, rommId, emulatorId, channelName, cacheFile, contentHash, overwrite, uploadedCacheId, ownerApi)
 
+    /**
+     * Places the server's save for [gameId]. On a snapshot server the channel's current is applied;
+     * a channel with nothing in it is left alone unless [placeOutsideChannel], which places
+     * [knownServerSaveId] or the newest server save outside any channel instead.
+     */
     suspend fun downloadSave(
         gameId: Long,
         emulatorId: String,
         channelName: String? = null,
         skipBackup: Boolean = false,
-        knownServerSaveId: Long? = null
-    ): SaveSyncResult = snapshotRouter.get().download(gameId, emulatorId, channelName)
+        knownServerSaveId: Long? = null,
+        placeOutsideChannel: Boolean = false
+    ): SaveSyncResult = snapshotRouter.get().download(gameId, emulatorId, channelName, placeOutsideChannel)
         ?: saveDownloader.get().downloadSave(gameId, emulatorId, channelName, skipBackup, knownServerSaveId)
 
     suspend fun downloadToCache(

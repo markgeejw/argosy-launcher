@@ -1,8 +1,7 @@
 package com.nendo.argosy.ui.screens.settings.sections
 
-import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
+import com.nendo.argosy.data.launcher.GameNativeLauncher
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -136,7 +135,7 @@ internal fun buildSteamItems(steam: SteamSettingsState): List<SteamItem> = build
     if (!loggedIn) add(SteamItem.PreLogin)
 
     add(SteamItem.Header("setupHeader", "setup", R.string.settings_steam_section_gamenative))
-    if (loggedIn) {
+    if (loggedIn && (steam.gnInstalled || !steam.droidDeckInstalled)) {
         add(SteamItem.GnStatus)
         if (!steam.gnInstalled) add(SteamItem.GnInstall)
         if (steam.gnInstalled && !gnConfigured) add(SteamItem.GnStorageWarning)
@@ -211,6 +210,9 @@ internal fun steamSections(steam: SteamSettingsState) =
 internal fun isLoggedIn(steam: SteamSettingsState): Boolean =
     steam.connectionState == SteamConnectionState.LOGGED_IN
 
+internal fun hasSteamLauncher(steam: SteamSettingsState): Boolean =
+    steam.gnInstalled || steam.droidDeckInstalled
+
 private fun gameNativeSubtitle(
     context: android.content.Context,
     steam: SteamSettingsState
@@ -240,6 +242,7 @@ fun SteamSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
     val allItems = remember(
         steam.connectionState,
         steam.gnInstalled,
+        steam.droidDeckInstalled,
         steam.gnStoragePath,
         steam.installedLaunchers,
         steam.notInstalledLaunchers,
@@ -281,13 +284,7 @@ fun SteamSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                 SteamItem.PreLogin -> SteamPreLoginPane(
                     steam = steam,
                     isFocused = isFocused(item),
-                    onInstallGn = {
-                        val intent = Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/utkarshdalal/GameNative/releases")
-                        )
-                        context.startActivity(intent)
-                    },
+                    onInstallGn = { viewModel.installSteamLauncher(GameNativeLauncher.registryId) },
                     onCancelQr = { viewModel.cancelSteamQrAuth() },
                     onConnect = {
                         viewModel.connectToSteam()
@@ -323,17 +320,24 @@ fun SteamSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                     )
                 }
 
-                SteamItem.GnInstall -> ActionPreference(
-                    icon = Icons.Default.Download,
-                    title = stringResource(R.string.settings_steam_gn_install_title),
-                    subtitle = stringResource(R.string.settings_steam_gn_install_subtitle),
-                    isFocused = isFocused(item),
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/utkarshdalal/GameNative/releases"))
-                        context.startActivity(intent)
-                    }
-                )
+                SteamItem.GnInstall -> {
+                    val isGnDownloading = steam.downloadingLauncherId == GameNativeLauncher.registryId
+                    ActionPreference(
+                        icon = Icons.Default.Download,
+                        title = stringResource(R.string.settings_steam_gn_install_title),
+                        subtitle = when {
+                            isGnDownloading && steam.downloadProgress != null -> stringResource(
+                                R.string.settings_steam_launcher_downloading,
+                                (steam.downloadProgress * 100).toInt()
+                            )
+                            isGnDownloading -> stringResource(R.string.settings_steam_launcher_waiting)
+                            else -> stringResource(R.string.settings_steam_gn_install_subtitle)
+                        },
+                        isFocused = isFocused(item),
+                        isEnabled = !isDownloading,
+                        onClick = { viewModel.installSteamLauncher(GameNativeLauncher.registryId) }
+                    )
+                }
 
                 SteamItem.GnStorageWarning -> InfoPreference(
                     title = stringResource(R.string.settings_steam_gn_storage_warning_title),
@@ -504,12 +508,6 @@ fun SteamSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
     }
 }
 
-/**
- * State priority: GameNative check, then a visible QR, then auth in progress, then connecting,
- * then an idle error, then the connect button. Errors surface only while the user is idle so a
- * transient connect failure never flashes, and CONNECTED/LOGGING_IN with no auth flow means the
- * user cancelled QR auth on a live socket, which shows connect rather than a stuck spinner.
- */
 @Composable
 private fun SteamPreLoginPane(
     steam: SteamSettingsState,
@@ -519,7 +517,7 @@ private fun SteamPreLoginPane(
     onConnect: () -> Unit
 ) {
     when {
-        !steam.gnInstalled -> GnNotInstalledContent(isFocused = isFocused, onInstall = onInstallGn)
+        !hasSteamLauncher(steam) -> GnNotInstalledContent(isFocused = isFocused, onInstall = onInstallGn)
 
         steam.qrUrl != null -> QrAuthContent(
             qrUrl = steam.qrUrl,

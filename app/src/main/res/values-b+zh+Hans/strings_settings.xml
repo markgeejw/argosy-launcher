@@ -105,6 +105,8 @@
     <!-- ===== Interface section ===== -->
 
     <string name="settings_interface_ui_scale_title">界面缩放</string>
+    <string name="settings_interface_reduced_motion">减少动态效果</string>
+    <string name="settings_interface_reduced_motion_subtitle">关闭动画、视频预览和循环效果，让较慢的设备运行更流畅</string>
     <string name="settings_interface_compact_footer_title">紧凑底栏</string>
     <string name="settings_interface_compact_footer_subtitle">使用更薄的操作提示栏</string>
     <string name="settings_interface_hide_system_nav_bar_title">隐藏系统导航栏</string>
@@ -172,6 +174,8 @@
     <string name="settings_installers_variant_universal">通用</string>
     <string name="settings_storage_folder_name_from_rom_title">以 ROM 命名文件夹</string>
     <string name="settings_storage_folder_name_from_rom_subtitle">以主 ROM 文件（含扩展名）命名游戏文件夹，便于其他前端识别。适用于新的下载。</string>
+    <string name="settings_storage_platform_folders_from_server_title">使用服务器的文件夹名称</string>
+    <string name="settings_storage_platform_folders_from_server_subtitle">按照 RomM 服务器的方式命名每个平台文件夹，使本地游戏库与服务器结构一致。</string>
     <string name="settings_installers_add_error_invalid">这不是 GitHub 仓库链接</string>
     <string name="settings_installers_add_error_duplicate">该仓库已在列表中</string>
     <string name="settings_installers_subtitle_installed">已安装：%1$s</string>
@@ -190,6 +194,8 @@
     <string name="settings_installers_ime_enable_subtitle">Android 要求在系统设置中启用键盘</string>
     <string name="settings_installers_ime_select_title">选择当前键盘</string>
     <string name="settings_installers_ime_select_subtitle">将其设为输入键盘</string>
+    <string name="settings_installers_prereleases_title">包含预发布版本</string>
+    <string name="settings_installers_prereleases_subtitle">测试版和每夜版最新时也安装</string>
 
     <string name="settings_navigation_controller_layout_title">手柄布局</string>
     <string name="settings_navigation_controller_layout_auto">自动</string>
@@ -203,6 +209,8 @@
     <string name="settings_navigation_swap_xy_subtitle">交换上下文菜单与次要操作</string>
     <string name="settings_navigation_swap_start_select_title">交换Start/Select</string>
     <string name="settings_navigation_swap_start_select_subtitle">互换Start与Select按钮的功能</string>
+    <string name="settings_navigation_forget_controller_title">忘记此手柄</string>
+    <string name="settings_navigation_forget_controller_subtitle">让此手柄恢复默认布局和按钮互换设置</string>
     <string name="settings_navigation_ignore_controller_touchpad_title">游戏中忽略触摸板</string>
     <string name="settings_navigation_ignore_controller_touchpad_subtitle">游戏运行时，手柄触摸板无法点击启动器</string>
 
@@ -278,6 +286,15 @@
     <string name="settings_displays_display_roles_auto">自动</string>
     <string name="settings_displays_display_roles_standard">伴侣屏幕</string>
     <string name="settings_displays_display_roles_swapped">主屏幕</string>
+    <string name="settings_displays_navigation_menu_title">导航菜单</string>
+    <string name="settings_displays_navigation_menu_subtitle">菜单打开的屏幕。手柄仍然操作操作屏幕。</string>
+    <string name="settings_displays_navigation_menu_control">操作屏幕</string>
+    <string name="settings_displays_navigation_menu_presentation">展示屏幕</string>
+    <string name="settings_displays_navigation_menu_screen">屏幕 %1$d</string>
+    <string name="settings_displays_dock_title">应用停靠栏</string>
+    <string name="settings_displays_dock_subtitle">在展示屏幕上，停靠栏仅支持触控。</string>
+    <string name="settings_displays_dock_control">操作屏幕</string>
+    <string name="settings_displays_dock_presentation">展示屏幕</string>
 
     <string name="settings_displays_screens_title">屏幕布局</string>
     <string name="settings_displays_screens_subtitle">为每块已连接的屏幕分配用途</string>
@@ -538,7 +555,7 @@
     <string name="settings_ra_logout_title_busy">正在登出...</string>
     <string name="settings_ra_logout_subtitle">退出RetroAchievements登录</string>
     <string name="settings_ra_web_api_key_title">Web API 密钥（可选）</string>
-    <string name="settings_ra_web_api_key_subtitle">可在 RetroAchievements 控制面板的 Keys 部分找到。让回顾更快、更丰富。</string>
+    <string name="settings_ra_web_api_key_subtitle">可在 RetroAchievements 控制面板的 Keys 部分找到。让回顾更快、更丰富，并显示成就评论。</string>
     <string name="settings_ra_web_api_key_value_not_set">未设置</string>
     <string name="settings_ra_web_api_key_value_saved_short">已保存</string>
     <string name="settings_ra_web_api_key_value_rejected">密钥被拒绝</string>
@@ -567,6 +584,7 @@
     <string name="settings_ra_play_mode_subtitle_ask">启动时提示选择休闲模式或硬核模式</string>
     <string name="settings_ra_play_mode_subtitle_casual">允许使用即时存档、金手指与回退。获得的是软核成就。</string>
     <string name="settings_ra_play_mode_subtitle_hardcore">禁用即时存档、金手指与回退。获得的是硬核成就。</string>
+    <string name="settings_ra_play_mode_subtitle_hardcore_softcore_unlocks">禁用即时存档、金手指与回退。在 RetroAchievements 批准 Argosy 的硬核模式之前，解锁会记为软核成就。</string>
     <string name="settings_ra_play_mode_subtitle_default">启动游戏时使用的首选模式</string>
 
     <string name="settings_ra_section_retroarch">RETROARCH</string>
@@ -703,6 +721,9 @@
 
     <string name="settings_about_systemize_title">防止高负载模拟器崩溃</string>
     <string name="settings_about_systemize_subtitle">当高负载模拟器占用大部分内存时，Argosy可能会被强制关闭。此功能会使Argosy成为系统应用，从而不再被系统杀死。需要root。</string>
+    <string name="settings_about_unsystemize_title">从系统应用中移除</string>
+    <string name="settings_about_unsystemize_subtitle">让Argosy重新成为普通应用，以便卸载。游戏、存档和设置都会保留。需要root并重启。</string>
+    <string name="settings_about_system_image_subtitle">此设备的Android已将Argosy作为系统应用内置，因此在高负载模拟器下也会保持运行。</string>
     <string name="settings_about_restart_title">重启Argosy</string>
     <string name="settings_about_restart_subtitle">关闭并重新打开启动器</string>
 
@@ -803,6 +824,7 @@
     <string name="settings_music_toggle_title">背景音乐</string>
     <string name="settings_music_toggle_subtitle">使用启动器时播放音乐</string>
     <string name="settings_music_volume_title">音量</string>
+    <string name="settings_music_game_volume_title">游戏中的音乐音量</string>
 
     <string name="settings_music_playlist_title">音乐播放列表</string>
     <string name="settings_music_playlist_empty">没有曲目</string>
@@ -1234,8 +1256,8 @@
     <string name="settings_steam_reset_library_title">重置Steam库</string>
     <string name="settings_steam_reset_library_subtitle">移除所有已同步的Steam游戏</string>
 
-    <string name="settings_steam_gn_required_title">需要GameNative</string>
-    <string name="settings_steam_gn_required_message">Steam游戏通过GameNative、DroidDeck或GameHub安装和启动。请先安装其中一个应用，然后再继续。</string>
+    <string name="settings_steam_gn_required_title">需要GameNative或DroidDeck</string>
+    <string name="settings_steam_gn_required_message">Steam游戏通过GameNative或DroidDeck安装和启动。请先安装其中一个应用，然后再继续。</string>
     <string name="settings_steam_gn_required_action">安装GameNative</string>
 
     <string name="settings_steam_login_title">登录Steam</string>
@@ -1739,6 +1761,64 @@
     <string name="settings_platform_builtin_saves_subtitle">即时存档与文件夹的覆盖设置</string>
     <string name="settings_platform_core_options_title">核心选项</string>
     <string name="settings_platform_core_options_subtitle">此平台的各核心设置</string>
+    <string name="settings_platform_emulator_options_title">模拟器选项</string>
+    <string name="settings_platform_emulator_options_subtitle">配置文件及其中的值</string>
+
+    <!-- ===== Emulator options submenu ===== -->
+    <string name="settings_emulator_options_header">模拟器选项</string>
+    <string name="settings_emulator_options_section_access">访问</string>
+    <string name="settings_emulator_options_emulator">模拟器</string>
+    <string name="settings_emulator_options_loading">正在读取配置文件</string>
+    <string name="settings_emulator_options_unsupported_title">不支持</string>
+    <string name="settings_emulator_options_unsupported_message">Argosy 不读取此模拟器的配置文件</string>
+    <string name="settings_emulator_options_failed_title">无法读取配置文件</string>
+    <string name="settings_emulator_options_failed_retry">重试</string>
+    <string name="settings_emulator_options_data_folder">数据文件夹</string>
+    <string name="settings_emulator_options_data_folder_none">未找到存储卷</string>
+    <string name="settings_emulator_options_read_access">读取权限</string>
+    <string name="settings_emulator_options_read_none">无</string>
+    <string name="settings_emulator_options_route_file_access">直接文件访问</string>
+    <string name="settings_emulator_options_route_alt_access">备用文件访问</string>
+    <string name="settings_emulator_options_route_root">Root</string>
+    <string name="settings_emulator_options_route_app_data_shell">Shell 访问</string>
+    <string name="settings_emulator_options_editing">编辑</string>
+    <string name="settings_emulator_options_edit_available">可通过 Root 使用</string>
+    <string name="settings_emulator_options_edit_needs_root">需要 Root</string>
+    <string name="settings_emulator_options_driver_system">系统驱动</string>
+    <string name="settings_emulator_options_edit_probe_failed">Root 未通过安全检查</string>
+    <string name="settings_emulator_options_no_access_title">无读取权限</string>
+    <string name="settings_emulator_options_no_access_message">Argosy 无法读取此模拟器的数据文件夹</string>
+    <string name="settings_emulator_options_file_read">已读取</string>
+    <string name="settings_emulator_options_file_missing">缺失</string>
+    <string name="settings_emulator_options_file_blocked">无法读取</string>
+    <string name="settings_emulator_options_file_modified">修改于 %1$s</string>
+    <string name="settings_emulator_options_value_default">默认</string>
+    <string name="settings_emulator_options_value_with_default">%1$s（默认）</string>
+    <string name="settings_emulator_options_value_hidden">已隐藏</string>
+    <string name="settings_emulator_options_value_unknown">未知</string>
+    <string name="settings_emulator_options_other_keys_title">其他键</string>
+    <plurals name="settings_emulator_options_other_keys_count">
+        <item quantity="other">%d 个键</item>
+    </plurals>
+    <string name="settings_emulator_options_footer_files">文件</string>
+    <string name="settings_emulator_options_edit_applying">正在应用更改</string>
+    <string name="settings_emulator_options_option_blocked">%1$s（%2$s）</string>
+    <string name="settings_emulator_options_undo_title">撤销更改</string>
+    <string name="settings_emulator_options_undo_subtitle">将 %1$s 恢复原样</string>
+    <string name="settings_emulator_options_edit_confirm_title">关闭模拟器？</string>
+    <string name="settings_emulator_options_edit_confirm_message">Argosy 会关闭 %1$s 以更改其设置。正在运行的游戏中未保存的进度将会丢失。</string>
+    <string name="settings_emulator_options_edit_confirm_action">关闭并更改</string>
+    <string name="settings_emulator_options_edit_failed_title">无法更改 %1$s</string>
+    <string name="settings_emulator_options_edit_failed_not_allowed">此处不允许该值</string>
+    <string name="settings_emulator_options_edit_failed_no_route">更改设置需要 root</string>
+    <string name="settings_emulator_options_edit_failed_missing">设置文件不存在</string>
+    <string name="settings_emulator_options_edit_failed_unreadable">无法读取设置文件</string>
+    <string name="settings_emulator_options_edit_failed_running">模拟器未关闭</string>
+    <string name="settings_emulator_options_edit_failed_write">无法写入设置文件</string>
+    <string name="settings_emulator_options_edit_failed_verify">更改未生效，文件已恢复原样</string>
+    <string name="settings_emulator_options_edit_failed_no_backup">没有可用于撤销的已存副本</string>
+    <string name="settings_emulator_options_edit_failed_changed_since">模拟器之后已更改此设置</string>
+    <string name="settings_emulator_options_edit_failed_game_running">此模拟器中有游戏正在运行。请先关闭游戏</string>
 
     <string name="settings_platform_stat_total_games">库中的游戏</string>
     <string name="settings_platform_stat_downloaded">已下载</string>
@@ -2382,7 +2462,6 @@
     <!-- ===== Jellyfin settings delegate ===== -->
 
     <string name="settings_jellyfin_delegate_config_error_empty">请输入服务器地址</string>
-    <string name="settings_jellyfin_delegate_config_error_scheme">地址必须以http://或https://开头</string>
     <string name="settings_jellyfin_delegate_signin_error_empty">请输入你的用户名和密码</string>
 
     <!-- ===== Server settings delegate ===== -->
@@ -2416,7 +2495,7 @@
     <string name="settings_systemize_dialog_detected_device">检测到的设备：%1$s</string>
     <string name="settings_systemize_dialog_next_steps_heading">后续步骤</string>
     <string name="settings_systemize_dialog_step_format">%1$d. %2$s</string>
-    <string name="settings_systemize_dialog_success_footnote">需要已root的设备。此更改可撤销：移除名为\"Argosy Systemize\"的Magisk模块并重启即可。如果你的菜单措辞不同，脚本文件依然正确 - 只需将以root权限运行的选项指向它即可。</string>
+    <string name="settings_systemize_dialog_success_footnote">需要已root的设备。之后如需撤销，请在本页使用“从系统应用中移除”，数据会保留。如果你的菜单措辞不同，脚本文件依然正确 - 只需将以root权限运行的选项指向它即可。</string>
     <string name="settings_systemize_dialog_error_title">无法保存脚本</string>
     <string name="settings_systemize_dialog_error_hint">可能缺少存储访问权限。请在设置中授予所有文件访问权限后重试。</string>
 
@@ -2431,6 +2510,12 @@
     <string name="settings_root_script_dialog_output_heading">脚本输出</string>
     <string name="settings_root_script_dialog_reboot_hint">重启以完成设置，然后将Argosy设为默认启动器。</string>
     <string name="settings_root_script_dialog_reboot_button">立即重启</string>
+    <string name="settings_root_script_dialog_unsystemize_reboot_hint">重启后完成。之后 Argosy 将作为普通应用运行。</string>
+    <string name="settings_root_script_backup_title">要从系统应用中移除吗？</string>
+    <string name="settings_root_script_backup_body">如果转为普通应用失败，你可能会丢失缓存的图片和尚未同步的存档。</string>
+    <string name="settings_root_script_backup_cancel_button">取消</string>
+    <string name="settings_root_script_backup_export_note">你的设置已备份到 %1$s。</string>
+    <string name="settings_root_script_backup_continue_button">继续</string>
     <string name="settings_root_script_step_open_retroid">打开 Settings > Advanced > Run script as Root</string>
     <string name="settings_root_script_step_open_ayn">打开 Settings > Advanced Settings > Run script as Root</string>
     <string name="settings_root_script_step_open_ayaneo">打开 Settings > Optimization Assistant > Root Script</string>
@@ -2520,6 +2605,8 @@
     <string name="settings_libretro_def_skip_duplicate_frames_subtitle">通过跳过未变化的帧降低CPU占用</string>
     <string name="settings_libretro_def_low_latency_audio_title">低延迟音频</string>
     <string name="settings_libretro_def_low_latency_audio_subtitle">减少音频延迟以提升响应速度</string>
+    <string name="settings_libretro_def_audio_latency_title">音频延迟</string>
+    <string name="settings_libretro_def_audio_latency_option_auto">自动</string>
     <string name="settings_libretro_def_audio_volume_title">音量</string>
     <string name="settings_libretro_def_audio_volume_subtitle" formatted="false">模拟器输出电平 (100%是未经调整的水平)</string>
     <string name="settings_libretro_def_vsync_title">垂直同步</string>

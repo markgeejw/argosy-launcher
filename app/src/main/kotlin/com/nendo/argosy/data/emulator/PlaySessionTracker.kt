@@ -1139,7 +1139,8 @@ class PlaySessionTracker @Inject constructor(
                 coreName = session.coreName,
                 claimNewSaves = true
             ).also { result ->
-                Logger.debug(TAG, "[SaveSync] QUIT gameId=${session.gameId} | Pre-quit cache result=${result::class.simpleName}")
+                val label = if (result == SaveCacheManager.CacheResult.Absent) "NothingToCache" else result::class.simpleName
+                Logger.debug(TAG, "[SaveSync] QUIT gameId=${session.gameId} | Pre-quit cache result=$label")
             }
         } catch (e: CancellationException) {
             throw e
@@ -1169,7 +1170,11 @@ class PlaySessionTracker @Inject constructor(
         Logger.debug(TAG, "[SaveSync] SESSION | Force stopped service (no active session)")
     }
 
-    fun canResumeSession(gameId: Long, variantFileId: Long? = null): Boolean {
+    suspend fun canResumeSession(gameId: Long, variantFileId: Long? = null): Boolean = withContext(Dispatchers.IO) {
+        resumableOnScreen(gameId, variantFileId)
+    }
+
+    private fun resumableOnScreen(gameId: Long, variantFileId: Long?): Boolean {
         val session = _activeSession.value
         if (session == null) {
             Logger.debug(TAG, "canResumeSession($gameId): no active session")

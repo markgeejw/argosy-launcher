@@ -270,6 +270,10 @@
     <string name="gamedetail_section_description_heading">DESCRIPTION</string>
     <!-- Heading over the strip of in-game pictures. Noun, plural. Rendered in caps in English. -->
     <string name="gamedetail_section_screenshots_heading">SCREENSHOTS</string>
+    <!-- Label on the first tile of the screenshot strip, and in the viewer while that clip loads
+         or is paused, when the game has a gameplay video. Noun phrase: a recording of the game
+         being played. -->
+    <string name="gamedetail_section_screenshots_video_label">Gameplay video</string>
     <!-- Heading over the strip of other games from the same series or publisher. Noun phrase.
          Rendered in caps in English. -->
     <string name="gamedetail_section_related_heading">RELATED GAMES</string>
@@ -490,6 +494,29 @@
     <!-- Footer hint in the full achievement list. Verb: closes the list and returns to the game
          page. -->
     <string name="gamedetail_achievement_list_footer_back">Back</string>
+    <!-- Footer hint: A opens the focused achievement's community comments -->
+    <string name="gamedetail_achievement_list_footer_comments">Comments</string>
+    <!-- Heading above the RetroAchievements community comments on one achievement -->
+    <string name="achievement_comments_heading">Comments</string>
+    <string name="achievement_comments_loading">Loading comments...</string>
+    <string name="achievement_comments_empty">No one has commented on this achievement yet.</string>
+    <string name="achievement_comments_unavailable">Couldn\'t reach RetroAchievements.</string>
+    <string name="achievement_comments_retry">Try again</string>
+    <string name="achievement_comments_not_signed_in">Sign in to RetroAchievements in Settings to read comments.</string>
+    <string name="achievement_comments_needs_key">Comments come from RetroAchievements and need your web API key.</string>
+    <string name="achievement_comments_key_rejected">RetroAchievements did not accept your saved web API key.</string>
+    <!-- Button that opens Settings > RetroAchievements on the web API key row -->
+    <string name="achievement_comments_open_settings">Add web API key</string>
+    <!-- Button that opens the on-screen keyboard to type the web API key -->
+    <string name="achievement_comments_enter_key">Enter web API key</string>
+    <string name="achievement_comments_key_field_label">Web API key</string>
+    <!-- Verb: store the typed key -->
+    <string name="achievement_comments_key_save">Save</string>
+    <string name="achievement_comments_key_checking">Checking the key with RetroAchievements...</string>
+    <string name="achievement_comments_key_status_rejected">RetroAchievements did not accept this key.</string>
+    <string name="achievement_comments_key_status_unreachable">Couldn\'t reach RetroAchievements. Try again.</string>
+    <!-- Touch button that closes the comments and returns to the achievement list -->
+    <string name="achievement_comments_back">Back</string>
 
     <!-- ============================= Screenshot viewer ================================= -->
 
@@ -504,6 +531,11 @@
     <!-- Footer hint in the viewer. Verb phrase: uses the picture on screen as the game page's
          backdrop. -->
     <string name="gamedetail_screenshot_viewer_footer_set_background">Set Background</string>
+    <!-- Footer hint in the viewer while the gameplay video is paused. Media verb: resumes the
+         video. Not the verb that launches the game. -->
+    <string name="gamedetail_screenshot_viewer_footer_play">Play</string>
+    <!-- Footer hint in the viewer while the gameplay video plays. Verb: pauses the video. -->
+    <string name="gamedetail_screenshot_viewer_footer_pause">Pause</string>
 
     <!-- ================================ Option rows =================================== -->
 
@@ -758,6 +790,10 @@
     <!-- Second line under that row when the device is offline, so strict mode cannot start. Verb
          phrase describing what is missing. -->
     <string name="gamedetail_play_options_new_hardcore_subtext_offline">Requires internet connection</string>
+    <!-- Line under the play options whenever a strict-mode row is offered. "Hardcore" and
+         "softcore" are RetroAchievements' names for its strict and relaxed modes; "unlocks" are
+         earned achievements. "RetroAchievements" and "Argosy" are proper names, never translated. -->
+    <string name="gamedetail_play_options_hardcore_softcore_notice">Hardcore rules apply, but RetroAchievements records these unlocks as softcore until it approves Argosy for hardcore.</string>
 
     <!-- ============================== Permission modal ================================= -->
 
@@ -829,6 +865,10 @@
     <!-- First row of the emulator picker. Verb phrase: falls back to whatever emulator the platform
          is set to use. -->
     <string name="gamedetail_emulator_picker_platform_default">Use Platform Default</string>
+    <string name="gamedetail_emulator_picker_other_app">Other app...</string>
+    <string name="gamedetail_emulator_picker_other_app_subtitle">Launch this game with any installed app</string>
+    <string name="gamedetail_app_picker_title">Launch %1$s with</string>
+    <string name="gamedetail_app_picker_intro">Pick any installed app for this game. The rest of the platform keeps its emulator.</string>
     <!-- Value beside the built-in emulator row. %1$s is the libretro core it runs for this game
          (an upstream name, never translated), %2$s the date and time that core build was
          published. "build" is a noun: the compiled release of the core. -->
@@ -927,6 +967,17 @@
     <string name="gamedetail_file_picker_expand_description">Expand</string>
     <!-- Spoken description of the arrow on an open group heading. Verb: folds the group away. -->
     <string name="gamedetail_file_picker_collapse_description">Collapse</string>
+    <!-- Footer hint: left folds the folder under the cursor away, right opens it. Verb pair. -->
+    <string name="gamedetail_file_picker_footer_fold">Expand / Collapse</string>
+    <!-- Spoken description of the tick box on a folder row. Verb phrase: ticks or unticks every
+         file inside that folder at once. -->
+    <string name="gamedetail_file_picker_folder_select_description">Select all in folder</string>
+    <!-- Folder row in the file list: %1$d is how many files the folder holds, subfolders
+         included. -->
+    <plurals name="gamedetail_file_picker_folder_file_count">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
     <!-- Second line on a file row that is on the device and has been unticked. Verb phrase in the
          future: it will be erased when the changes are applied. -->
     <string name="gamedetail_file_picker_pending_remove">Will be removed</string>

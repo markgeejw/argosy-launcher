@@ -33,6 +33,7 @@ import com.nendo.argosy.ArgosyHomeIntent
 import com.nendo.argosy.core.input.ConnectedControllerTracker
 import com.nendo.argosy.core.input.HomeKeys
 import com.nendo.argosy.core.input.SoundType
+import com.nendo.argosy.core.input.forDevice
 import com.nendo.argosy.data.cache.ImageCacheManager
 import com.nendo.argosy.data.preferences.UserPreferences
 import com.nendo.argosy.data.preferences.UserPreferencesRepository
@@ -54,7 +55,7 @@ import com.nendo.argosy.ui.input.LocalSwapStartSelect
 import com.nendo.argosy.ui.input.LocalXYIconsSwapped
 import com.nendo.argosy.ui.input.SoundFeedbackManager
 import com.nendo.argosy.ui.input.buttonGlyphSwaps
-import com.nendo.argosy.ui.input.mapKeycodeToGamepadEvent
+import com.nendo.argosy.ui.input.gamepadEventFor
 import com.nendo.argosy.ui.theme.ALauncherTheme
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.theme.ThemeViewModel
@@ -82,9 +83,8 @@ import com.nendo.argosy.data.emulator.background.TaskSnapshots
 import com.nendo.argosy.ui.common.BlurredBackdrop
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import com.nendo.argosy.ui.theme.generated.MotionTokens
-import com.nendo.argosy.ui.theme.LocalMotionTier
 import com.nendo.argosy.ui.theme.Motion
-import com.nendo.argosy.ui.theme.MotionTier
+import com.nendo.argosy.ui.theme.reducedMotion
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import javax.inject.Inject
@@ -309,12 +309,12 @@ class ResumeOverlay @Inject constructor(
         @Composable
         private fun OverlayContent() {
             val preferences by prefs.collectAsState()
-            val activeLayout by controllerTracker.activeLayout.collectAsState()
-            val swaps = remember(preferences, activeLayout) { preferences.buttonGlyphSwaps(activeLayout) }
+            val activePad by controllerTracker.activePad.collectAsState()
+            val swaps = remember(preferences, activePad) { preferences.buttonGlyphSwaps(activePad) }
             val isShown by shown.collectAsState()
             val isLeaving by leaving.collectAsState()
             val behind by screenBehind.collectAsState()
-            val reduced = LocalMotionTier.current == MotionTier.Reduced
+            val reduced = reducedMotion()
             val presence by animateFloatAsState(
                 targetValue = if (isShown && !isLeaving) 1f else 0f,
                 animationSpec = tween(
@@ -353,7 +353,11 @@ class ResumeOverlay @Inject constructor(
                             )
                         }
                         Box(modifier = Modifier.fillMaxSize().alpha(presence)) {
-                            RunningAppsContent(controller = controller, showsGameBackdrop = false)
+                            RunningAppsContent(
+                                controller = controller,
+                                showsGameBackdrop = false,
+                                presentsMusicOnCompanion = false
+                            )
                             FooterHost(controller = footerHost, modifier = Modifier.align(Alignment.BottomCenter))
                         }
                     }
@@ -378,13 +382,9 @@ class ResumeOverlay @Inject constructor(
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) close(this@Session)
                     return true
                 }
-                val swaps = prefs.value
-                val gamepadEvent = mapKeycodeToGamepadEvent(
-                    event.keyCode,
-                    swaps.swapAB,
-                    swaps.swapXY,
-                    swaps.swapStartSelect
-                ) ?: return super.dispatchKeyEvent(event)
+                val gamepadEvent = prefs.value.controllerProfiles.forDevice(event.deviceId)
+                    .gamepadEventFor(event.keyCode)
+                    ?: return super.dispatchKeyEvent(event)
                 if (gamepadEvent == GamepadEvent.Confirm) return onConfirmKey(event)
                 if (event.action != KeyEvent.ACTION_DOWN) return true
                 if (gamepadEvent == GamepadEvent.Back && event.repeatCount > 0) return true

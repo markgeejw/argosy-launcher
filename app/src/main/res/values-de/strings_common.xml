@@ -551,12 +551,30 @@
     <string name="ui_home_layout_rail_continue_watching_subtitle">Eine Zeile mit Filmen und Episoden, die Sie angefangen haben</string>
     <string name="ui_home_layout_rail_next_up">Als Nächstes</string>
     <string name="ui_home_layout_rail_next_up_subtitle">Eine Zeile mit der nächsten Episode jeder Serie, die Sie schauen</string>
+    <string name="ui_home_layout_columns_count">Spalten auf dem Bildschirm</string>
+    <string name="ui_home_layout_columns_count_auto">Auto</string>
+    <string name="ui_home_layout_columns_info_band">Infoleiste</string>
+    <string name="ui_home_layout_columns_info_band_subtitle">Titel, Fakten und letzte Spielzeit des fokussierten Spiels unter den Spalten</string>
+    <string name="ui_home_layout_columns_show_all_games">Alle Spiele anzeigen</string>
+    <string name="ui_home_layout_columns_show_all_games_subtitle">Jede Spalte enthält alle ihre Spiele statt einer kurzen Liste</string>
+    <string name="ui_home_layout_columns_theme_continue">Spalte Weiterspielen</string>
+    <string name="ui_home_layout_columns_theme_play_it_again">Spalte Noch einmal spielen</string>
+    <string name="ui_home_layout_columns_theme_almost_there">Spalte Fast geschafft</string>
+    <string name="ui_home_layout_columns_theme_friends_playing">Spalte Freunde spielen</string>
+    <string name="ui_home_layout_columns_theme_just_added">Spalte Neu hinzugefügt</string>
+    <string name="ui_home_layout_columns_theme_gathering_dust">Spalte Verstaubt</string>
+    <string name="ui_home_layout_columns_theme_favorites">Spalte Favoriten</string>
+    <string name="ui_home_layout_columns_theme_pinned_collection">Spalten für angeheftete Sammlungen</string>
+    <string name="ui_home_layout_columns_theme_most_played_genre">Spalte Meistgespieltes Genre</string>
+    <string name="ui_home_layout_columns_platforms">Plattformspalten</string>
+    <string name="ui_home_layout_columns_platforms_subtitle">Eine Spalte pro Plattform nach den ausgewählten Spalten</string>
     <string name="ui_home_layout_auto_add_off">Aus</string>
     <string name="ui_home_layout_auto_add_auto">Automatisch</string>
     <string name="ui_home_layout_auto_add_prompt">Vorher fragen</string>
     <string name="ui_home_layout_kind_carousel">Karussell</string>
     <string name="ui_home_layout_kind_auto_grid">Automatisches Raster</string>
     <string name="ui_home_layout_kind_custom_grid">Eigenes Raster</string>
+    <string name="ui_home_layout_kind_columns">Spalten</string>
     <string name="ui_home_layout_alignment_top">Oben</string>
     <string name="ui_home_layout_alignment_center">Mitte</string>
     <string name="ui_home_layout_alignment_bottom">Unten</string>
@@ -605,6 +623,7 @@
     <string name="ui_quick_settings_orientation_landscape">Quer</string>
     <string name="ui_quick_settings_orientation_portrait">Hoch</string>
     <string name="ui_quick_settings_haptics">Vibration</string>
+    <string name="ui_quick_settings_led">LEDs</string>
     <string name="ui_quick_settings_ui_sounds">UI-Sounds</string>
     <string name="ui_quick_settings_swap_ab">A/B tauschen</string>
     <string name="ui_quick_settings_swap_xy">X/Y tauschen</string>
@@ -615,8 +634,7 @@
     <string name="ui_quick_settings_brightness_main">Hauptbildschirm</string>
     <string name="ui_quick_settings_brightness_second">Zweitbildschirm</string>
     <string name="ui_quick_settings_off">Aus</string>
-    <string name="ui_quick_settings_percent">%1$d%%</string>
-    <string name="ui_quick_settings_page_performance">Leistung</string>
+    <string name="ui_quick_settings_percent">%1$d%%</string>    <string name="ui_quick_settings_page_performance">Leistung</string>
     <string name="ui_quick_settings_page_friends">Freunde</string>
     <string name="ui_quick_settings_page_music">Musik</string>
     <string name="ui_quick_settings_group_display">Anzeige</string>
@@ -637,6 +655,9 @@
     <string name="ui_quick_settings_music_pause">Pausieren</string>
     <string name="ui_quick_settings_music_next">Nächster Titel</string>
     <string name="ui_quick_settings_music_shuffle">Zufallswiedergabe</string>
+    <string name="ui_quick_settings_music_repeat_all">Alle wiederholen</string>
+    <string name="ui_quick_settings_music_repeat_one">Titel wiederholen</string>
+    <string name="ui_quick_settings_music_repeat_off">Wiederholen aus</string>
     <string name="ui_quick_settings_music_play_in_background">Im Hintergrund abspielen</string>
     <string name="ui_quick_settings_music_playlists">Playlists</string>
     <string name="ui_quick_settings_music_soundtracks">Spiel-Soundtracks</string>
@@ -691,6 +712,7 @@
     <string name="ui_drawer_nav_collections">Sammlungen</string>
     <string name="ui_drawer_nav_library">Bibliothek</string>
     <string name="ui_drawer_nav_media">Medien</string>
+    <string name="ui_drawer_nav_music">Musik</string>
     <string name="ui_drawer_nav_downloads">Downloads</string>
     <string name="ui_drawer_nav_save_sync">Spielstand-Sync</string>
     <string name="ui_drawer_nav_apps">Apps</string>
@@ -722,6 +744,7 @@
     <string name="ui_launch_overlay_wait_core">Der Emulator-Core wird noch heruntergeladen</string>
     <string name="ui_launch_overlay_wait_core_sized">Der Emulator-Core wird noch heruntergeladen &#183; %1$s</string>
     <string name="ui_launch_overlay_wait_prepare">Der Emulator wird noch vorbereitet</string>
+    <string name="ui_launch_overlay_wait_emulator_settings">Emulator-Einstellungen werden abgeschlossen</string>
     <string name="ui_launch_overlay_failed_connect">RomM hat nicht geantwortet. Gestartet wird mit dem Spielstand auf diesem Gerät.</string>
     <string name="ui_launch_overlay_failed_timeout">RomM hat zu lange für eine Antwort gebraucht. Gestartet wird mit dem Spielstand auf diesem Gerät.</string>
     <string name="ui_launch_overlay_failed_download">Dein Spielstand konnte nicht heruntergeladen werden. Gestartet wird mit dem Spielstand auf diesem Gerät.</string>
@@ -1291,6 +1314,7 @@
         <item quantity="other">%d Downloads abgeschlossen</item>
     </plurals>
     <string name="ui_status_bar_activity_unseen_desc">Neue Aktivität</string>
+    <string name="ui_status_bar_now_playing_desc">Wird abgespielt</string>
     <string name="ui_folder_default_name">Ordner</string>
     <string name="ui_folder_overlay_hint_remove">Aus Ordner entfernen</string>
     <string name="ui_folder_appearance_title">Ordner-Darstellung</string>

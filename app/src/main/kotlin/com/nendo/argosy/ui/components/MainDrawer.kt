@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FeaturedPlayList
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
@@ -49,11 +50,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.nendo.argosy.R
 import com.nendo.argosy.data.social.SocialUser
-import com.nendo.argosy.ui.ACCOUNTS_SECTION_NAME
 import com.nendo.argosy.ui.DRAWER_ACCOUNT_ROW_INDEX
 import com.nendo.argosy.ui.DRAWER_NAV_ITEM_OFFSET
 import com.nendo.argosy.ui.DrawerItem
 import com.nendo.argosy.ui.DrawerState
+import com.nendo.argosy.ui.drawerRouteAt
 import com.nendo.argosy.ui.components.friends.SocialAvatar
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
@@ -82,7 +83,7 @@ fun MainDrawer(
                 rommAvatarUrl = drawerState.rommAvatarUrl,
                 isFocused = drawerState.navFocusIndex == DRAWER_ACCOUNT_ROW_INDEX,
                 onOpenAccounts = {
-                    onNavigate(Screen.Settings.createRoute(section = ACCOUNTS_SECTION_NAME))
+                    drawerRouteAt(items, DRAWER_ACCOUNT_ROW_INDEX)?.let(onNavigate)
                 }
             )
             HorizontalDivider(
@@ -326,6 +327,7 @@ internal fun getIconForRoute(route: String): ImageVector = when (route) {
     Screen.Library.route -> Icons.Default.VideoLibrary
     Screen.Collections.route -> Icons.Default.CollectionsBookmark
     Screen.MediaLibrary.route -> Icons.Default.Movie
+    Screen.Music.route -> Icons.Default.LibraryMusic
     Screen.Downloads.route -> Icons.Default.Download
     Screen.SyncMonitor.route -> Icons.Default.Sync
     Screen.SaveSync.route -> Icons.Default.CloudSync

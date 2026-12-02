@@ -15,6 +15,7 @@ import com.nendo.argosy.data.sync.UnflushedQueuePolicy
 import android.net.ConnectivityManager
 import android.net.Network
 import com.nendo.argosy.util.Logger
+import com.nendo.argosy.util.ServerAddress
 import com.squareup.moshi.Moshi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -36,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.nendo.argosy.data.remote.ssl.isCertificateTrustFailure
 import com.nendo.argosy.data.remote.ssl.isClientCertificateRejection
 import okhttp3.Interceptor
@@ -52,6 +54,7 @@ private const val MIN_DEVICE_API_VERSION = "4.7.0"
 private const val CANDIDATE_PROBE_TIMEOUT_SECONDS = 5L
 private const val TOKEN_RECHECK_WINDOW_MS = 60_000L
 private const val RECENT_CONNECT_MS = 5_000L
+private const val AWAIT_REACHABLE_INTERVAL_MS = 1_000L
 
 private val RECONNECT_BACKOFF_MS = listOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L)
 
@@ -66,10 +69,10 @@ private val DEVICE_AUTH_SCOPES = listOf(
     "devices.read", "devices.write",
 )
 
-private const val PLAYLISTS_READ_SCOPE = "playlists.read"
+private val PLAYLISTS_SCOPES = listOf("playlists.read", "playlists.write")
 
 private fun deviceAuthScopesFor(capabilities: RomMCapabilities): List<String> =
-    if (capabilities.supportsMusicPlaylists) DEVICE_AUTH_SCOPES + PLAYLISTS_READ_SCOPE else DEVICE_AUTH_SCOPES
+    if (capabilities.supportsMusicPlaylists) DEVICE_AUTH_SCOPES + PLAYLISTS_SCOPES else DEVICE_AUTH_SCOPES
 
 sealed class ConnectionState {
     data object Disconnected : ConnectionState()
@@ -167,6 +170,19 @@ class RomMConnectionManager @Inject constructor(
 
     suspend fun isReachable(): Boolean = withContext(Dispatchers.IO) {
         isConnected() && baseUrl.isNotEmpty() && apiFactory.reachability.isReachable(baseUrl)
+    }
+
+    /**
+     * Whether RomM answers a heartbeat within [timeoutMs], probed once a second.
+     */
+    suspend fun awaitReachable(timeoutMs: Long): Boolean = withContext(Dispatchers.IO) {
+        if (isReachable()) return@withContext true
+        withTimeoutOrNull(timeoutMs) {
+            while (!(isConnected() && baseUrl.isNotEmpty() && apiFactory.reachability.probeNow(baseUrl))) {
+                delay(AWAIT_REACHABLE_INTERVAL_MS)
+            }
+            true
+        } ?: false
     }
 
     fun responseMark(): Long = apiFactory.reachability.mark()
@@ -1010,34 +1026,7 @@ class RomMConnectionManager @Inject constructor(
         else -> null
     }
 
-    private fun buildUrlsToTry(url: String): List<String> {
-        val trimmed = url.trim()
-        if (hasScheme(trimmed)) return listOf(trimmed)
-        val hostPart = trimmed.removePrefix("//")
-        val preferred = withDefaultScheme(hostPart)
-        val fallback = if (preferred.startsWith("http://")) "https://$hostPart" else "http://$hostPart"
-        return listOf(preferred, fallback)
-    }
-
-    companion object {
-        private val IPV4 = Regex("""^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$""")
-
-        private fun hasScheme(url: String): Boolean =
-            url.startsWith("http://") || url.startsWith("https://")
-
-        /**
-         * A bare address gains the scheme the app tries first for it: plain http for an IP or
-         * localhost, https for a hostname. Addresses that already carry a scheme are returned as is.
-         */
-        fun withDefaultScheme(url: String): String {
-            val trimmed = url.trim()
-            if (trimmed.isBlank() || hasScheme(trimmed)) return trimmed
-            val hostPart = trimmed.removePrefix("//")
-            val host = hostPart.split("/").first().split(":").first()
-            val plain = host.matches(IPV4) || host == "localhost"
-            return if (plain) "http://$hostPart" else "https://$hostPart"
-        }
-    }
+    private fun buildUrlsToTry(url: String): List<String> = ServerAddress.candidates(url).ifEmpty { listOf(url.trim()) }
 
     fun createApi(baseUrl: String, token: String?): RomMApi = apiFactory.create(baseUrl, token)
 

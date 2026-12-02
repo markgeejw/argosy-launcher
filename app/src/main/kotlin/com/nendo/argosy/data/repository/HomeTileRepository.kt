@@ -307,7 +307,8 @@ class HomeTileRepository @Inject constructor(
             is HomeTileTargetRef.Game -> base.copy(gameId = target.gameId)
             is HomeTileTargetRef.Collection -> base.copy(
                 collectionId = target.collectionId,
-                gameId = target.focusGameId
+                gameId = target.focusGameId,
+                featureConfig = encodeCollectionConfig(target)
             )
             is HomeTileTargetRef.VirtualCollection ->
                 base.copy(virtualType = target.type, virtualName = target.name)
@@ -512,9 +513,35 @@ private fun decodeSticker(config: String?): HomeTileTargetRef.Sticker? {
     return HomeTileTargetRef.Sticker(source = source, outline = decodeOutline(json.optJSONObject(KEY_OUTLINE)))
 }
 
+private fun encodeCoverSource(source: TileImageSource): JSONObject =
+    JSONObject().also { encodeImageSource(source, it) }
+
+private fun encodeCollectionConfig(target: HomeTileTargetRef.Collection): String? {
+    if (target.coverSource == null && target.showName) return null
+    return JSONObject().apply {
+        target.coverSource?.let { put(KEY_COVER_SOURCE, encodeCoverSource(it)) }
+        if (!target.showName) put(KEY_SHOW_NAME, false)
+    }.toString()
+}
+
+private fun decodeCollection(collectionId: Long, focusGameId: Long?, config: String?): HomeTileTargetRef.Collection {
+    val json = config?.let { runCatching { JSONObject(it) }.getOrNull() }
+    return HomeTileTargetRef.Collection(
+        collectionId = collectionId,
+        focusGameId = focusGameId,
+        coverSource = json?.let(::decodeCoverSource),
+        showName = json?.optBoolean(KEY_SHOW_NAME, true) ?: true
+    )
+}
+
+private fun decodeCoverSource(json: JSONObject): TileImageSource? =
+    json.optJSONObject(KEY_COVER_SOURCE)?.let(::decodeImageSource)
+
 private fun encodeFeatureConfig(target: HomeTileTargetRef.Feature): String =
     if (target.kind == FeatureTileKind.LIBRARY_LINK) {
-        encodeLibraryLink(target.libraryLink ?: LibraryLinkFilters())
+        val link = JSONObject(encodeLibraryLink(target.libraryLink ?: LibraryLinkFilters()))
+        target.coverSource?.let { link.put(KEY_COVER_SOURCE, encodeCoverSource(it)) }
+        link.toString()
     } else {
         JSONObject().apply {
             put(KEY_DOWNLOADED_ONLY, target.filters.downloadedOnly)
@@ -583,7 +610,11 @@ private fun decodeFeature(kind: FeatureTileKind, config: String?): HomeTileTarge
             libraryLink = LibraryLinkFilters().takeIf { kind == FeatureTileKind.LIBRARY_LINK }
         )
     if (kind == FeatureTileKind.LIBRARY_LINK) {
-        return HomeTileTargetRef.Feature(kind, libraryLink = decodeLibraryLink(json))
+        return HomeTileTargetRef.Feature(
+            kind,
+            libraryLink = decodeLibraryLink(json),
+            coverSource = decodeCoverSource(json)
+        )
     }
     val platformIds = json.optJSONArray(KEY_PLATFORM_IDS)
         ?.let { array -> (0 until array.length()).map { array.getLong(it) } }
@@ -645,9 +676,7 @@ private fun HomeTileEntity.toDomain(playlist: List<String>): HomeTile = HomeTile
 private fun HomeTileEntity.resolveTarget(): HomeTileTargetRef =
     when (runCatching { HomeTileTarget.valueOf(targetType) }.getOrNull()) {
         HomeTileTarget.GAME -> gameId?.let { HomeTileTargetRef.Game(it) }
-        HomeTileTarget.COLLECTION -> collectionId?.let {
-            HomeTileTargetRef.Collection(it, focusGameId = gameId)
-        }
+        HomeTileTarget.COLLECTION -> collectionId?.let { decodeCollection(it, gameId, featureConfig) }
         HomeTileTarget.VIRTUAL_COLLECTION -> virtualType?.let { type ->
             HomeTileTargetRef.VirtualCollection(type, virtualName.orEmpty())
         }

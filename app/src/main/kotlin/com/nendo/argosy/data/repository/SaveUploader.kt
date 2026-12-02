@@ -16,6 +16,7 @@ import com.nendo.argosy.data.remote.romm.AccountApi
 import com.nendo.argosy.data.remote.romm.RomMSave
 import com.nendo.argosy.data.remote.romm.originDeviceName
 import com.nendo.argosy.data.storage.FileAccessLayer
+import com.nendo.argosy.data.sync.LiveSavePath
 import com.nendo.argosy.data.sync.SaveArchiver
 import com.nendo.argosy.data.sync.SavePathResolver
 import com.nendo.argosy.data.sync.platform.SaveContext
@@ -99,6 +100,10 @@ class SaveUploader @Inject constructor(
 
         val resolvedEmulatorId = if (emulatorId.isBlank() || emulatorId == "default") {
             client.resolveEmulatorForGame(game) ?: run {
+                if (client.launchesAdHoc(game)) {
+                    Logger.debug(TAG, "[SaveSync] UPLOAD gameId=$gameId | Launches with an ad-hoc app, no save sync")
+                    return@withContext SaveSyncResult.NotConfigured
+                }
                 Logger.warn(TAG, "[SaveSync] UPLOAD gameId=$gameId | Cannot resolve emulator from config")
                 return@withContext SaveSyncResult.Error("Cannot determine emulator")
             }
@@ -118,7 +123,7 @@ class SaveUploader @Inject constructor(
         val preferredCore = client.resolveCoreForGame(game, resolvedEmulatorId)
         val serverEmulator = EmulatorRegistry.toServerEmulator(resolvedEmulatorId, preferredCore)
 
-        val cachedPath = syncEntity?.localSavePath?.takeIf { path ->
+        val cachedPath = LiveSavePath.forPackage(syncEntity, emulatorPackage)?.takeIf { path ->
             saveHandlerRegistry.isValidCachedSavePath(game.platformSlug, path) && fal.exists(path) &&
                 !savePathResolver.isOffLegacyPcsx2Cards(resolvedEmulatorId, game.platformSlug, emulatorPackage, gameId, path)
         }
@@ -185,7 +190,7 @@ class SaveUploader @Inject constructor(
             localSavePath = localPath,
             coreName = preferredCore,
             basePathOverride = config?.emulatorId?.let {
-                emulatorSaveConfigRepository.resolveEffectiveSavePath(it, game.platformSlug)
+                emulatorSaveConfigRepository.resolveEffectiveSavePath(it, game.platformSlug, emulatorPackage)
             }?.takeIf { it.isNotBlank() }
         )
 
@@ -249,7 +254,9 @@ class SaveUploader @Inject constructor(
             val identityMappedHash = if (handler is UnitSaveHandler && syncEntity?.localContentHash != null) {
                 saveCacheManager.get().calculateLocalSaveHash(localPath, gameId, resolvedEmulatorId)
             } else null
-            val unchangedByIdentity = identityMappedHash != null && identityMappedHash == syncEntity?.localContentHash
+            val localIdentity = saveCacheManager.get().calculateLocalSaveIdentity(localPath, gameId, resolvedEmulatorId)
+            val unchangedByIdentity = (identityMappedHash != null && identityMappedHash == syncEntity?.localContentHash) ||
+                (localIdentity != null && localIdentity == syncEntity?.localIdentityHash)
 
             if (!forceOverwrite && (syncEntity?.localContentHash == contentHash || unchangedByIdentity)) {
                 Logger.debug(TAG, "[SaveSync] UPLOAD gameId=$gameId | Skipped - content unchanged (hash=$contentHash, byIdentity=$unchangedByIdentity)")
@@ -269,7 +276,8 @@ class SaveUploader @Inject constructor(
                     syncEntity.copy(
                         localUpdatedAt = localMtime ?: syncEntity.localUpdatedAt,
                         lastSyncedAt = Instant.now(),
-                        localContentHash = if (unchangedByIdentity) syncEntity.localContentHash else contentHash
+                        localContentHash = if (unchangedByIdentity) syncEntity.localContentHash else contentHash,
+                        localIdentityHash = if (unchangedByIdentity) syncEntity.localIdentityHash else localIdentity
                     )
                 )
                 prepared.sigilState?.let { saveHandlerRegistry.sigil.commit(it) }
@@ -308,6 +316,7 @@ class SaveUploader @Inject constructor(
                         lastSyncedAt = Instant.now(),
                         lastUploadedHash = headHash,
                         localContentHash = contentHash,
+                        localIdentityHash = localIdentity,
                         syncStatus = SaveSyncEntity.STATUS_SYNCED
                     )
                 )
@@ -395,6 +404,7 @@ class SaveUploader @Inject constructor(
                         syncStatus = SaveSyncEntity.STATUS_SYNCED,
                         lastUploadedHash = serverSave.contentHash?.takeIf { client.getCapabilities().trustsServerHash },
                         localContentHash = contentHash,
+                        localIdentityHash = localIdentity,
                         lastSyncDeviceId = serverSave.originDeviceId ?: currentDeviceSync?.deviceId ?: deviceId ?: syncEntity?.lastSyncDeviceId,
                         lastSyncDeviceName = serverSave.originDeviceName() ?: currentDeviceSync?.deviceName ?: syncEntity?.lastSyncDeviceName,
                         userSelectedRestorePoint = false,
@@ -494,7 +504,11 @@ class SaveUploader @Inject constructor(
             ?: return@withContext SaveSyncResult.Error("Game not found")
 
         val resolvedEmulatorId = if (emulatorId == "default" || emulatorId.isBlank()) {
-            client.resolveEmulatorForGame(game) ?: return@withContext SaveSyncResult.Error("Cannot determine emulator")
+            client.resolveEmulatorForGame(game) ?: return@withContext if (client.launchesAdHoc(game)) {
+                SaveSyncResult.NotConfigured
+            } else {
+                SaveSyncResult.Error("Cannot determine emulator")
+            }
         } else {
             emulatorId
         }

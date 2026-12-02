@@ -1131,6 +1131,42 @@
     <string name="ui_home_layout_rail_next_up">Next Up</string>
     <!-- Second line under that row. -->
     <string name="ui_home_layout_rail_next_up_subtitle">A row of the next episode of each show you are watching</string>
+    <!-- Settings row: how many columns the Columns home layout shows across the screen. Noun
+         phrase. -->
+    <string name="ui_home_layout_columns_count">Columns on Screen</string>
+    <!-- Value of the Columns on Screen row: the count follows the screen's shape. Adjective. -->
+    <string name="ui_home_layout_columns_count_auto">Auto</string>
+    <!-- Settings row: whether details of the focused game show below the columns. Noun phrase. -->
+    <string name="ui_home_layout_columns_info_band">Info Band</string>
+    <!-- Second line under that row. -->
+    <string name="ui_home_layout_columns_info_band_subtitle">Title, facts and recent play of the focused game below the columns</string>
+    <!-- Settings row: whether each column holds all of its games. Verb phrase. -->
+    <string name="ui_home_layout_columns_show_all_games">Show Every Game</string>
+    <!-- Second line under that row. -->
+    <string name="ui_home_layout_columns_show_all_games_subtitle">Each column holds all of its games instead of a short list</string>
+    <!-- Settings row: whether the Columns home layout shows its Continue column. Noun phrase;
+         "Continue" matches home_columns_theme_continue. -->
+    <string name="ui_home_layout_columns_theme_continue">Continue Column</string>
+    <!-- Settings row: whether the Play it again column shows. Noun phrase. -->
+    <string name="ui_home_layout_columns_theme_play_it_again">Play It Again Column</string>
+    <!-- Settings row: whether the Almost there column shows. Noun phrase. -->
+    <string name="ui_home_layout_columns_theme_almost_there">Almost There Column</string>
+    <!-- Settings row: whether the Friends playing column shows. Noun phrase. -->
+    <string name="ui_home_layout_columns_theme_friends_playing">Friends Playing Column</string>
+    <!-- Settings row: whether the Just added column shows. Noun phrase. -->
+    <string name="ui_home_layout_columns_theme_just_added">Just Added Column</string>
+    <!-- Settings row: whether the Gathering dust column shows. Noun phrase. -->
+    <string name="ui_home_layout_columns_theme_gathering_dust">Gathering Dust Column</string>
+    <!-- Settings row: whether the Favorites column shows. Noun phrase. -->
+    <string name="ui_home_layout_columns_theme_favorites">Favorites Column</string>
+    <!-- Settings row: whether a column shows for each pinned collection. Noun phrase, plural. -->
+    <string name="ui_home_layout_columns_theme_pinned_collection">Pinned Collection Columns</string>
+    <!-- Settings row: whether the Most played genre column shows. Noun phrase. -->
+    <string name="ui_home_layout_columns_theme_most_played_genre">Most Played Genre Column</string>
+    <!-- Settings row: whether a column shows for each platform. Noun phrase, plural. -->
+    <string name="ui_home_layout_columns_platforms">Platform Columns</string>
+    <!-- Second line under that row. -->
+    <string name="ui_home_layout_columns_platforms_subtitle">A column for each platform after the picked columns</string>
     <!-- Value of the new-download setting: nothing is added. Adverb. -->
     <string name="ui_home_layout_auto_add_off">Off</string>
     <!-- Value of the new-download setting: a tile appears without asking. Adverb. -->
@@ -1143,6 +1179,8 @@
     <string name="ui_home_layout_kind_auto_grid">Auto Grid</string>
     <!-- Name of the home layout the reader arranges themselves. Noun phrase. -->
     <string name="ui_home_layout_kind_custom_grid">Custom Grid</string>
+    <!-- Name of the home layout that shows games as side-by-side vertical columns. Plural noun. -->
+    <string name="ui_home_layout_kind_columns">Columns</string>
     <!-- Value of the row position setting: rows sit at the top. -->
     <string name="ui_home_layout_alignment_top">Top</string>
     <!-- Value of the row position setting: rows sit in the middle. -->
@@ -1253,6 +1291,8 @@
     <!-- Row of that panel: whether the device buzzes on a press, and how hard. Noun,
          plural. -->
     <string name="ui_quick_settings_haptics">Haptics</string>
+    <!-- Quick menu row: switches the device's controller LEDs on or off and sets their brightness. -->
+    <string name="ui_quick_settings_led">LEDs</string>
     <!-- Row of that panel: whether the launcher makes a sound on a press. Noun phrase. -->
     <string name="ui_quick_settings_ui_sounds">UI Sounds</string>
     <!-- Row of that panel that swaps the confirm and back buttons on the controller. "A" and
@@ -1293,8 +1333,7 @@
     <!-- Value shown on a switched slider while the setting is turned off. Adjective. -->
     <string name="ui_quick_settings_off">Off</string>
     <!-- A slider value as a percentage, for example "40%". %1$d is the number. -->
-    <string name="ui_quick_settings_percent">%1$d%%</string>
-    <!-- Title of the page of that panel holding the performance and fan rows. Noun. -->
+    <string name="ui_quick_settings_percent">%1$d%%</string>    <!-- Title of the page of that panel holding the performance and fan rows. Noun. -->
     <string name="ui_quick_settings_page_performance">Performance</string>
     <!-- Title of the page of that panel holding the social rows. Noun, plural. -->
     <string name="ui_quick_settings_page_friends">Friends</string>
@@ -1504,6 +1543,12 @@
     <string name="ui_quick_settings_music_next">Next track</string>
     <!-- Music page button description: plays the list in random order. Verb. -->
     <string name="ui_quick_settings_music_shuffle">Shuffle</string>
+    <!-- Music player button state: the whole queue starts over when it ends -->
+    <string name="ui_quick_settings_music_repeat_all">Repeat all</string>
+    <!-- Music player button state: the current track plays again when it ends -->
+    <string name="ui_quick_settings_music_repeat_one">Repeat one</string>
+    <!-- Music player button state: playback stops when the queue ends -->
+    <string name="ui_quick_settings_music_repeat_off">Repeat off</string>
     <!-- Music page button description: keeps music playing while the screen is off. -->
     <string name="ui_quick_settings_music_play_in_background">Play in background</string>
     <!-- Heading of the Music page list of playlists. Noun, plural. -->
@@ -1620,6 +1665,8 @@
     <string name="ui_drawer_nav_library">Library</string>
     <!-- Drawer row leading to films and series. Noun. -->
     <string name="ui_drawer_nav_media">Media</string>
+    <!-- Drawer row leading to the music library. Noun. -->
+    <string name="ui_drawer_nav_music">Music</string>
     <!-- Drawer row leading to what is being fetched. Noun, plural. -->
     <string name="ui_drawer_nav_downloads">Downloads</string>
     <!-- Drawer row leading to the save sync screen. Noun phrase. -->
@@ -1684,6 +1731,7 @@
     <string name="ui_launch_overlay_wait_core_sized">Still downloading the emulator core &#183; %1$s</string>
     <!-- Line under the game title when the emulator setup runs long. -->
     <string name="ui_launch_overlay_wait_prepare">Still preparing the emulator</string>
+    <string name="ui_launch_overlay_wait_emulator_settings">Finishing emulator settings</string>
     <!-- Shown when the RomM server did not answer; the game still starts. "RomM" is a product name; leave it untranslated. -->
     <string name="ui_launch_overlay_failed_connect">RomM didn\'t answer. Starting with the save on this device.</string>
     <!-- Shown when the RomM server is reachable but did not answer within the pre-launch budget; the game still starts. "RomM" is a product name; leave it untranslated. -->
@@ -2622,6 +2670,9 @@
     </plurals>
     <!-- Accessibility description of the dot in the status bar that marks new activity. -->
     <string name="ui_status_bar_activity_unseen_desc">New activity</string>
+    <!-- Accessibility description of the status bar icon shown while music plays; "playing" means music playback, not a game. -->
+    <string name="ui_status_bar_now_playing_desc">Now playing</string>
+    <string name="ui_status_bar_now_playing_label" translatable="false">%1$s &#183; %2$s</string>
     <string name="ui_folder_default_name">Folder</string>
     <string name="ui_folder_overlay_hint_remove">Remove from folder</string>
     <string name="ui_folder_overlay_loading">Finding games</string>

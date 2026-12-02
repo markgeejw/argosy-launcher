@@ -226,17 +226,25 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
     @Inject
     lateinit var permissionWatch: com.nendo.argosy.data.permissions.PermissionWatch
 
+    @Inject
+    lateinit var accessibilityRebind: com.nendo.argosy.hardware.AccessibilityRebind
+
+    @Inject
+    lateinit var gameSessionAudioCoordinator: dagger.Lazy<com.nendo.argosy.ui.audio.GameSessionAudioCoordinator>
+
     private val lastForegroundSteamRefreshAt = AtomicLong(NEVER_REFRESHED)
 
     private val foregroundObserver = object : androidx.lifecycle.DefaultLifecycleObserver {
         override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
             appScope.launch { quayPassCredentialManager.refreshIfNeeded() }
             appScope.launch { refreshSteamInstallationsIfStale(SystemClock.elapsedRealtime()) }
+            appScope.launch { accessibilityRebind.recoverIfUnbound() }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
+        com.nendo.argosy.util.CrashRecorder.install(this, BuildConfig.VERSION_NAME)
         appScope.launch { userCertStore.initialize() }
         appScope.launch { clientCertStore.initialize() }
         appScope.launch { com.nendo.argosy.hardware.pad.MutedPadDevices.watch(filesDir) }
@@ -260,8 +268,10 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
                 .distinctUntilChanged()
                 .collect { rooted -> if (rooted) com.nendo.argosy.hardware.pad.PadDriverLauncher.ensureRunning(this@ArgosyApp) }
         }
-        UpdateCheckWorker.schedule(this)
-        appUpdateManager.startupPass()
+        if (com.nendo.argosy.data.update.BuildChannel.selfUpdates) {
+            UpdateCheckWorker.schedule(this)
+            appUpdateManager.startupPass()
+        }
         SaveSyncWorker.schedule(this)
         SocialSyncWorker.schedule(this)
         CoreUpdateCheckWorker.schedule(this)
@@ -280,6 +290,7 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
         batteryNoticePoster.get().start()
         controllerNoticePoster.get().start()
         savedPadSeatsPublisher.get().start()
+        gameSessionAudioCoordinator.get().start()
         clientCertCoordinator.start()
         siblingGroupRepository.start()
         lidSleepGuard.start()

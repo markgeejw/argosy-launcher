@@ -1,5 +1,6 @@
 package com.nendo.argosy.libretro
 
+import android.util.Log
 import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.local.dao.SaveCacheDao
 import com.nendo.argosy.data.local.dao.SaveSyncDao
@@ -14,18 +15,22 @@ import com.swordfish.libretrodroid.GLRetroView
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 
 class SaveStateManagerTest {
@@ -768,6 +773,261 @@ class SaveStateManagerTest {
         assertEquals(SaveStateManager.AutoLoadOutcome.LOADED, outcome)
         verify(exactly = 0) { view.serializeState() }
         verify(exactly = 0) { view.unserializeState(any()) }
+    }
+
+    @Test
+    fun `verdict loads a state taken with the save on disk`() {
+        assertEquals(SaveStateManager.AutoStateVerdict.LOAD, SaveStateManager.autoStateVerdict("abc", "abc"))
+    }
+
+    @Test
+    fun `verdict skips a state taken with different save memory`() {
+        assertEquals(SaveStateManager.AutoStateVerdict.SKIP, SaveStateManager.autoStateVerdict("real", "fresh"))
+    }
+
+    @Test
+    fun `verdict compares after load for a state with no record`() {
+        assertEquals(SaveStateManager.AutoStateVerdict.COMPARE_AFTER_LOAD, SaveStateManager.autoStateVerdict("real", null))
+    }
+
+    @Test
+    fun `verdict loads when there is no save to protect`() {
+        assertEquals(SaveStateManager.AutoStateVerdict.LOAD, SaveStateManager.autoStateVerdict(null, "fresh"))
+        assertEquals(SaveStateManager.AutoStateVerdict.LOAD, SaveStateManager.autoStateVerdict(null, null))
+    }
+
+    private fun recordedAutoManager(saveOnDisk: ByteArray, capturedWith: ByteArray): SaveStateManager {
+        val mgr = manager(mockk(relaxed = true), mockk(relaxed = true))
+        mgr.initializeFromExistingSave(saveOnDisk)
+        assertTrue(
+            mgr.performSlotSave(SaveStateManager.AUTO_SLOT, byteArrayOf(5, 5), null) { capturedWith }
+        )
+        return mgr
+    }
+
+    @Test
+    fun `an auto state taken with other save memory is never loaded and its file is kept`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = recordedAutoManager(saveOnDisk = real, capturedWith = byteArrayOf(0, 0, 0))
+        val view = retroView(sramAfterLoad = real)
+
+        val outcome = mgr.loadAutoSlotMatchingSave(view)
+
+        assertEquals(SaveStateManager.AutoLoadOutcome.KEPT_SAVE, outcome)
+        verify(exactly = 0) { view.unserializePersistedState(any()) }
+        verify(exactly = 0) { view.reset() }
+        assertArrayEquals(byteArrayOf(5, 5), mgr.getSlotFile(SaveStateManager.AUTO_SLOT).readBytes())
+    }
+
+    @Test
+    fun `an auto state taken with the save on disk loads`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = recordedAutoManager(saveOnDisk = real, capturedWith = real)
+        val view = retroView(sramAfterLoad = byteArrayOf(9))
+
+        assertEquals(SaveStateManager.AutoLoadOutcome.LOADED, mgr.loadAutoSlotMatchingSave(view))
+        verify(exactly = 0) { view.serializeState() }
+    }
+
+    @Test
+    fun `a record left behind by a replaced state is ignored`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = recordedAutoManager(saveOnDisk = real, capturedWith = byteArrayOf(0, 0, 0))
+        mgr.getSlotFile(SaveStateManager.AUTO_SLOT).writeBytes(byteArrayOf(6, 6, 6))
+        val view = retroView(sramAfterLoad = real)
+
+        assertEquals(SaveStateManager.AutoLoadOutcome.LOADED, mgr.loadAutoSlotMatchingSave(view))
+    }
+
+    @Test
+    fun `the quick save copy in the auto slot carries its save memory`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = manager(mockk(relaxed = true), mockk(relaxed = true))
+        mgr.initializeFromExistingSave(real)
+        mgr.performQuickSave(byteArrayOf(4, 4), saveMemory = byteArrayOf(0, 0, 0))
+        val view = retroView(sramAfterLoad = real)
+
+        assertEquals(SaveStateManager.AutoLoadOutcome.KEPT_SAVE, mgr.loadAutoSlotMatchingSave(view))
+        verify(exactly = 0) { view.unserializePersistedState(any()) }
+    }
+
+    @Test
+    fun `an auto state written without save memory drops the old record`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = recordedAutoManager(saveOnDisk = real, capturedWith = byteArrayOf(0, 0, 0))
+        mgr.performSlotSave(SaveStateManager.AUTO_SLOT, byteArrayOf(5, 5))
+        val view = retroView(sramAfterLoad = real)
+
+        assertEquals(SaveStateManager.AutoLoadOutcome.LOADED, mgr.loadAutoSlotMatchingSave(view))
+    }
+
+    private fun md5(bytes: ByteArray): String =
+        MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun autoRecordFile(mgr: SaveStateManager): File =
+        File(mgr.getSlotFile(SaveStateManager.AUTO_SLOT).path + ".sram")
+
+    @Test
+    fun `the record identifies the state by its length and modification time`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = recordedAutoManager(saveOnDisk = real, capturedWith = real)
+        val state = mgr.getSlotFile(SaveStateManager.AUTO_SLOT)
+
+        val fields = autoRecordFile(mgr).readLines().associate { it.substringBefore('=') to it.substringAfter('=') }
+
+        assertEquals(state.length().toString(), fields["stateLength"])
+        assertEquals(state.lastModified().toString(), fields["stateModified"])
+        assertEquals(md5(real), fields["save"])
+        assertFalse(fields.containsKey("state"))
+    }
+
+    @Test
+    fun `a recorded state with unchanged length and modification time loads without a comparison`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = recordedAutoManager(saveOnDisk = real, capturedWith = real)
+        val view = retroView(sramAfterLoad = byteArrayOf(9))
+
+        assertEquals(SaveStateManager.AutoLoadOutcome.LOADED, mgr.loadAutoSlotMatchingSave(view))
+        verify(exactly = 0) { view.serializeState() }
+    }
+
+    @Test
+    fun `a state whose length changed since the record is compared after load`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = recordedAutoManager(saveOnDisk = real, capturedWith = byteArrayOf(0, 0, 0))
+        val state = mgr.getSlotFile(SaveStateManager.AUTO_SLOT)
+        val modified = state.lastModified()
+        state.writeBytes(byteArrayOf(6, 6, 6))
+        assertTrue(state.setLastModified(modified))
+        val view = retroView(sramAfterLoad = real)
+
+        assertEquals(SaveStateManager.AutoLoadOutcome.LOADED, mgr.loadAutoSlotMatchingSave(view))
+        verify(exactly = 1) { view.serializeState() }
+    }
+
+    @Test
+    fun `a state whose modification time changed since the record is compared after load`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = recordedAutoManager(saveOnDisk = real, capturedWith = byteArrayOf(0, 0, 0))
+        val state = mgr.getSlotFile(SaveStateManager.AUTO_SLOT)
+        val modified = state.lastModified()
+        state.writeBytes(byteArrayOf(6, 6))
+        assertTrue(state.setLastModified(modified + 10_000L))
+        val view = retroView(sramAfterLoad = real)
+
+        assertEquals(SaveStateManager.AutoLoadOutcome.LOADED, mgr.loadAutoSlotMatchingSave(view))
+        verify(exactly = 1) { view.serializeState() }
+    }
+
+    @Test
+    fun `a record in the content hash form is unverifiable and compares after load`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = autoSlotManager(real)
+        val stateBytes = mgr.getSlotFile(SaveStateManager.AUTO_SLOT).readBytes()
+        autoRecordFile(mgr).writeText("state=${md5(stateBytes)}\nsave=${md5(real)}\n")
+        val view = retroView(sramAfterLoad = real)
+
+        assertEquals(SaveStateManager.AutoLoadOutcome.LOADED, mgr.loadAutoSlotMatchingSave(view))
+        verify(exactly = 1) { view.serializeState() }
+    }
+
+    @Test
+    fun `the auto state record is written with the state and reads save memory once`() {
+        val real = byteArrayOf(1, 2, 3)
+        val mgr = manager(mockk(relaxed = true), mockk(relaxed = true))
+        mgr.initializeFromExistingSave(real)
+
+        var saveMemoryReads = 0
+
+        assertTrue(mgr.performSlotSave(SaveStateManager.AUTO_SLOT, byteArrayOf(5, 5), null) { saveMemoryReads++; real })
+
+        assertEquals(1, saveMemoryReads)
+        assertTrue(autoRecordFile(mgr).exists())
+        val view = retroView(sramAfterLoad = byteArrayOf(9))
+        assertEquals(SaveStateManager.AutoLoadOutcome.LOADED, mgr.loadAutoSlotMatchingSave(view))
+        verify(exactly = 0) { view.serializeState() }
+    }
+
+    @Test
+    fun `a core that fails to serialize its save memory is logged and yields no fingerprint`() {
+        val mgr = manager(mockk(relaxed = true), mockk(relaxed = true))
+        val view = mockk<GLRetroView> {
+            every { serializeSRAM() } throws IllegalStateException("core gone")
+        }
+        mockkStatic(Log::class)
+        try {
+            every { Log.w(any<String>(), any<String>(), any()) } returns 0
+
+            assertNull(mgr.saveMemoryOf(view))
+
+            verify(exactly = 1) { Log.w(any<String>(), match<String> { it.startsWith("[SRAM]") }, any()) }
+        } finally {
+            unmockkStatic(Log::class)
+        }
+    }
+
+    @Test
+    fun `a numbered slot never reads save memory`() {
+        val mgr = manager(mockk(relaxed = true), mockk(relaxed = true))
+        var saveMemoryReads = 0
+
+        assertTrue(
+            mgr.performSlotSave(3, byteArrayOf(5, 5), null) { saveMemoryReads++; byteArrayOf(1) }
+        )
+
+        assertEquals(0, saveMemoryReads)
+    }
+
+    @Test
+    fun `saving SRAM reports the save memory it serialized even when the file is unchanged`() {
+        val sram = byteArrayOf(1, 2, 3)
+        val mgr = manager(mockk(relaxed = true), mockk(relaxed = true))
+        mgr.initializeFromExistingSave(sram)
+
+        val capture = mgr.saveSramCapturingMemory(coreSram(sram))
+
+        assertTrue(capture is SaveStateManager.SramCapture.Captured)
+        assertArrayEquals(sram, (capture as SaveStateManager.SramCapture.Captured).bytes)
+    }
+
+    @Test
+    fun `saving SRAM reports a written save's memory`() {
+        val sram = byteArrayOf(7, 7, 7)
+        val mgr = manager(mockk(relaxed = true), mockk(relaxed = true))
+        mgr.initializeFromExistingSave(byteArrayOf(1, 2, 3))
+
+        val capture = mgr.saveSramCapturingMemory(coreSram(sram))
+
+        assertArrayEquals(sram, (capture as SaveStateManager.SramCapture.Captured).bytes)
+        assertArrayEquals(sram, mgr.getSramFile().readBytes())
+    }
+
+    @Test
+    fun `saving SRAM while writes are held never asks the core`() {
+        val mgr = refusedSaveManager(mockk(relaxed = true), byteArrayOf(4, 4, 4))
+        mgr.holdWritesForRefusedSave()
+        val view = coreSram(byteArrayOf(0, 0, 0))
+
+        assertEquals(SaveStateManager.SramCapture.NotAsked, mgr.saveSramCapturingMemory(view))
+        verify(exactly = 0) { view.serializeSRAM() }
+    }
+
+    @Test
+    fun `saving SRAM from a core with no save memory reports it was asked and got nothing`() {
+        val mgr = manager(mockk(relaxed = true), mockk(relaxed = true))
+
+        assertEquals(SaveStateManager.SramCapture.Empty, mgr.saveSramCapturingMemory(coreSram(ByteArray(0))))
+    }
+
+    @Test
+    fun `saving SRAM from a core that throws reports it was asked and got nothing`() {
+        val mgr = manager(mockk(relaxed = true), mockk(relaxed = true))
+        val view = mockk<GLRetroView>(relaxed = true) {
+            every { serializeSRAM() } throws IllegalStateException("core gone")
+        }
+
+        assertEquals(SaveStateManager.SramCapture.Empty, mgr.saveSramCapturingMemory(view))
+        assertFalse(mgr.getSramFile().exists())
     }
 
     private fun refusedSaveManager(cache: SaveCacheManager, refused: ByteArray): SaveStateManager {

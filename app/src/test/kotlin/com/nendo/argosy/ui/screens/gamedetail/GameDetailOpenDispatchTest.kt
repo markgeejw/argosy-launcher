@@ -192,7 +192,12 @@ class GameDetailOpenDispatchTest {
             every { state } returns MutableStateFlow(com.nendo.argosy.data.emulator.background.RunningGamesSnapshot())
         },
         runningGameMenu = mockk(relaxed = true),
-        streamLaunch = streamLaunch
+        gameMusic = mockk(relaxed = true),
+        streamLaunch = streamLaunch,
+        achievementCommentsFactory = com.nendo.argosy.ui.common.achievements.AchievementCommentsController.Factory(
+            mockk(relaxed = true),
+            mockk(relaxed = true)
+        )
     )
 
     @Before

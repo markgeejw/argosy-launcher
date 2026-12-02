@@ -97,6 +97,7 @@
 
     <string name="gamedetail_section_description_heading">BESCHREIBUNG</string>
     <string name="gamedetail_section_screenshots_heading">SCREENSHOTS</string>
+    <string name="gamedetail_section_screenshots_video_label">Gameplay-Video</string>
     <string name="gamedetail_section_related_heading">ÄHNLICHE SPIELE</string>
     <string name="gamedetail_section_reviews_heading">REZENSIONEN</string>
     <string name="gamedetail_section_achievements_heading">ERFOLGE</string>
@@ -157,6 +158,23 @@
     </plurals>
     <string name="gamedetail_achievement_list_footer_navigate">Navigieren</string>
     <string name="gamedetail_achievement_list_footer_back">Zurück</string>
+    <string name="gamedetail_achievement_list_footer_comments">Kommentare</string>
+    <string name="achievement_comments_heading">Kommentare</string>
+    <string name="achievement_comments_loading">Kommentare werden geladen...</string>
+    <string name="achievement_comments_empty">Zu diesem Erfolg hat noch niemand einen Kommentar geschrieben.</string>
+    <string name="achievement_comments_unavailable">RetroAchievements ist nicht erreichbar.</string>
+    <string name="achievement_comments_retry">Erneut versuchen</string>
+    <string name="achievement_comments_not_signed_in">Melde dich in den Einstellungen bei RetroAchievements an, um Kommentare zu lesen.</string>
+    <string name="achievement_comments_needs_key">Kommentare kommen von RetroAchievements und benötigen deinen Web-API-Schlüssel.</string>
+    <string name="achievement_comments_key_rejected">RetroAchievements hat deinen gespeicherten Web-API-Schlüssel nicht akzeptiert.</string>
+    <string name="achievement_comments_open_settings">Web-API-Schlüssel hinzufügen</string>
+    <string name="achievement_comments_enter_key">Web-API-Schlüssel eingeben</string>
+    <string name="achievement_comments_key_field_label">Web-API-Schlüssel</string>
+    <string name="achievement_comments_key_save">Speichern</string>
+    <string name="achievement_comments_key_checking">Schlüssel wird bei RetroAchievements geprüft...</string>
+    <string name="achievement_comments_key_status_rejected">RetroAchievements hat diesen Schlüssel nicht akzeptiert.</string>
+    <string name="achievement_comments_key_status_unreachable">RetroAchievements ist nicht erreichbar. Versuche es erneut.</string>
+    <string name="achievement_comments_back">Zurück</string>
 
     <!-- ============================= Screenshot viewer ================================= -->
 
@@ -164,6 +182,8 @@
     <string name="gamedetail_screenshot_viewer_footer_navigate">Navigieren</string>
     <string name="gamedetail_screenshot_viewer_footer_close">Schließen</string>
     <string name="gamedetail_screenshot_viewer_footer_set_background">Als Hintergrund festlegen</string>
+    <string name="gamedetail_screenshot_viewer_footer_play">Abspielen</string>
+    <string name="gamedetail_screenshot_viewer_footer_pause">Pausieren</string>
 
     <!-- ================================ Option rows =================================== -->
 
@@ -276,6 +296,7 @@
     <string name="gamedetail_play_options_new_hardcore">Hardcore</string>
     <string name="gamedetail_play_options_new_hardcore_subtext_online">Nur online, keine Savestates oder Cheats</string>
     <string name="gamedetail_play_options_new_hardcore_subtext_offline">Erfordert eine Internetverbindung</string>
+    <string name="gamedetail_play_options_hardcore_softcore_notice">Es gelten die Hardcore-Regeln, aber RetroAchievements verbucht diese Freischaltungen als Softcore, bis es Argosy für Hardcore zulässt.</string>
 
     <!-- ============================== Permission modal ================================= -->
 
@@ -314,6 +335,10 @@
 
     <string name="gamedetail_emulator_picker_title">EMULATOR AUSWÄHLEN</string>
     <string name="gamedetail_emulator_picker_platform_default">Plattformstandard verwenden</string>
+    <string name="gamedetail_emulator_picker_other_app">Andere App...</string>
+    <string name="gamedetail_emulator_picker_other_app_subtitle">Dieses Spiel mit einer beliebigen installierten App starten</string>
+    <string name="gamedetail_app_picker_title">%1$s starten mit</string>
+    <string name="gamedetail_app_picker_intro">Wähle eine beliebige installierte App für dieses Spiel. Der Rest der Plattform behält seinen Emulator.</string>
     <string name="gamedetail_emulator_picker_builtin_core_build">%1$s (Build vom %2$s)</string>
 
     <string name="gamedetail_variant_picker_title">VARIANTE AUSWÄHLEN</string>
@@ -352,6 +377,12 @@
     <string name="gamedetail_file_picker_footer_confirm">Bestätigen</string>
     <string name="gamedetail_file_picker_expand_description">Ausklappen</string>
     <string name="gamedetail_file_picker_collapse_description">Einklappen</string>
+    <string name="gamedetail_file_picker_footer_fold">Aus- / Einklappen</string>
+    <string name="gamedetail_file_picker_folder_select_description">Alles im Ordner auswählen</string>
+    <plurals name="gamedetail_file_picker_folder_file_count">
+        <item quantity="one">%1$d Datei</item>
+        <item quantity="other">%1$d Dateien</item>
+    </plurals>
     <string name="gamedetail_file_picker_pending_remove">Wird entfernt</string>
     <string name="gamedetail_file_picker_pending_add">Wird heruntergeladen</string>
     <string name="gamedetail_file_picker_on_device">Auf dem Gerät</string>

@@ -50,6 +50,8 @@ import com.nendo.argosy.ui.input.SoundFeedbackManager
 import com.nendo.argosy.core.input.SoundType
 import com.nendo.argosy.core.notification.NotificationManager
 import com.nendo.argosy.core.notification.NotificationText
+import com.nendo.argosy.core.notification.showError
+import com.nendo.argosy.data.preferences.SettingsExportResult
 import com.nendo.argosy.R
 import com.nendo.argosy.ui.screens.settings.components.ScopedMapping
 import com.nendo.argosy.ui.screens.settings.delegates.AccountsSettingsDelegate
@@ -152,11 +154,13 @@ class SettingsViewModel @Inject constructor(
     val syncDelegate: SyncSettingsDelegate,
     val steamDelegate: SteamSettingsDelegate,
     val jellyfinDelegate: com.nendo.argosy.ui.screens.settings.delegates.JellyfinSettingsDelegate,
+    val navidromeDelegate: com.nendo.argosy.ui.screens.settings.delegates.NavidromeSettingsDelegate,
     val raDelegate: RASettingsDelegate,
     val clientCertDelegate: ClientCertDelegate,
     val permissionsDelegate: PermissionsSettingsDelegate,
     val biosDelegate: BiosSettingsDelegate,
     val driversDelegate: com.nendo.argosy.ui.screens.settings.delegates.DriversSettingsDelegate,
+    val emulatorOptionsDelegate: com.nendo.argosy.ui.screens.settings.delegates.EmulatorOptionsDelegate,
     val aboutTools: com.nendo.argosy.ui.screens.settings.delegates.AboutToolsDelegate,
     internal val modalResetSignal: ModalResetSignal,
     internal val gradientColorExtractor: GradientColorExtractor,
@@ -178,6 +182,7 @@ class SettingsViewModel @Inject constructor(
     internal val jellyfinConnectionManager: JellyfinConnectionManager,
     internal val streamingConfigStore: com.nendo.argosy.data.streaming.StreamingConfigStore,
     private val downloadFileStatusRepository: com.nendo.argosy.data.repository.DownloadFileStatusRepository,
+    activeControllerProfiles: com.nendo.argosy.data.preferences.ActiveControllerProfiles,
     radioController: com.nendo.argosy.hardware.RadioController
 ) : ViewModel() {
 
@@ -215,7 +220,7 @@ class SettingsViewModel @Inject constructor(
     )
 
     val buttonCheck = com.nendo.argosy.ui.screens.setup.components.ButtonCheckController(
-        preferences = preferencesRepository,
+        profiles = activeControllerProfiles,
         scope = viewModelScope,
         showsBack = false
     )
@@ -333,6 +338,7 @@ class SettingsViewModel @Inject constructor(
         permissionsDelegate.observeLockScreenArt(viewModelScope)
         permissionsDelegate.observePrivilegedAccess(viewModelScope)
         routeStartControllerDetectionPolling(this)
+        controlsDelegate.observeActiveControllerProfile(viewModelScope)
         installerDelegate.observeJobs(viewModelScope)
         viewModelScope.launch {
             appsRepository.packageChanges.collect { packageName ->
@@ -679,6 +685,35 @@ class SettingsViewModel @Inject constructor(
         emulatorDelegate.navigateToBuiltinSaves(viewModelScope)
     }
 
+    fun navigateToEmulatorOptionsForPlatform(platformIndex: Int) {
+        val config = _uiState.value.emulators.platforms.getOrNull(platformIndex) ?: return
+        emulatorOptionsDelegate.open(
+            viewModelScope,
+            emulatorId = config.effectiveEmulatorId,
+            packageName = config.effectiveEmulatorPackage,
+            emulatorName = config.effectiveEmulatorName
+        )
+        routePushSection(this, SettingsSection.EMULATOR_OPTIONS)
+    }
+
+    fun toggleEmulatorOptionsOtherKeys(fileId: String) = emulatorOptionsDelegate.toggleOtherKeys(fileId)
+
+    fun retryEmulatorOptions() = emulatorOptionsDelegate.retry(viewModelScope)
+
+    fun adjustEmulatorOption(optionId: String, direction: Int) =
+        emulatorOptionsDelegate.adjust(viewModelScope, optionId, direction)
+
+    fun toggleEmulatorOption(optionId: String) = emulatorOptionsDelegate.toggle(viewModelScope, optionId)
+
+    fun selectEmulatorOptionValue(optionId: String, token: String) =
+        emulatorOptionsDelegate.select(viewModelScope, optionId, token)
+
+    fun confirmEmulatorOptionEdit() = emulatorOptionsDelegate.confirmPendingEdit(viewModelScope)
+
+    fun cancelEmulatorOptionEdit() = emulatorOptionsDelegate.cancelPendingEdit()
+
+    fun undoEmulatorOption(optionId: String) = emulatorOptionsDelegate.undo(viewModelScope, optionId)
+
     private fun selectBuiltinPlatformContext(platformIndex: Int): Boolean {
         val config = _uiState.value.emulators.platforms.getOrNull(platformIndex) ?: return false
         val ctxIndex = _uiState.value.builtinVideo.availablePlatforms
@@ -939,6 +974,7 @@ class SettingsViewModel @Inject constructor(
     fun cycleBuiltinPortraitPosition(direction: Int) = routeCycleBuiltinPortraitPosition(this, direction)
     fun cycleBuiltinFastForwardSpeed(direction: Int) = routeCycleBuiltinFastForwardSpeed(this, direction)
     fun cycleBuiltinAudioVolume(direction: Int) = routeCycleBuiltinAudioVolume(this, direction)
+    fun cycleBuiltinAudioLatency(direction: Int) = routeCycleBuiltinAudioLatency(this, direction)
     fun cycleBuiltinRotation(direction: Int) = routeCycleBuiltinRotation(this, direction)
     fun cycleBuiltinOverscanCrop(direction: Int) = routeCycleBuiltinOverscanCrop(this, direction)
     fun cycleBuiltinRewindSpeed(direction: Int) = routeCycleBuiltinRewindSpeed(this, direction)
@@ -1211,6 +1247,8 @@ class SettingsViewModel @Inject constructor(
         setHomeLayout(uiState.value.display.homeLayout.copy(boxArt3d = enabled))
 
     fun setUiScale(scale: Int) = displayDelegate.setUiScale(viewModelScope, scale)
+
+    fun setReduceAnimations(enabled: Boolean) = displayDelegate.setReduceAnimations(viewModelScope, enabled)
 
     fun adjustUiScale(delta: Int) = routeAdjustUiScale(this, delta)
 
@@ -1544,8 +1582,7 @@ class SettingsViewModel @Inject constructor(
     fun setVideoWallpaperMuted(muted: Boolean) = displayDelegate.setVideoWallpaperMuted(viewModelScope, muted)
     fun setAmbientLedEnabled(enabled: Boolean) = displayDelegate.setAmbientLedEnabled(viewModelScope, enabled)
     fun setAmbientLedBrightness(brightness: Int) = displayDelegate.setAmbientLedBrightness(viewModelScope, brightness)
-    fun adjustAmbientLedBrightness(delta: Int) = displayDelegate.adjustAmbientLedBrightness(viewModelScope, delta)
-    fun cycleAmbientLedBrightness() = displayDelegate.cycleAmbientLedBrightness(viewModelScope)
+    fun stepAmbientLedBrightness(direction: Int) = displayDelegate.stepAmbientLedBrightness(viewModelScope, direction)
     fun setAmbientLedAudioBrightness(enabled: Boolean) = displayDelegate.setAmbientLedAudioBrightness(viewModelScope, enabled)
     fun setAmbientLedAudioColors(enabled: Boolean) = displayDelegate.setAmbientLedAudioColors(viewModelScope, enabled)
     fun cycleAmbientLedColorMode(direction: Int = 1) = displayDelegate.cycleAmbientLedColorMode(viewModelScope, direction)
@@ -1614,6 +1651,14 @@ class SettingsViewModel @Inject constructor(
 
     fun selectAppsLaunchTarget(index: Int) = routeSelectLaunchTarget(this, LaunchTargetKind.APPS, index)
 
+    fun cycleNavigationMenu(direction: Int = 1) = routeCycleNavigationMenu(this, direction)
+
+    fun selectNavigationMenu(index: Int) = routeSelectNavigationMenu(this, index)
+
+    fun cycleDockPin(direction: Int = 1) = routeCycleDockPin(this, direction)
+
+    fun selectDockPin(index: Int) = routeSelectDockPin(this, index)
+
     fun navigateToLaunchTargets() = routeNavigateToLaunchTargets(this)
 
     fun reloadLaunchTargetEntries() = routeLoadLaunchTargetEntries(this)
@@ -1649,6 +1694,7 @@ class SettingsViewModel @Inject constructor(
 
     fun adjustAmbientAudioVolume(delta: Int) = routeAdjustAmbientAudioVolume(this, delta)
     fun cycleAmbientAudioVolume() = routeCycleAmbientAudioVolume(this)
+    fun adjustAmbientAudioGameVolume(delta: Int) = routeAdjustAmbientAudioGameVolume(this, delta)
 
     fun setAmbientAudioShuffle(shuffle: Boolean) = ambientAudioDelegate.setShuffle(viewModelScope, shuffle)
     fun setGameDetailThemeEnabled(enabled: Boolean) = ambientAudioDelegate.setGameDetailTheme(viewModelScope, enabled)
@@ -1667,6 +1713,7 @@ class SettingsViewModel @Inject constructor(
     fun setControllerLayout(layout: String) = controlsDelegate.setControllerLayout(viewModelScope, layout)
     fun refreshDetectedLayout() = controlsDelegate.refreshDetectedLayout()
     fun setSwapStartSelect(enabled: Boolean) = controlsDelegate.setSwapStartSelect(viewModelScope, enabled)
+    fun forgetActiveController() = controlsDelegate.forgetActiveController(viewModelScope)
     fun setQuickNavigation(enabled: Boolean) = controlsDelegate.setQuickNavigation(viewModelScope, enabled)
     fun setNavBarAutoHide(enabled: Boolean) = controlsDelegate.setNavBarAutoHide(viewModelScope, enabled)
     fun setIgnoreControllerTouchpad(enabled: Boolean) =
@@ -1723,6 +1770,8 @@ class SettingsViewModel @Inject constructor(
         installerDelegate.moveAddRow(row)
     fun moveInstallerAddButton(delta: Int) = installerDelegate.moveAddButton(delta)
     fun confirmInstallerAdd() = installerDelegate.confirmAdd(viewModelScope)
+    fun toggleInstallerPrereleases(rowId: Long) =
+        installerDelegate.toggleIncludePrereleases(viewModelScope, rowId)
     fun requestInstallerRemove(rowId: Long) = installerDelegate.requestRemove(rowId)
     fun dismissInstallerRemove() = installerDelegate.dismissRemove()
     fun confirmInstallerRemove() = installerDelegate.confirmRemove(viewModelScope)
@@ -1958,6 +2007,9 @@ class SettingsViewModel @Inject constructor(
 
     fun toggleStageDownloadsInternally() = storageDelegate.toggleStageDownloadsInternally(viewModelScope)
     fun toggleFolderNameFromRom() = storageDelegate.toggleFolderNameFromRom(viewModelScope)
+    fun togglePlatformFoldersFromServer() = storageDelegate.togglePlatformFoldersFromServer(viewModelScope)
+    fun confirmPlatformFolderNames() = storageDelegate.confirmPlatformFolderNames(viewModelScope)
+    fun cancelPlatformFolderNames() = storageDelegate.cancelPlatformFolderNames()
 
     fun toggleScreenDimmer() = storageDelegate.toggleScreenDimmer(viewModelScope)
     fun cycleScreenDimmerTimeout() = storageDelegate.cycleScreenDimmerTimeout(viewModelScope)
@@ -2177,23 +2229,58 @@ class SettingsViewModel @Inject constructor(
 
     fun applyRootScript(script: com.nendo.argosy.data.model.RootScript) {
         if (_uiState.value.rootScriptDialog is RootScriptDialogState.Running) return
-        val runner = com.nendo.argosy.util.RootScriptRunner
-        if (!runner.canRunDirectly) {
-            _uiState.update { it.copy(rootScriptDialog = RootScriptDialogState.Finished(runner.write(context, script))) }
+        if (script.asksForBackup) {
+            backUpBeforeRootScript(script)
             return
         }
+        runRootScript(script)
+    }
+
+    private fun backUpBeforeRootScript(script: com.nendo.argosy.data.model.RootScript) {
+        if (_uiState.value.rootScriptDialog != null) return
         _uiState.update { it.copy(rootScriptDialog = RootScriptDialogState.Running(script)) }
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val result = runner.run(context, script)
-            _uiState.update { it.copy(rootScriptDialog = RootScriptDialogState.Finished(result)) }
+        viewModelScope.launch {
+            when (val result = settingsBackupRepository.exportToFile()) {
+                is SettingsExportResult.Success -> _uiState.update {
+                    it.copy(rootScriptDialog = RootScriptDialogState.ConfirmBackup(script, result.path))
+                }
+                is SettingsExportResult.Error -> {
+                    _uiState.update { it.copy(rootScriptDialog = null) }
+                    notificationManager.showError(NotificationText.Raw(result.message))
+                }
+            }
         }
+    }
+
+    fun confirmRootScriptBackup() {
+        val dialog = _uiState.value.rootScriptDialog as? RootScriptDialogState.ConfirmBackup ?: return
+        runRootScript(dialog.script)
+    }
+
+    private fun runRootScript(script: com.nendo.argosy.data.model.RootScript) {
+        _uiState.update { it.copy(rootScriptDialog = RootScriptDialogState.Running(script)) }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { finishRootScript(script) }
+    }
+
+    private fun finishRootScript(script: com.nendo.argosy.data.model.RootScript) {
+        val runner = com.nendo.argosy.util.RootScriptRunner
+        val result = if (runner.canRunDirectly) runner.run(context, script) else runner.write(context, script)
+        _uiState.update { it.copy(rootScriptDialog = RootScriptDialogState.Finished(result)) }
     }
 
     fun moveRootScriptFocus(direction: Int) {
         _uiState.update { state ->
-            val dialog = state.rootScriptDialog as? RootScriptDialogState.Finished ?: return@update state
-            if (!dialog.offersReboot) return@update state
-            state.copy(rootScriptDialog = dialog.copy(focusIndex = (dialog.focusIndex + direction).coerceIn(0, 1)))
+            val moved = when (val dialog = state.rootScriptDialog) {
+                is RootScriptDialogState.ConfirmBackup ->
+                    dialog.copy(focusIndex = (dialog.focusIndex + direction).coerceIn(
+                        RootScriptDialogState.ConfirmBackup.CANCEL_FOCUS,
+                        RootScriptDialogState.ConfirmBackup.CONTINUE_FOCUS
+                    ))
+                is RootScriptDialogState.Finished ->
+                    if (dialog.offersReboot) dialog.copy(focusIndex = (dialog.focusIndex + direction).coerceIn(0, 1)) else dialog
+                else -> dialog
+            }
+            state.copy(rootScriptDialog = moved)
         }
     }
 
@@ -2703,6 +2790,24 @@ class SettingsViewModel @Inject constructor(
     private fun resetFocusIndex() {
         _uiState.update { it.copy(focusedIndex = 0) }
     }
+
+    fun startNavidromeConfig() = navidromeDelegate.startServerConfig(::resetFocusIndex)
+    fun setNavidromeConfigUrl(url: String) = navidromeDelegate.setConfigUrl(url)
+    fun setNavidromeConfigFocusField(field: Int?) = navidromeDelegate.setConfigFocusField(field)
+    fun clearNavidromeConfigFocusField() = navidromeDelegate.clearConfigFocusField()
+    fun commitNavidromeConfig() = navidromeDelegate.commitServerConfig(viewModelScope, ::resetFocusIndex)
+    fun cancelNavidromeConfig() = navidromeDelegate.cancelServerConfig(::resetFocusIndex)
+    fun showNavidromeLoginForm() = navidromeDelegate.showLoginForm(::resetFocusIndex)
+    fun hideNavidromeLoginForm() = navidromeDelegate.hideLoginForm(::resetFocusIndex)
+    fun setNavidromeLoginUsername(username: String) = navidromeDelegate.setLoginUsername(username)
+    fun setNavidromeLoginPassword(password: String) = navidromeDelegate.setLoginPassword(password)
+    fun setNavidromeLoginFocusField(field: Int?) = navidromeDelegate.setLoginFocusField(field)
+    fun clearNavidromeLoginFocusField() = navidromeDelegate.clearLoginFocusField()
+    fun submitNavidromeSignIn() = navidromeDelegate.submitSignIn(viewModelScope, ::resetFocusIndex)
+    fun checkNavidromeConnection() = navidromeDelegate.checkConnection(viewModelScope)
+    fun requestNavidromeSignOut() = navidromeDelegate.requestSignOut()
+    fun cancelNavidromeSignOut() = navidromeDelegate.cancelSignOut()
+    fun confirmNavidromeSignOut() = navidromeDelegate.confirmSignOut(viewModelScope)
 
     /**
      * Reconnects to the stored server so the section knows what it is dealing with before the user

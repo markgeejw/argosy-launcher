@@ -1,5 +1,6 @@
 package com.nendo.argosy.libretro
 
+import android.graphics.Bitmap
 import com.nendo.argosy.R
 import com.nendo.argosy.core.notification.NotificationText
 import com.nendo.argosy.data.local.entity.CoreInputMode
@@ -23,7 +24,6 @@ import com.swordfish.libretrodroid.GLRetroView
  */
 class LibretroHotkeyDispatcher(
     private val hotkeyManager: HotkeyManager,
-    private val saveStateManager: SaveStateManager,
     private val videoSettings: VideoSettingsManager,
     private val getRetroView: () -> GLRetroView,
     private val showNotice: (InGameNotice) -> Unit,
@@ -32,10 +32,9 @@ class LibretroHotkeyDispatcher(
     private val isNetplayInSession: () -> Boolean,
     private val getNetplayRole: () -> NetplayMenuRole?,
     private val onShowMenu: () -> Unit,
-    private val onAutoSaveState: () -> Unit,
+    private val onQuickSuspend: () -> Unit,
     private val onCycleCoreOption: (String, Int, List<String>) -> Unit,
     private val onSendCoreInput: (Int, CoreInputMode) -> Unit,
-    private val onQuit: () -> Unit,
     private val onGameReset: () -> Unit,
     private val onSpeedrunSplit: () -> Unit,
     private val onSpeedrunUndoSplit: () -> Unit,
@@ -44,6 +43,8 @@ class LibretroHotkeyDispatcher(
     private val onSpeedrunResetTimer: () -> Unit,
     private val onStepSunLevel: (Int) -> Unit,
     private val onRecenterGyroAim: () -> Unit,
+    private val quickSave: (screenshot: Bitmap?, onResult: (Boolean) -> Unit) -> Unit,
+    private val quickLoad: (onResult: (Boolean) -> Unit) -> Unit,
     private val onHotkeyFired: () -> Unit = {}
 ) {
     var isFastForwarding: Boolean by androidx.compose.runtime.mutableStateOf(false)
@@ -52,7 +53,6 @@ class LibretroHotkeyDispatcher(
         private set
 
     private val inner = HotkeyDispatcher(
-        saveStateManager = saveStateManager,
         videoSettings = videoSettings,
         hotkeyManager = hotkeyManager,
         getRetroView = getRetroView,
@@ -65,17 +65,18 @@ class LibretroHotkeyDispatcher(
         onFastForwardChanged = ::handleFastForwardRequest,
         onRewindChanged = ::handleRewindRequest,
         onResetGame = ::handleResetRequest,
-        onAutoSaveState = onAutoSaveState,
+        onQuickSuspend = onQuickSuspend,
         onCycleCoreOption = onCycleCoreOption,
         onSendCoreInput = onSendCoreInput,
-        onQuit = onQuit,
         onSpeedrunSplit = onSpeedrunSplit,
         onSpeedrunUndoSplit = onSpeedrunUndoSplit,
         onSpeedrunSkipSplit = onSpeedrunSkipSplit,
         onSpeedrunToggleTimer = onSpeedrunToggleTimer,
         onSpeedrunResetTimer = onSpeedrunResetTimer,
         onStepSunLevel = onStepSunLevel,
-        onRecenterGyroAim = onRecenterGyroAim
+        onRecenterGyroAim = onRecenterGyroAim,
+        quickSave = quickSave,
+        quickLoad = quickLoad
     )
 
     init {

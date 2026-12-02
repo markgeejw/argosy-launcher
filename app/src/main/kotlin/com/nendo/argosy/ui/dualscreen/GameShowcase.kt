@@ -108,10 +108,9 @@ import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.theme.LocalBoxArtStyle
 import com.nendo.argosy.ui.theme.LocalLauncherTheme
-import com.nendo.argosy.ui.theme.LocalMotionTier
 import com.nendo.argosy.ui.theme.LocalUiScale
 import com.nendo.argosy.ui.theme.Motion
-import com.nendo.argosy.ui.theme.MotionTier
+import com.nendo.argosy.ui.theme.reducedMotion
 import com.nendo.argosy.ui.theme.generated.ColorTokens
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import com.nendo.argosy.util.formatPlayTime
@@ -149,7 +148,7 @@ fun GameShowcase(
 ) {
     val art = detail.gameId?.let { com.nendo.argosy.ui.common.rememberResolvedArt(it) }
     val liveDetail = remember(detail, art) { detail.withLiveArt(art) }
-    val reduced = LocalMotionTier.current == MotionTier.Reduced
+    val reduced = reducedMotion()
     val durations = remember(reduced) { showcaseMotionDurations(reduced) }
     val scope = rememberCoroutineScope()
     val coordinator = remember(scope, reduced) {
@@ -300,6 +299,7 @@ private fun GameShowcaseContent(
             when (style.layout) {
                 PresentationLayout.LOGO -> LogoShowcase(
                     detail = heldDetail,
+                    glowAlpha = logoGlowAlpha(style),
                     gutter = gutter,
                     coverLayer = rememberShowcaseLayer(
                         motion, durations, durations.coverDelayMs, durations.coverDriftDp,
@@ -349,6 +349,10 @@ private fun GameShowcaseContent(
 
 private const val GUTTER_SHARE = 0.0375f
 
+internal fun logoGlowAlpha(style: PresentationStyle): Float =
+    if (style.scrim == PresentationScrim.NONE) 0f
+    else (LOGO_GLOW_ALPHA * style.scrimStrength / DEFAULT_STRENGTH).coerceIn(0f, 1f)
+
 @Composable
 private fun ShowcaseScrim(style: PresentationStyle, color: Color) {
     val strength = style.scrimStrength / PERCENT
@@ -389,6 +393,7 @@ private fun presentationScrimColor(): Color = if (LocalLauncherTheme.current.isD
 @Composable
 private fun LogoShowcase(
     detail: CompanionDetail,
+    glowAlpha: Float,
     gutter: Dp,
     coverLayer: Modifier,
     motion: ShowcaseMotionState,
@@ -406,23 +411,25 @@ private fun LogoShowcase(
         val floatLayer = Modifier.showcaseFloat(motion, durations, enabled = logo != null)
         Box(Modifier.fillMaxSize().then(coverLayer).then(floatLayer), contentAlignment = Alignment.Center) {
             if (logo != null) {
-                val glow = theme.surfaceBase
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            val brush = Brush.radialGradient(
-                                0f to glow.copy(alpha = LOGO_GLOW_ALPHA),
-                                LOGO_GLOW_HOLD to glow.copy(alpha = LOGO_GLOW_ALPHA * LOGO_GLOW_HOLD_FADE),
-                                1f to Color.Transparent,
-                                center = center,
-                                radius = size.height / 2f
-                            )
-                            scale(scaleX = size.width / size.height, scaleY = 1f, pivot = center) {
-                                drawCircle(brush = brush, radius = size.height / 2f, center = center)
+                if (glowAlpha > 0f) {
+                    val glow = theme.surfaceBase
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                val brush = Brush.radialGradient(
+                                    0f to glow.copy(alpha = glowAlpha),
+                                    LOGO_GLOW_HOLD to glow.copy(alpha = glowAlpha * LOGO_GLOW_HOLD_FADE),
+                                    1f to Color.Transparent,
+                                    center = center,
+                                    radius = size.height / 2f
+                                )
+                                scale(scaleX = size.width / size.height, scaleY = 1f, pivot = center) {
+                                    drawCircle(brush = brush, radius = size.height / 2f, center = center)
+                                }
                             }
-                        }
-                )
+                    )
+                }
                 AsyncImage(
                     model = rememberFileImageModel(logo),
                     contentDescription = detail.title,

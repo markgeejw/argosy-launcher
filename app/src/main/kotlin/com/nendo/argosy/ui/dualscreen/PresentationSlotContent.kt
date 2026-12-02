@@ -95,7 +95,12 @@ fun PresentationSlotContent(
     val frostedBackdrop = rememberFrostedBackdrop()
     androidx.compose.runtime.CompositionLocalProvider(
         LocalFrostedBackdrop provides frostedBackdrop,
-        com.nendo.argosy.ui.common.LocalImageCacheManager provides artSource
+        com.nendo.argosy.ui.common.LocalImageCacheManager provides artSource,
+        com.nendo.argosy.ui.components.LocalOpenNowPlaying provides
+            com.nendo.argosy.ui.components.nowplaying.rememberPresentationNowPlayingOpener(
+                primaryRoute = manager?.primaryRoute,
+                inGame = slot is PresentationSlot.InGame
+            )
     ) {
         ScreenDimmerOverlay(
             enabled = dimmerPrefs.enabled && !gameActive && mediaPlayback == null && !wizardActive,
@@ -104,9 +109,28 @@ fun PresentationSlotContent(
             lastActivityAtMs = lastActivity,
             onWake = { manager?.notifyUserActivity("presentationDimmerTap") }
         ) {
-            PresentationSlotBody(slot, showControlHints, showsNotifications)
+            PresentationRunningGames(slot) {
+                PresentationSlotBody(slot, showControlHints, showsNotifications)
+            }
         }
     }
+}
+
+@Composable
+private fun PresentationRunningGames(slot: PresentationSlot, content: @Composable () -> Unit) {
+    val runningSnapshot = com.nendo.argosy.DualScreenManagerHolder.instance
+        ?.runningGames?.state?.collectAsState()?.value
+    val running = remember(runningSnapshot) {
+        runningSnapshot?.toRunningGamesUi() ?: com.nendo.argosy.ui.common.RunningGamesUi()
+    }
+    val highlighted = (slot as? PresentationSlot.Detail)?.detail?.gameId?.takeIf { running.isRunning(it) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.nendo.argosy.ui.common.LocalRunningGames provides running,
+        com.nendo.argosy.ui.common.LocalRunningBreath provides
+            com.nendo.argosy.ui.common.rememberRunningBreath(running.isAnyRunning),
+        com.nendo.argosy.ui.common.LocalHighlightedRunningGame provides highlighted,
+        content = content
+    )
 }
 
 @Composable
@@ -121,8 +145,14 @@ private fun PresentationSlotBody(
     val gameDisplayId = manager?.emulatorDisplay?.collectAsState()?.value
     val displayId = ContextCompat.getDisplayOrDefault(LocalContext.current).displayId
     var measuredHintsHeight by remember { mutableStateOf(0.dp) }
-    val drawsHints = showControlHints && hints.isNotEmpty()
+    val drawsHints = showControlHints && hints.isNotEmpty() && slot !is PresentationSlot.NowPlayingStage
     val hintsHeight = if (drawsHints) measuredHintsHeight else 0.dp
+    val dockPinnedHere = manager?.dockOnPresentation?.collectAsState()?.value == true
+    val primaryOnHome = manager?.primaryOnHome?.collectAsState()?.value == true
+    val drawsDock = dockPinnedHere && primaryOnHome &&
+        slot !is PresentationSlot.InGame && slot !is PresentationSlot.NavigationMenu
+    var measuredDockHeight by remember { mutableStateOf(0.dp) }
+    val sceneInset = hintsHeight + (if (drawsDock) measuredDockHeight else 0.dp)
     val recapBlur = maxOf(
         com.nendo.argosy.ui.components.launchRecapBackdropBlur(),
         com.nendo.argosy.ui.components.recap.monthlyRecapBackdropBlur()
@@ -138,7 +168,7 @@ private fun PresentationSlotBody(
     Box(modifier = Modifier.fillMaxSize()) {
         PresentationSlotScene(
             slot = slot,
-            hintsHeight = hintsHeight,
+            hintsHeight = sceneInset,
             onVideoPlayingChange = { videoPlaying = it },
             modifier = Modifier
                 .fillMaxSize()
@@ -161,6 +191,14 @@ private fun PresentationSlotBody(
                     PresentationControlHints(hints)
                 }
             }
+        }
+        if (drawsDock) {
+            HomeDockOverlay(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = hintsHeight),
+                onHeightChanged = { if (it != measuredDockHeight) measuredDockHeight = it }
+            )
         }
         com.nendo.argosy.ui.components.LaunchVeilMirror(
             gameDisplayId = gameDisplayId,
@@ -219,23 +257,14 @@ private fun PresentationSlotScene(
                     ?: com.nendo.argosy.domain.model.PresentationStyle()
                 val backgroundBlur = com.nendo.argosy.DualScreenManagerHolder.instance
                     ?.presentationBackgroundBlur?.collectAsState()?.value ?: 0
-                val runningSnapshot = com.nendo.argosy.DualScreenManagerHolder.instance
-                    ?.runningGames?.state?.collectAsState()?.value
-                val running = remember(runningSnapshot) {
-                    runningSnapshot?.toRunningGamesUi() ?: com.nendo.argosy.ui.common.RunningGamesUi()
-                }
-                androidx.compose.runtime.CompositionLocalProvider(
-                    com.nendo.argosy.ui.common.LocalRunningGames provides running
-                ) {
-                    CompanionDetailScreen(
-                        detail = slot.detail,
-                        style = style,
-                        backgroundBlur = backgroundBlur,
-                        bottomInset = hintsHeight,
-                        onVideoPlayingChange = onVideoPlayingChange,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                CompanionDetailScreen(
+                    detail = slot.detail,
+                    style = style,
+                    backgroundBlur = backgroundBlur,
+                    bottomInset = hintsHeight,
+                    onVideoPlayingChange = onVideoPlayingChange,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             is PresentationSlot.PlatformShowcase -> PlatformShowcaseContent(slot)
             is PresentationSlot.SaveGame -> SaveGameSlot(slot, bottomInset = hintsHeight)
@@ -249,12 +278,28 @@ private fun PresentationSlotScene(
                         ?.tapPresentation(PresentationTap(slot.owner, index))
                 }
             )
+            is PresentationSlot.LibraryWall -> com.nendo.argosy.ui.screens.buildinglibrary.LibraryCoverWall(
+                tiles = slot.tiles,
+                columns = com.nendo.argosy.ui.theme.generated.ComponentDefaults.BuildingLibrary.wallColumnsPresentation,
+                modifier = Modifier.fillMaxSize()
+            )
             is PresentationSlot.QuickMenu -> com.nendo.argosy.ui.quickmenu.QuickMenuPresentation(
                 state = slot.state,
                 bottomInset = hintsHeight,
                 onTap = {
                     com.nendo.argosy.DualScreenManagerHolder.instance
                         ?.tapPresentation(PresentationTap(slot.owner, 0))
+                }
+            )
+            is PresentationSlot.NowPlayingStage ->
+                com.nendo.argosy.ui.screens.nowplaying.NowPlayingStage(state = slot.state)
+            is PresentationSlot.MusicShowcase ->
+                com.nendo.argosy.ui.screens.music.MusicShowcase(state = slot.state, bottomInset = hintsHeight)
+            is PresentationSlot.NavigationMenu -> com.nendo.argosy.ui.components.MainDrawerPresentation(
+                slot = slot,
+                onTap = { index ->
+                    com.nendo.argosy.DualScreenManagerHolder.instance
+                        ?.tapPresentation(PresentationTap(slot.owner, index))
                 }
             )
             is PresentationSlot.InGame -> {
@@ -269,7 +314,7 @@ private fun PresentationSlotScene(
                     sessionTimer = manager.swappedSessionTimer,
                     reader = manager.dashboardReader,
                     actions = actions,
-                    appBar = { modifier -> if (bar != null) InGameAppBar(bar, modifier) }
+                    appBar = { modifier -> if (bar != null) PresentationDock(bar, modifier) }
                 )
             }
         }
@@ -290,38 +335,58 @@ private fun dashboardActions(manager: com.nendo.argosy.DualScreenManager) =
         onScreenshot = { manager.sessionQuickActions?.screenshot() },
         onOpenCheats = { manager.sessionQuickActions?.openCheats() },
         onOpenSettings = { manager.sessionQuickActions?.openGameSettings() },
-        onQuit = { manager.quitSession() },
+        onReturnToArgosy = { manager.returnToArgosy() },
+        onCloseGame = { manager.closeGame() },
         onOpenDocument = { manager.openDashboardDocument(it) },
         onNextDisc = { manager.streamDashboardActions?.nextDisc() }
     )
 
-private data class InGameAppBarState(
+private data class PresentationDockState(
     val manager: com.nendo.argosy.DualScreenManager,
     val apps: List<String>,
     val displays: List<com.nendo.argosy.ui.components.DisplayFocusTarget>,
     val pickerOpen: Boolean,
     val pickerIndex: Int,
     val canSwapRoles: Boolean
-)
+) {
+    val hasContent: Boolean
+        get() = apps.isNotEmpty() || displays.size > 1 || canSwapRoles
+}
 
 @Composable
-private fun rememberInGameAppBarState(): InGameAppBarState? {
+private fun rememberPresentationDockState(canSwapRoles: Boolean): PresentationDockState? {
     val manager = com.nendo.argosy.DualScreenManagerHolder.instance ?: return null
     val apps by manager.homeAppsFlow.collectAsState(initial = manager.homeAppsList)
     val pickerOpen by manager.focusPickerOpen.collectAsState()
     val pickerIndex by manager.focusPickerIndex.collectAsState()
-    val canSwapRoles by manager.liveSwapAvailable.collectAsState()
     val displays = remember(pickerOpen) {
         manager.focusableDisplays().map { screen ->
             com.nendo.argosy.ui.components.DisplayFocusTarget(screen.displayId, screen.number)
         }
     }
-    if (apps.isEmpty() && displays.size <= 1 && !canSwapRoles) return null
-    return InGameAppBarState(manager, apps, displays, pickerOpen, pickerIndex, canSwapRoles)
+    return PresentationDockState(manager, apps, displays, pickerOpen, pickerIndex, canSwapRoles)
 }
 
 @Composable
-private fun InGameAppBar(state: InGameAppBarState, modifier: Modifier = Modifier) {
+private fun rememberInGameAppBarState(): PresentationDockState? {
+    val liveSwap = com.nendo.argosy.DualScreenManagerHolder.instance
+        ?.liveSwapAvailable?.collectAsState()?.value == true
+    return rememberPresentationDockState(canSwapRoles = liveSwap)?.takeIf { it.hasContent }
+}
+
+@Composable
+private fun HomeDockOverlay(modifier: Modifier = Modifier, onHeightChanged: (Dp) -> Unit) {
+    val canSwapRoles = selectSwapModeState() != null
+    val state = rememberPresentationDockState(canSwapRoles) ?: return
+    PresentationDock(state, modifier, onHeightChanged)
+}
+
+@Composable
+private fun PresentationDock(
+    state: PresentationDockState,
+    modifier: Modifier = Modifier,
+    onHeightChanged: (Dp) -> Unit = {}
+) {
     val manager = state.manager
     val reorder by manager.dockReorder.collectAsState()
     var menuPackage by remember { mutableStateOf<String?>(null) }
@@ -339,45 +404,25 @@ private fun InGameAppBar(state: InGameAppBarState, modifier: Modifier = Modifier
         }
     }
 
-    com.nendo.argosy.ui.components.CompanionAppBar(
+    com.nendo.argosy.ui.components.LauncherDock(
         apps = state.apps,
-        onAppClick = { manager.launchCompanionApp(it) },
         reorder = reorder,
-        onReorderStart = { manager.beginDockReorder(it, false) },
-        onReorderTarget = manager::targetDockReorder,
-        onReorderSave = manager::saveDockReorder,
-        onReorderCancel = manager::cancelDockReorder,
+        onAppClick = { manager.launchCompanionApp(it) },
         onAppHold = { packageName -> if (state.displays.size > 1) menuPackage = packageName },
-        focusedIndex = com.nendo.argosy.ui.components.APP_BAR_NOTHING_FOCUSED,
         onOpenDrawer = { drawerOpen = true },
         focusDisplays = state.displays,
         focusPickerOpen = state.pickerOpen,
         focusPickerIndex = state.pickerIndex,
-        onFocusPickerToggle = {
-            if (state.pickerOpen) manager.closeFocusPicker() else manager.openFocusPicker()
-        },
-        onFocusPickerMove = manager::moveFocusPicker,
-        onFocusDisplay = { displayId ->
-            manager.focusDisplay(displayId)
-            manager.closeFocusPicker()
-        },
-        onSwapRoles = if (state.canSwapRoles) {
-            { manager.swapRoles() }
-        } else {
-            null
-        },
+        canSwapRoles = state.canSwapRoles,
         toolsOpen = toolsOpen,
         toolIndex = toolIndex,
         onToolsToggle = { toolsOpen = !toolsOpen; toolIndex = 1 },
         onToolFocus = { toolIndex = it },
         onToolsDismiss = { toolsOpen = false },
+        topPadding = Dimens.spacingMd,
         controllerInputEnabled = false,
-        modifier = modifier.padding(
-            start = Dimens.spacingMd,
-            top = Dimens.spacingMd,
-            end = Dimens.spacingMd,
-            bottom = ComponentDefaults.Carousel.headerEdgePaddingDp.dp
-        )
+        onHeightChanged = onHeightChanged,
+        modifier = modifier
     )
 
     if (drawerOpen) {
@@ -590,9 +635,10 @@ private fun PlayShareCard(row: PlayShareRow, modifier: Modifier = Modifier) {
 private fun PlayTimelineSlot(slot: PresentationSlot.PlayTimeline) {
     val theme = LocalArgosyTheme.current
     val listState = rememberLazyListState()
+    val reduced = com.nendo.argosy.ui.theme.reducedMotion()
     LaunchedEffect(slot.selectedIndex, slot.dots.size) {
         if (slot.selectedIndex in slot.dots.indices) {
-            listState.animateScrollToItemCentered(slot.selectedIndex)
+            listState.animateScrollToItemCentered(slot.selectedIndex, reduced)
         }
     }
     Column(
@@ -670,16 +716,16 @@ private fun PlayTimelineSlot(slot: PresentationSlot.PlayTimeline) {
             }
         }
         val gamesState = rememberLazyListState()
-        LaunchedEffect(slot.games, slot.selectedIndex) {
+        LaunchedEffect(slot.games, slot.selectedIndex, reduced) {
             gamesState.scrollToItem(0)
             while (true) {
                 delay(TIMELINE_SCROLL_DELAY_MS)
-                if (!gamesState.canScrollForward) {
-                    if (gamesState.firstVisibleItemIndex == 0) continue
-                    gamesState.animateScrollToItem(0)
-                } else {
-                    gamesState.animateScrollToItem(gamesState.firstVisibleItemIndex + 1)
+                val target = when {
+                    gamesState.canScrollForward -> gamesState.firstVisibleItemIndex + 1
+                    gamesState.firstVisibleItemIndex == 0 -> continue
+                    else -> 0
                 }
+                if (reduced) gamesState.scrollToItem(target) else gamesState.animateScrollToItem(target)
             }
         }
         val selectedDotCenter by remember(slot.selectedIndex) {

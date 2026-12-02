@@ -216,8 +216,10 @@ fun CyclePreference(
     onSelect: ((Int) -> Unit)? = null,
     pickerRequestToken: Int = 0,
     onPickerVisibilityChange: ((Boolean) -> Unit)? = null,
-    onNext: (() -> Unit)? = null
+    onNext: (() -> Unit)? = null,
+    selectedIndex: Int? = null
 ) {
+    val selected = selectedIndex ?: options?.indexOf(value)
     val valueColor = when {
         isFocused -> MaterialTheme.colorScheme.onPrimaryContainer
         isCustom -> MaterialTheme.colorScheme.primary
@@ -276,7 +278,7 @@ fun CyclePreference(
                     focused = isFocused,
                     onPrev = callbacks.onPrev,
                     onNext = callbacks.onNext,
-                    selectedIndex = options?.indexOf(value)?.takeIf { it >= 0 },
+                    selectedIndex = selected?.takeIf { it >= 0 },
                     optionCount = options?.size,
                     onOpen = if (hasPicker) ({ pickerVisible = true }) else callbacks.onOpen,
                     valueColor = if (isFocused) null else valueColor
@@ -297,7 +299,7 @@ fun CyclePreference(
         EnumPickerModal(
             title = title,
             options = options,
-            selectedIndex = options.indexOf(value),
+            selectedIndex = selected ?: -1,
             onSelect = { index ->
                 pickerVisible = false
                 onSelect(index)

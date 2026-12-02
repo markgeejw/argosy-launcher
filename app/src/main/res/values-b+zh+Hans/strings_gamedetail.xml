@@ -90,6 +90,7 @@
 
     <string name="gamedetail_section_description_heading">简介</string>
     <string name="gamedetail_section_screenshots_heading">截图</string>
+    <string name="gamedetail_section_screenshots_video_label">游戏视频</string>
     <string name="gamedetail_section_related_heading">相关游戏</string>
     <string name="gamedetail_section_reviews_heading">评价</string>
     <string name="gamedetail_section_achievements_heading">成就</string>
@@ -139,11 +140,30 @@
     </plurals>
     <string name="gamedetail_achievement_list_footer_navigate">导航</string>
     <string name="gamedetail_achievement_list_footer_back">返回</string>
+    <string name="gamedetail_achievement_list_footer_comments">评论</string>
+    <string name="achievement_comments_heading">评论</string>
+    <string name="achievement_comments_loading">正在加载评论...</string>
+    <string name="achievement_comments_empty">还没有人评论这个成就。</string>
+    <string name="achievement_comments_unavailable">无法连接 RetroAchievements。</string>
+    <string name="achievement_comments_retry">重试</string>
+    <string name="achievement_comments_not_signed_in">请在设置中登录 RetroAchievements 以查看评论。</string>
+    <string name="achievement_comments_needs_key">评论来自 RetroAchievements，需要你的 Web API 密钥。</string>
+    <string name="achievement_comments_key_rejected">RetroAchievements 未接受你保存的 Web API 密钥。</string>
+    <string name="achievement_comments_open_settings">添加 Web API 密钥</string>
+    <string name="achievement_comments_enter_key">输入 Web API 密钥</string>
+    <string name="achievement_comments_key_field_label">Web API 密钥</string>
+    <string name="achievement_comments_key_save">保存</string>
+    <string name="achievement_comments_key_checking">正在向 RetroAchievements 验证密钥...</string>
+    <string name="achievement_comments_key_status_rejected">RetroAchievements 未接受此密钥。</string>
+    <string name="achievement_comments_key_status_unreachable">无法连接 RetroAchievements。请重试。</string>
+    <string name="achievement_comments_back">返回</string>
 
     <string name="gamedetail_screenshot_viewer_position">%1$d / %2$d</string>
     <string name="gamedetail_screenshot_viewer_footer_navigate">导航</string>
     <string name="gamedetail_screenshot_viewer_footer_close">关闭</string>
     <string name="gamedetail_screenshot_viewer_footer_set_background">设为背景</string>
+    <string name="gamedetail_screenshot_viewer_footer_play">播放</string>
+    <string name="gamedetail_screenshot_viewer_footer_pause">暂停</string>
 
     <string name="gamedetail_option_item_current_description">当前</string>
     <string name="gamedetail_option_item_value">[%1$s]</string>
@@ -240,6 +260,7 @@
     <string name="gamedetail_play_options_new_hardcore">硬核</string>
     <string name="gamedetail_play_options_new_hardcore_subtext_online">仅限联网，不支持即时存档或金手指</string>
     <string name="gamedetail_play_options_new_hardcore_subtext_offline">需要网络连接</string>
+    <string name="gamedetail_play_options_hardcore_softcore_notice">硬核规则照常生效，但在 RetroAchievements 批准 Argosy 的硬核模式之前，这些解锁会记为软核成就。</string>
 
     <string name="gamedetail_permission_storage_title">需要权限</string>
     <string name="gamedetail_permission_storage_message">存档同步已启用，但未获得文件访问权限。请授予权限以同步存档，或禁用存档同步以继续。</string>
@@ -269,6 +290,10 @@
 
     <string name="gamedetail_emulator_picker_title">选择模拟器</string>
     <string name="gamedetail_emulator_picker_platform_default">使用平台默认值</string>
+    <string name="gamedetail_emulator_picker_other_app">其他应用...</string>
+    <string name="gamedetail_emulator_picker_other_app_subtitle">用任意已安装的应用启动此游戏</string>
+    <string name="gamedetail_app_picker_title">用以下应用启动 %1$s</string>
+    <string name="gamedetail_app_picker_intro">为此游戏选择任意已安装的应用。该平台的其他游戏仍使用原模拟器。</string>
     <string name="gamedetail_emulator_picker_builtin_core_build">%1$s（构建于 %2$s）</string>
 
     <string name="gamedetail_variant_picker_title">选择变体</string>
@@ -303,6 +328,11 @@
     <string name="gamedetail_file_picker_footer_confirm">确认</string>
     <string name="gamedetail_file_picker_expand_description">展开</string>
     <string name="gamedetail_file_picker_collapse_description">收起</string>
+    <string name="gamedetail_file_picker_footer_fold">展开 / 收起</string>
+    <string name="gamedetail_file_picker_folder_select_description">全选文件夹内容</string>
+    <plurals name="gamedetail_file_picker_folder_file_count">
+        <item quantity="other">%1$d 个文件</item>
+    </plurals>
     <string name="gamedetail_file_picker_pending_remove">将被移除</string>
     <string name="gamedetail_file_picker_pending_add">将下载</string>
     <string name="gamedetail_file_picker_on_device">已在设备上</string>

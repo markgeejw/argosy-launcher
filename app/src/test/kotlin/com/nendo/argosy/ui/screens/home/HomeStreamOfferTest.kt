@@ -45,7 +45,7 @@ import org.junit.Test
 class HomeStreamOfferTest {
     private val dispatcher = StandardTestDispatcher()
     private val prefs = MutableStateFlow(UserPreferences(streamSettings = StreamSettings(host = "gamer", platforms = emptySet())))
-    private val game = HomeGameUi(7, "Zelda", 1, "switch", "Switch", null, backgroundPath = null,
+    private val game = HomeGameUi(7, "Zelda", 1, "switch", "Switch", "Switch", null, backgroundPath = null,
         developer = null, releaseYear = null, genre = null, isFavorite = false, isDownloaded = false,
         isRommGame = true, rommId = 29)
     private val inventory = MutableStateFlow<InventorySnapshot?>(null)
@@ -126,7 +126,8 @@ class HomeStreamOfferTest {
             showcaseSource = mockk(relaxed = true), quickNavigationSource = mockk(relaxed = true),
             firstFrameCache = HomeFirstFrameCache(), monthlyRecap = mockk(relaxed = true), gameActions = mockk(relaxed = true),
             runningGames = mockk { every { state } returns MutableStateFlow(com.nendo.argosy.data.emulator.background.RunningGamesSnapshot()) },
-            runningGameMenu = mockk(relaxed = true), streamLaunch = mockk { every { create(any()) } returns controller }
+            runningGameMenu = mockk(relaxed = true), streamLaunch = mockk { every { create(any()) } returns controller },
+            columnsDelegate = mockk(relaxed = true)
         ).also { vm = it }
     }
 

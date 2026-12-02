@@ -97,15 +97,24 @@ internal sealed class AboutItem(
     ) : AboutItem(key, section, visibleWhen), SearchableSetting
 
     data object VersionInfo : AboutItem("versionInfo", "version")
-    data object CheckUpdates :
-        Row("checkUpdates", "version", R.string.settings_about_update_title_check)
+    data object CheckUpdates : Row(
+        key = "checkUpdates",
+        section = "version",
+        labelRes = R.string.settings_about_update_title_check,
+        visibleWhen = { BuildChannel.selfUpdates }
+    )
     data object ChangelogPreview : Row(
         key = "changelogPreview",
         section = "version",
         labelRes = R.string.settings_search_label_about_changelog,
         visibleWhen = { it.hasChangelog }
     )
-    data object BetaUpdates : Row("betaUpdates", "version", R.string.settings_about_beta_updates_title)
+    data object BetaUpdates : Row(
+        key = "betaUpdates",
+        section = "version",
+        labelRes = R.string.settings_about_beta_updates_title,
+        visibleWhen = { BuildChannel.selfUpdates }
+    )
     data object BackupSpacer : AboutItem("backupSpacer", "backup")
     data object ExportSettings : Row("exportSettings", "backup", R.string.settings_about_export_title)
     data object ImportSettings : Row("importSettings", "backup", R.string.settings_about_import_title)
@@ -395,13 +404,30 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
 
                 is AboutItem.SystemSpacer -> Spacer(modifier = Modifier.height(Dimens.spacingMd))
 
-                is AboutItem.SystemizeHelper -> ActionPreference(
-                    icon = Icons.Default.HealthAndSafety,
-                    title = stringResource(item.labelRes),
-                    subtitle = stringResource(R.string.settings_about_systemize_subtitle),
-                    isFocused = isFocused(item),
-                    onClick = { viewModel.applyRootScript(com.nendo.argosy.data.model.RootScript.SYSTEMIZE) }
-                )
+                is AboutItem.SystemizeHelper -> {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val systemState = remember(context) { com.nendo.argosy.util.SystemAppStatus.state(context) }
+                    ActionPreference(
+                        icon = Icons.Default.HealthAndSafety,
+                        title = stringResource(
+                            when (systemState) {
+                                com.nendo.argosy.util.SystemAppState.SYSTEMIZED -> R.string.settings_about_unsystemize_title
+                                else -> item.labelRes
+                            }
+                        ),
+                        subtitle = stringResource(
+                            when (systemState) {
+                                com.nendo.argosy.util.SystemAppState.ORDINARY -> R.string.settings_about_systemize_subtitle
+                                com.nendo.argosy.util.SystemAppState.SYSTEMIZED -> R.string.settings_about_unsystemize_subtitle
+                                com.nendo.argosy.util.SystemAppState.PART_OF_SYSTEM -> R.string.settings_about_system_image_subtitle
+                            }
+                        ),
+                        isFocused = isFocused(item),
+                        onClick = {
+                            com.nendo.argosy.util.SystemAppStatus.systemAppScript(context)?.let(viewModel::applyRootScript)
+                        }
+                    )
+                }
 
                 AboutItem.SystemizeUnavailable -> ActionPreference(
                     icon = Icons.Default.HealthAndSafety,

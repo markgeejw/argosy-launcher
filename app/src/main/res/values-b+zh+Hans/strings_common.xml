@@ -527,12 +527,30 @@
     <string name="ui_home_layout_rail_continue_watching_subtitle">显示你看到一半的电影和剧集</string>
     <string name="ui_home_layout_rail_next_up">接下来播放</string>
     <string name="ui_home_layout_rail_next_up_subtitle">显示你正在追的每部剧集的下一集</string>
+    <string name="ui_home_layout_columns_count">屏幕列数</string>
+    <string name="ui_home_layout_columns_count_auto">自动</string>
+    <string name="ui_home_layout_columns_info_band">信息栏</string>
+    <string name="ui_home_layout_columns_info_band_subtitle">在列下方显示所选游戏的标题、信息和近期游玩</string>
+    <string name="ui_home_layout_columns_show_all_games">显示全部游戏</string>
+    <string name="ui_home_layout_columns_show_all_games_subtitle">每一列显示其全部游戏，而不是一个简短列表</string>
+    <string name="ui_home_layout_columns_theme_continue">“继续游戏”列</string>
+    <string name="ui_home_layout_columns_theme_play_it_again">“再玩一次”列</string>
+    <string name="ui_home_layout_columns_theme_almost_there">“即将通关”列</string>
+    <string name="ui_home_layout_columns_theme_friends_playing">“好友在玩”列</string>
+    <string name="ui_home_layout_columns_theme_just_added">“新近添加”列</string>
+    <string name="ui_home_layout_columns_theme_gathering_dust">“积灰已久”列</string>
+    <string name="ui_home_layout_columns_theme_favorites">“收藏”列</string>
+    <string name="ui_home_layout_columns_theme_pinned_collection">置顶合集列</string>
+    <string name="ui_home_layout_columns_theme_most_played_genre">“最常玩的类型”列</string>
+    <string name="ui_home_layout_columns_platforms">平台列</string>
+    <string name="ui_home_layout_columns_platforms_subtitle">在所选列之后为每个平台显示一列</string>
     <string name="ui_home_layout_auto_add_off">关闭</string>
     <string name="ui_home_layout_auto_add_auto">自动</string>
     <string name="ui_home_layout_auto_add_prompt">先询问</string>
     <string name="ui_home_layout_kind_carousel">轮播</string>
     <string name="ui_home_layout_kind_auto_grid">自动网格</string>
     <string name="ui_home_layout_kind_custom_grid">自定义网格</string>
+    <string name="ui_home_layout_kind_columns">分栏</string>
     <string name="ui_home_layout_alignment_top">顶部</string>
     <string name="ui_home_layout_alignment_center">居中</string>
     <string name="ui_home_layout_alignment_bottom">底部</string>
@@ -579,6 +597,7 @@
     <string name="ui_quick_settings_orientation_landscape">横屏</string>
     <string name="ui_quick_settings_orientation_portrait">竖屏</string>
     <string name="ui_quick_settings_haptics">震动反馈</string>
+    <string name="ui_quick_settings_led">LED</string>
     <string name="ui_quick_settings_ui_sounds">界面音效</string>
     <string name="ui_quick_settings_swap_ab">交换 A/B</string>
     <string name="ui_quick_settings_swap_xy">交换 X/Y</string>
@@ -589,8 +608,7 @@
     <string name="ui_quick_settings_brightness_main">主屏幕</string>
     <string name="ui_quick_settings_brightness_second">副屏幕</string>
     <string name="ui_quick_settings_off">关</string>
-    <string name="ui_quick_settings_percent">%1$d%%</string>
-    <string name="ui_quick_settings_page_performance">性能</string>
+    <string name="ui_quick_settings_percent">%1$d%%</string>    <string name="ui_quick_settings_page_performance">性能</string>
     <string name="ui_quick_settings_page_friends">好友</string>
     <string name="ui_quick_settings_page_music">音乐</string>
     <string name="ui_quick_settings_group_display">显示</string>
@@ -611,6 +629,9 @@
     <string name="ui_quick_settings_music_pause">暂停</string>
     <string name="ui_quick_settings_music_next">下一首</string>
     <string name="ui_quick_settings_music_shuffle">随机播放</string>
+    <string name="ui_quick_settings_music_repeat_all">全部循环</string>
+    <string name="ui_quick_settings_music_repeat_one">单曲循环</string>
+    <string name="ui_quick_settings_music_repeat_off">循环已关闭</string>
     <string name="ui_quick_settings_music_play_in_background">后台播放</string>
     <string name="ui_quick_settings_music_playlists">播放列表</string>
     <string name="ui_quick_settings_music_soundtracks">游戏原声</string>
@@ -662,6 +683,7 @@
     <string name="ui_drawer_nav_collections">合集</string>
     <string name="ui_drawer_nav_library">游戏库</string>
     <string name="ui_drawer_nav_media">媒体</string>
+    <string name="ui_drawer_nav_music">音乐</string>
     <string name="ui_drawer_nav_downloads">下载</string>
     <string name="ui_drawer_nav_save_sync">存档同步</string>
     <string name="ui_drawer_nav_apps">应用</string>
@@ -691,6 +713,7 @@
     <string name="ui_launch_overlay_wait_core">仍在下载模拟器核心</string>
     <string name="ui_launch_overlay_wait_core_sized">仍在下载模拟器核心 &#183; %1$s</string>
     <string name="ui_launch_overlay_wait_prepare">仍在准备模拟器</string>
+    <string name="ui_launch_overlay_wait_emulator_settings">正在完成模拟器设置</string>
     <string name="ui_launch_overlay_failed_connect">RomM 未响应。将使用此设备上的存档启动。</string>
     <string name="ui_launch_overlay_failed_timeout">RomM 响应超时。将使用此设备上的存档启动。</string>
     <string name="ui_launch_overlay_failed_download">无法下载存档。将使用此设备上的存档启动。</string>
@@ -1219,6 +1242,7 @@
         <item quantity="other">已完成 %d 个下载</item>
     </plurals>
     <string name="ui_status_bar_activity_unseen_desc">新活动</string>
+    <string name="ui_status_bar_now_playing_desc">&#x6B63;&#x5728;&#x64AD;&#x653E;</string>
     <string name="ui_folder_default_name">文件夹</string>
     <string name="ui_folder_overlay_hint_remove">移出文件夹</string>
     <string name="ui_folder_appearance_title">文件夹外观</string>

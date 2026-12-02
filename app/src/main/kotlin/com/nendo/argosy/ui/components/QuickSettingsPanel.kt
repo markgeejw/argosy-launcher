@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SettingsBrightness
@@ -71,9 +72,8 @@ import com.nendo.argosy.ui.primitives.argosyFocusIndicators
 import com.nendo.argosy.ui.theme.AccentHue
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
-import com.nendo.argosy.ui.theme.LocalMotionTier
 import com.nendo.argosy.ui.theme.Motion
-import com.nendo.argosy.ui.theme.MotionTier
+import com.nendo.argosy.ui.theme.reducedMotion
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import com.nendo.argosy.ui.util.clickableNoFocus
 import kotlin.math.roundToInt
@@ -99,7 +99,7 @@ fun QuickSettingsPanel(
     onHintClick: ((InputButton) -> Unit)? = null
 ) {
     val theme = LocalArgosyTheme.current
-    val reduced = LocalMotionTier.current == MotionTier.Reduced
+    val reduced = reducedMotion()
     val pages = remember(state) { quickSettingsVisiblePages(state) }
     val activePage = remember(page, state) { quickSettingsEffectivePage(page, state) }
 
@@ -455,6 +455,18 @@ private fun QuickSettingsItemRow(
             isFocused = isFocused,
             onFocus = focus,
             onToggle = controller::setSoundEnabled
+        )
+
+        QuickSettingsItem.Led -> QuickSwitchedSliderRow(
+            icon = Icons.Default.Lightbulb,
+            label = stringResource(R.string.ui_quick_settings_led),
+            on = state.ledEnabled,
+            fraction = state.ledBrightness,
+            valueText = quickPercentLabel(state.ledBrightness),
+            isFocused = isFocused,
+            onFocus = focus,
+            onToggle = controller::setLedEnabled,
+            onFractionChange = controller::setLedBrightness
         )
 
         QuickSettingsItem.Haptic -> QuickSwitchedSliderRow(

@@ -634,13 +634,14 @@ class SyncSettingsDelegate @Inject constructor(
             _state.update {
                 it.copy(
                     showPlatformFiltersModal = true,
-                    isLoadingPlatforms = true,
+                    isLoadingPlatforms = it.platformFiltersAllPlatforms.isEmpty(),
                     platformFiltersHeaderFocused = false,
                     platformFiltersHeaderIndex = 0,
                     platformFiltersSearchActive = false,
                     platformFiltersSortMenuOpen = false
                 )
             }
+            applyPlatformFilters(resetFocus = true)
 
             val result = rommRepository.syncPlatformsOnly()
             if (result.isFailure) {
@@ -653,7 +654,7 @@ class SyncSettingsDelegate @Inject constructor(
             }
 
             _state.update { it.copy(isLoadingPlatforms = false) }
-            applyPlatformFilters(resetFocus = true)
+            applyPlatformFilters()
         }
     }
 

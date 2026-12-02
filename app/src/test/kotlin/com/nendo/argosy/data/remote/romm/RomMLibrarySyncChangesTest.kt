@@ -1,5 +1,7 @@
 package com.nendo.argosy.data.remote.romm
 
+import androidx.room.withTransaction
+import com.nendo.argosy.data.local.ALauncherDatabase
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.dao.PendingSyncQueueDao
 import com.nendo.argosy.data.local.dao.PlatformDao
@@ -11,6 +13,7 @@ import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.data.local.entity.GameEntity
 import com.nendo.argosy.data.repository.GameUserOverlayWriter
 import com.nendo.argosy.data.repository.SiblingGroupRepository
+import com.nendo.argosy.data.storage.FileAccessLayer
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -39,19 +42,22 @@ class RomMLibrarySyncChangesTest {
     private lateinit var siblingGroupRepository: SiblingGroupRepository
     private lateinit var overlayWriter: GameUserOverlayWriter
     private val pendingSyncQueueDao: PendingSyncQueueDao = mockk(relaxed = true)
+    private lateinit var database: ALauncherDatabase
     private lateinit var service: RomMLibrarySyncService
 
     private val platform = RomMPlatform(id = 1L, slug = "snes", name = "SNES", fsSlug = "snes", romCount = 1)
 
-    private fun rom(platformId: Long = 1L) = RomMRom(
-        id = 42L,
+    private val fileAccessLayer: FileAccessLayer = mockk(relaxed = true)
+
+    private fun rom(platformId: Long = 1L, id: Long = 42L, igdbId: Long? = null) = RomMRom(
+        id = id,
         platformId = platformId,
         platformSlug = "snes",
         name = "Chrono Trigger",
         slug = "chrono-trigger",
         fileName = "ct.sfc",
         filePath = "/roms/snes/ct.sfc",
-        igdbId = null,
+        igdbId = igdbId,
         mobyId = null,
         summary = null,
         coverSmall = null,
@@ -94,12 +100,13 @@ class RomMLibrarySyncChangesTest {
             every { syncEnabled } returns true
         }
         coEvery { overlayWriter.activeOwnerId() } returns null
+        database = inlineTransactionDatabase()
 
         service = RomMLibrarySyncService(
             apiClient = apiClient,
             connectionManager = connectionManager,
             userPreferencesRepository = preferencesRepository,
-            database = mockk(relaxed = true),
+            database = database,
             gameDao = gameDao,
             homeTileDao = mockk(relaxed = true),
             gameDiscDao = mockk(relaxed = true),
@@ -124,7 +131,7 @@ class RomMLibrarySyncChangesTest {
             overlayDao = mockk(relaxed = true),
             visibilityService = mockk(relaxed = true),
             syncVirtualCollectionsUseCase = dagger.Lazy { mockk(relaxed = true) },
-            fileAccessLayer = mockk(relaxed = true),
+            fileAccessLayer = fileAccessLayer,
             androidGameScanner = dagger.Lazy { mockk(relaxed = true) },
             attributionRepository = mockk(relaxed = true),
             userRomsHiddenDao = mockk(relaxed = true),
@@ -157,6 +164,100 @@ class RomMLibrarySyncChangesTest {
         service.syncLibraryChanges(since)
 
         coVerify(exactly = 0) { preferencesRepository.setRommChangesWatermark(any()) }
+    }
+
+    @Test
+    fun `one rom failing inside a page transaction does not lose the rest of the page`() = runTest {
+        val committed = mutableListOf<Long>()
+        val pending = mutableListOf<Long>()
+        var inTransaction = false
+        var poisoned = false
+        coEvery { database.withTransaction(any<suspend () -> Any?>()) } coAnswers {
+            inTransaction = true
+            poisoned = false
+            pending.clear()
+            try {
+                val result = secondArg<suspend () -> Any?>().invoke()
+                if (!poisoned) committed += pending
+                result
+            } finally {
+                inTransaction = false
+                pending.clear()
+            }
+        }
+        coEvery { gameDao.insert(any()) } answers {
+            val rommId = firstArg<GameEntity>().rommId ?: error("rom without a romm id")
+            if (inTransaction) pending += rommId else committed += rommId
+            1L
+        }
+        coEvery { gameDao.getByRommId(43L) } answers {
+            if (inTransaction) poisoned = true
+            throw IllegalStateException("a nested transaction failed")
+        }
+        coEvery { api.getRoms(any()) } returns
+            Response.success(RomMRomPage(items = listOf(rom(id = 42L), rom(id = 43L)), total = 2))
+
+        val result = service.syncLibraryChanges(since)
+
+        assertEquals(listOf(42L), committed)
+        assertEquals(1, result.gamesAdded + result.gamesUpdated)
+        coVerify(exactly = 0) { preferencesRepository.setRommChangesWatermark(any()) }
+    }
+
+    private fun trackTransaction(): () -> Boolean {
+        var inTransaction = false
+        coEvery { database.withTransaction(any<suspend () -> Any?>()) } coAnswers {
+            inTransaction = true
+            try {
+                secondArg<suspend () -> Any?>().invoke()
+            } finally {
+                inTransaction = false
+            }
+        }
+        return { inTransaction }
+    }
+
+    @Test
+    fun `a stored game's file is checked before its page's transaction opens`() = runTest {
+        val inTransaction = trackTransaction()
+        val checkedInside = mutableListOf<Boolean>()
+        coEvery { gameDao.getByRommId(42L) } returns GameEntity(
+            id = 5L, platformId = 1L, platformSlug = "snes", title = "Chrono Trigger", sortTitle = "chrono trigger",
+            localPath = "/roms/snes/ct.sfc", rommId = 42L, igdbId = null, source = GameSource.ROMM_SYNCED
+        )
+        every { fileAccessLayer.exists("/roms/snes/ct.sfc") } answers {
+            checkedInside += inTransaction()
+            false
+        }
+        coEvery { api.getRoms(any()) } returns Response.success(RomMRomPage(items = listOf(rom()), total = 1))
+
+        service.syncLibraryChanges(since)
+
+        assertEquals(listOf(false), checkedInside)
+        coVerify { gameDao.insert(match { it.rommId == 42L && it.localPath == null }) }
+    }
+
+    @Test
+    fun `the server's rom ids are fetched before a page's transaction opens`() = runTest {
+        val inTransaction = trackTransaction()
+        val fetchedInside = mutableListOf<Boolean>()
+        coEvery { gameDao.getByRommId(42L) } returns null
+        coEvery { gameDao.getAllByIgdbIdAndPlatform(7L, 1L) } returns listOf(
+            GameEntity(
+                id = 5L, platformId = 1L, platformSlug = "snes", title = "Chrono Trigger", sortTitle = "chrono trigger",
+                localPath = null, rommId = 9L, igdbId = 7L, source = GameSource.ROMM_SYNCED
+            )
+        )
+        coEvery { apiClient.getRomIdentifiers() } coAnswers {
+            fetchedInside += inTransaction()
+            RomMResult.Success(setOf(42L))
+        }
+        coEvery { api.getRoms(any()) } returns
+            Response.success(RomMRomPage(items = listOf(rom(igdbId = 7L)), total = 1))
+
+        service.syncLibraryChanges(since)
+
+        assertEquals(listOf(false), fetchedInside)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.nendo.argosy.data.preferences
 
+import com.nendo.argosy.core.emulator.AudioLatencySteps
 import com.nendo.argosy.data.local.dao.PlatformLibretroSettingsDao
 import com.nendo.argosy.data.platform.PlatformWeightRegistry
 import com.nendo.argosy.libretro.frame.FrameRegistry
@@ -16,8 +17,18 @@ class EffectiveLibretroSettingsResolver @Inject constructor(
     suspend fun getEffectiveSettings(
         platformId: Long,
         platformSlug: String
+    ): BuiltinEmulatorSettings =
+        getEffectiveSettings(platformId, platformSlug, preferencesRepository.getBuiltinEmulatorSettings().first())
+
+    /**
+     * The effective settings over an already-read [global], so a caller holding the global
+     * settings resolves the per-platform overrides without reading the settings store again.
+     */
+    suspend fun getEffectiveSettings(
+        platformId: Long,
+        platformSlug: String,
+        global: BuiltinEmulatorSettings
     ): BuiltinEmulatorSettings {
-        val global = preferencesRepository.getBuiltinEmulatorSettings().first()
         val perPlatform = platformLibretroSettingsDao.getByPlatformId(platformId)
 
         val isHeavyPlatform = PlatformWeightRegistry.getWeight(platformSlug) == PlatformWeightRegistry.Weight.HEAVY
@@ -36,6 +47,8 @@ class EffectiveLibretroSettingsResolver @Inject constructor(
             skipDuplicateFrames = perPlatform?.skipDuplicateFrames ?: global.skipDuplicateFrames,
             lowLatencyAudio = perPlatform?.lowLatencyAudio ?: global.lowLatencyAudio,
             audioVolume = perPlatform?.audioVolume ?: global.audioVolume,
+            audioLatencyMs = perPlatform?.audioLatencyMs?.let(AudioLatencySteps::normalize)
+                ?: global.audioLatencyMs,
             blackFrameInsertion = perPlatform?.blackFrameInsertion ?: global.blackFrameInsertion,
             framesEnabled = global.framesEnabled,
             frame = resolveEffectiveFrame(global.framesEnabled, platformSlug, perPlatform?.frame),
