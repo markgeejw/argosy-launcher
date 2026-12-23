@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.nendo.argosy.ui.primitives.FocusIndicators
 import com.nendo.argosy.ui.primitives.argosyFocusIndicators
 import com.nendo.argosy.ui.theme.Dimens
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.theme.Motion
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import com.nendo.argosy.ui.util.touchOnly
@@ -44,7 +45,7 @@ fun AlphabetSidebar(
     modifier: Modifier = Modifier,
     focusedLetter: String? = null,
     topPadding: Dp = Dimens.headerHeightLg,
-    bottomPadding: Dp = Dimens.footerHeight
+    bottomPadding: Dp = 0.dp
 ) {
     val listState = rememberLazyListState()
     val anchorLetter = focusedLetter ?: currentLetter
@@ -85,7 +86,7 @@ fun AlphabetSidebar(
                     text = letter,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isActive)
-                        MaterialTheme.colorScheme.primary
+                        LocalArgosyTheme.current.accentInk
                     else
                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
@@ -93,7 +94,7 @@ fun AlphabetSidebar(
                         .argosyFocusIndicators(
                             focused = letter == focusedLetter,
                             indicators = FocusIndicators.Pill,
-                            shape = RoundedCornerShape(Dimens.radiusSm)
+                            shape = RoundedCornerShape(Dimens.radiusSmall)
                         )
                         .graphicsLayer { scaleX = scale; scaleY = scale }
                         .touchOnly { onLetterClick(letter) }

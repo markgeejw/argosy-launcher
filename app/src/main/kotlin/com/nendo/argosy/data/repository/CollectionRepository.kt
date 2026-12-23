@@ -2,7 +2,7 @@ package com.nendo.argosy.data.repository
 
 import com.nendo.argosy.data.local.dao.CollectionDao
 import com.nendo.argosy.data.local.dao.GameDao
-import com.nendo.argosy.data.local.dao.getByIdsChunked
+import com.nendo.argosy.data.local.dao.getListedByIdsChunked
 import com.nendo.argosy.data.local.entity.CollectionEntity
 import com.nendo.argosy.data.local.entity.CollectionGameEntity
 import com.nendo.argosy.data.local.entity.CollectionType
@@ -22,7 +22,7 @@ class CollectionRepository @Inject constructor(
 
     fun observeGamesInCollection(collectionId: Long): Flow<List<GameEntity>> =
         collectionDao.observeGameIdsInCollection(collectionId).map { ids ->
-            val byId = gameDao.getByIdsChunked(ids).associateBy { it.id }
+            val byId = gameDao.getListedByIdsChunked(ids).associateBy { it.id }
             ids.mapNotNull { byId[it] }
         }
 
@@ -52,18 +52,42 @@ class CollectionRepository @Inject constructor(
 
     suspend fun getGamesInCollection(collectionId: Long): List<GameEntity> {
         val ids = collectionDao.getGameIdsInCollection(collectionId)
-        val byId = gameDao.getByIdsChunked(ids).associateBy { it.id }
+        val byId = gameDao.getListedByIdsChunked(ids).associateBy { it.id }
         return ids.mapNotNull { byId[it] }
     }
 
     suspend fun getCollectionIdsForGame(gameId: Long): List<Long> =
         collectionDao.getCollectionIdsForGame(gameId)
 
-    suspend fun getCollectionCoverPaths(collectionId: Long): List<String> =
-        collectionDao.getCollectionCoverPaths(collectionId)
+    /**
+     * Name, game count and up to four newest covers for each collection in [ids] that exists. The
+     * cover game is the one behind the first cover path.
+     */
+    suspend fun getTileSummaries(ids: Collection<Long>): Map<Long, CollectionTileSummary> {
+        if (ids.isEmpty()) return emptyMap()
+        val chunks = ids.distinct().chunked(NAME_LOOKUP_CHUNK)
+        val collections = chunks.flatMap { collectionDao.getCollectionsByIds(it) }
+        val counts = chunks.flatMap { collectionDao.getGameCountsInCollections(it) }
+            .associate { it.collectionId to it.gameCount }
+        val covers = collections.associate { collection ->
+            collection.id to collectionDao.getNewestCoverRowsInCollection(collection.id, TILE_COVER_LIMIT)
+        }
+        return collections.associate { collection ->
+            val rows = covers[collection.id].orEmpty()
+            collection.id to CollectionTileSummary(
+                name = collection.name,
+                coverPaths = rows.map { it.coverPath },
+                gameCount = counts[collection.id] ?: 0,
+                coverGameId = rows.firstOrNull()?.gameId
+            )
+        }
+    }
 
-    suspend fun getGameCountInCollection(collectionId: Long): Int =
-        collectionDao.getGameCountInCollection(collectionId)
+    /**
+     * The collection's games in its own order, newest addition first, as its screen lists them.
+     */
+    suspend fun getOrderedGameIdsInCollection(collectionId: Long): List<Long> =
+        collectionDao.getOrderedGameIdsInCollection(collectionId)
 
     suspend fun insertCollection(collection: CollectionEntity): Long =
         collectionDao.insertCollection(collection)
@@ -75,4 +99,12 @@ class CollectionRepository @Inject constructor(
         collectionDao.removeGameFromCollection(collectionId, gameId)
 }
 
+data class CollectionTileSummary(
+    val name: String,
+    val coverPaths: List<String>,
+    val gameCount: Int,
+    val coverGameId: Long?
+)
+
 private const val NAME_LOOKUP_CHUNK = 900
+private const val TILE_COVER_LIMIT = 4

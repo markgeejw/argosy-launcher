@@ -5,8 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nendo.argosy.DualScreenManagerHolder
 import com.nendo.argosy.core.input.SoundType
+import com.nendo.argosy.data.metadata.LocalMetadataProgress
+import com.nendo.argosy.data.metadata.LocalMetadataService
 import com.nendo.argosy.data.permissions.PermissionGrant
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.DisplayPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
+import com.nendo.argosy.data.preferences.UiScaleStep
 import com.nendo.argosy.data.setup.SetupCoreDownloads
 import com.nendo.argosy.data.setup.SetupStateRepository
 import com.nendo.argosy.domain.model.ArgosyPermission
@@ -25,6 +29,7 @@ import com.nendo.argosy.ui.screens.setup.components.ButtonCheckExit
 import com.nendo.argosy.ui.screens.setup.components.SetupDirection
 import com.nendo.argosy.util.PlatformFilterLogic
 import com.nendo.argosy.util.SecondaryHomeComponent
+import com.nendo.argosy.util.isTelevision
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -67,10 +72,14 @@ private val BOUNDARY = InputResult(
 
 private val SILENT = InputResult.handled(SoundType.SILENT)
 
+private fun LocalMetadataProgress.toSetupScan(): SetupMetadataScan =
+    SetupMetadataScan(running = running, evaluated = evaluated, total = total)
+
 @HiltViewModel
 class SetupViewModel @Inject constructor(
     private val application: Application,
-    private val preferencesRepository: UserPreferencesRepository,
+    private val syncPreferencesRepository: SyncPreferencesRepository,
+    private val displayPreferencesRepository: DisplayPreferencesRepository,
     private val setupStateRepository: SetupStateRepository,
     private val coreDownloads: SetupCoreDownloads,
     private val signIn: RommSignInDelegate,
@@ -78,14 +87,22 @@ class SetupViewModel @Inject constructor(
     private val folders: SetupFoldersDelegate,
     private val platforms: SetupPlatformsDelegate,
     private val personalize: SetupPersonalizeDelegate,
+    private val providers: SetupProvidersDelegate,
+    private val metadataService: LocalMetadataService,
     private val handoff: SetupHandoff
 ) : ViewModel() {
 
     private val _core = MutableStateFlow(SetupUiState())
 
     val uiState: StateFlow<SetupUiState> = combine(
-        combine(_core, signIn.state, access.state) { core, signInState, accessState ->
-            core.copy(signIn = signInState, access = accessState)
+        combine(_core, signIn.state, access.state, providers.state, metadataService.progress) {
+                core, signInState, accessState, providersState, scan ->
+            core.copy(
+                signIn = signInState,
+                access = accessState,
+                providers = providersState,
+                metadataScan = scan.toSetupScan()
+            )
         },
         folders.state,
         platforms.state,
@@ -108,9 +125,12 @@ class SetupViewModel @Inject constructor(
         folders.bind(viewModelScope)
         platforms.bind(viewModelScope)
         personalize.bind(viewModelScope)
+        providers.bind(viewModelScope)
         viewModelScope.launch {
             setupStateRepository.facts.collect { facts ->
-                _core.update { it.copy(facts = facts, offers = it.offers.withDevice(facts)) }
+                _core.update {
+                    it.copy(facts = facts, offers = it.offers.withDevice(facts).copy(localLibrary = facts.libraryLocal))
+                }
             }
         }
         viewModelScope.launch {
@@ -150,6 +170,8 @@ class SetupViewModel @Inject constructor(
     fun currentState(): SetupUiState = _core.value.withPersonal(personalize.state.value).copy(
         signIn = signIn.state.value,
         access = access.state.value,
+        providers = providers.state.value,
+        metadataScan = metadataService.progress.value.toSetupScan(),
         folders = folders.state.value,
         platforms = platforms.state.value,
         cores = coreDownloads.progress.value
@@ -158,13 +180,18 @@ class SetupViewModel @Inject constructor(
     private suspend fun openAtFirstMissingItem() {
         setupStateRepository.seedNewInstallHomeLayout()
         val facts = setupStateRepository.facts.first()
-        val prefs = preferencesRepository.userPreferences.first()
+        val prefs = syncPreferencesRepository.preferences.first()
         signIn.prefill(prefs.rommBaseUrl, facts.librarySignedIn)
         if (facts.librarySignedIn) requestPlatforms()
         _core.update {
             it.copy(
                 facts = facts,
-                offers = it.offers.withDevice(facts).copy(buttonCheck = personalize.gamepadConnected)
+                offers = it.offers.withDevice(facts).copy(
+                    localLibrary = facts.libraryLocal,
+                    buttonCheck = personalize.gamepadConnected,
+                    television = application.isTelevision()
+                ),
+                libraryChoice = if (facts.libraryLocal) LibraryChoice.LOCAL else LibraryChoice.ROMM
             )
         }
         val derived = SetupRouter.derive(facts)
@@ -191,6 +218,7 @@ class SetupViewModel @Inject constructor(
         _core.update { it.copy(page = page, direction = direction, focused = null, openField = null) }
         when (page) {
             SetupPage.LIBRARY -> if (signIn.state.value.view == LibraryView.SIGNED_IN) signIn.refreshSummary()
+            SetupPage.METADATA_PROVIDERS -> providers.enter()
             SetupPage.PERMISSIONS -> access.enterPermissions()
             SetupPage.ACCESSIBILITY -> access.enterAccessibility()
             SetupPage.FOLDERS -> folders.enter()
@@ -219,7 +247,7 @@ class SetupViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 DualScreenManagerHolder.instanceFlow.flatMapLatest { it?.isRolesSwapped ?: flowOf(false) },
-                preferencesRepository.userPreferences.map { it.screenLayouts }.distinctUntilChanged()
+                displayPreferencesRepository.preferences.map { it.screenLayouts }.distinctUntilChanged()
             ) { swapped, layouts -> swapped to layouts }
                 .distinctUntilChanged()
                 .drop(1)
@@ -241,14 +269,14 @@ class SetupViewModel @Inject constructor(
         _core.update { state ->
             state.copy(screens = screens.map { it.copy(role = next.roleFor(it.key) ?: it.role) })
         }
-        viewModelScope.launch { storeScreenLayout(preferencesRepository, screens, next) }
+        viewModelScope.launch { storeScreenLayout(displayPreferencesRepository, screens, next) }
         return InputResult.HANDLED
     }
 
     private fun showSavedSaveSyncAnswer(onlyWhenAnswered: Boolean) {
         viewModelScope.launch {
             if (onlyWhenAnswered && !setupStateRepository.facts.first().saveSyncAnswered) return@launch
-            val enabled = preferencesRepository.userPreferences.first().saveSyncEnabled
+            val enabled = syncPreferencesRepository.preferences.first().saveSyncEnabled
             _core.update { it.copy(saveSyncOn = enabled) }
         }
     }
@@ -332,26 +360,27 @@ class SetupViewModel @Inject constructor(
                     InputResult.HANDLED
                 }
                 move == SetupMove.DOWN -> {
-                    _core.update { it.copy(focused = SetupTarget.Action(SetupActionId.PRIMARY)) }
+                    _core.update { it.copy(focused = SetupTarget.ButtonIcons) }
                     InputResult.HANDLED
                 }
                 else -> BOUNDARY
             }
-            SetupTarget.ThemeMode, SetupTarget.Accent, SetupTarget.HomeLayout,
-            SetupTarget.LibraryLayout, SetupTarget.BoxArtShape -> if (horizontal) {
-                if (personalize.step(target, if (move == SetupMove.RIGHT) 1 else -1)) InputResult.HANDLED else BOUNDARY
-            } else {
-                null
+            SetupTarget.ButtonIcons -> when {
+                horizontal -> stepPersonal(target, move)
+                move == SetupMove.UP -> {
+                    _core.update { it.copy(focused = SetupTarget.ControllerLayoutChoice(state.controllerNintendo)) }
+                    InputResult.HANDLED
+                }
+                else -> null
             }
-            is SetupTarget.Action -> if (move == SetupMove.UP && state.page == SetupPage.CONTROLLER && state.gamepadConnected) {
-                _core.update { it.copy(focused = SetupTarget.ControllerLayoutChoice(state.controllerNintendo)) }
-                InputResult.HANDLED
-            } else {
-                null
-            }
+            SetupTarget.ThemeMode, SetupTarget.Accent, SetupTarget.Backdrop, SetupTarget.HomeLayout,
+            SetupTarget.LibraryLayout, SetupTarget.BoxArtShape -> if (horizontal) stepPersonal(target, move) else null
             else -> null
         }
     }
+
+    private fun stepPersonal(target: SetupTarget, move: SetupMove): InputResult =
+        if (personalize.step(target, move.dx)) InputResult.HANDLED else BOUNDARY
 
     private fun selectControllerLayout(nintendo: Boolean) {
         personalize.selectLayout(nintendo)
@@ -429,7 +458,9 @@ class SetupViewModel @Inject constructor(
     }
 
     private fun activate(state: SetupUiState, target: SetupTarget): InputResult = when (target) {
-        SetupTarget.RommSource -> SILENT
+        SetupTarget.RommSource -> chooseLibrary(LibraryChoice.ROMM)
+        SetupTarget.LocalSource -> chooseLibrary(LibraryChoice.LOCAL)
+        is SetupTarget.Provider -> openField(target.field.setupField)
         SetupTarget.ServerField -> openField(SetupField.SERVER_ADDRESS)
         SetupTarget.PairingField -> openField(SetupField.PAIRING_CODE)
         is SetupTarget.Permission -> activatePermission(state, target.permission)
@@ -466,9 +497,19 @@ class SetupViewModel @Inject constructor(
             selectControllerLayout(target.nintendo)
             InputResult.HANDLED
         }
-        SetupTarget.ThemeMode, SetupTarget.Accent, SetupTarget.HomeLayout,
-        SetupTarget.LibraryLayout, SetupTarget.BoxArtShape -> SILENT
+        SetupTarget.ButtonIcons, SetupTarget.ThemeMode, SetupTarget.Accent, SetupTarget.Backdrop,
+        SetupTarget.HomeLayout, SetupTarget.LibraryLayout, SetupTarget.BoxArtShape -> SILENT
         is SetupTarget.Action -> activateAction(state, target.id)
+    }
+
+    fun setButtonIcons(icons: String) {
+        _core.update { it.copy(focused = SetupTarget.ButtonIcons) }
+        personalize.setButtonIcons(icons)
+    }
+
+    fun setBackdrop(choice: com.nendo.argosy.data.preferences.BackdropPreset?) {
+        _core.update { it.copy(focused = SetupTarget.Backdrop) }
+        personalize.setBackdrop(choice)
     }
 
     fun setThemeMode(mode: com.nendo.argosy.data.preferences.ThemeMode) {
@@ -498,9 +539,57 @@ class SetupViewModel @Inject constructor(
 
     fun swapAllowed(): Boolean = setupSwapAllowed(_core.value)
 
+    val uiScaleStep: StateFlow<UiScaleStep> = displayPreferencesRepository.preferences
+        .map { it.uiScaleStep }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UiScaleStep.DEFAULT)
+
+    fun stepUiScale(direction: Int): InputResult {
+        if (_core.value.buttonCheck.testing) return InputResult.HANDLED
+        val next = uiScaleStepped(uiScaleStep.value, direction) ?: return SILENT
+        setUiScale(next)
+        return InputResult.HANDLED
+    }
+
+    fun setUiScale(step: UiScaleStep) {
+        viewModelScope.launch { displayPreferencesRepository.setUiScaleStep(step) }
+    }
+
     private fun openField(field: SetupField): InputResult {
         _core.update { it.copy(openField = field) }
         return InputResult.HANDLED
+    }
+
+    private fun chooseLibrary(choice: LibraryChoice): InputResult {
+        if (_core.value.libraryChoice == choice) return SILENT
+        _core.update { it.copy(libraryChoice = choice) }
+        return InputResult.HANDLED
+    }
+
+    private fun confirmLocalLibrary() {
+        viewModelScope.launch {
+            setupStateRepository.confirmLocalLibrary()
+            _core.update { it.copy(offers = it.offers.copy(localLibrary = true)) }
+            advance()
+        }
+    }
+
+    private fun leaveFolders(state: SetupUiState) {
+        viewModelScope.launch {
+            if (!folders.confirm()) {
+                _core.update { it.copy(focused = null) }
+                return@launch
+            }
+            val romPath = folders.state.value.selectedRomPath
+            if (state.offers.localLibrary && romPath != null) metadataService.scanAndEnrich(romPath)
+            advance()
+        }
+    }
+
+    private fun confirmProviders() {
+        viewModelScope.launch {
+            if (providers.confirm()) advance()
+        }
     }
 
     private fun activatePermission(state: SetupUiState, permission: ArgosyPermission): InputResult {
@@ -564,9 +653,8 @@ class SetupViewModel @Inject constructor(
                     state.access.availabilityOf(missing) == PermissionAvailability.MISSING -> grant(missing)
                 }
             }
-            SetupPage.FOLDERS -> viewModelScope.launch {
-                if (folders.confirm()) advance() else _core.update { it.copy(focused = null) }
-            }
+            SetupPage.METADATA_PROVIDERS -> confirmProviders()
+            SetupPage.FOLDERS -> leaveFolders(state)
             SetupPage.SAVE_SYNC -> viewModelScope.launch {
                 if (setupStateRepository.answerSaveSync(state.saveSyncOn)) advance()
             }
@@ -575,7 +663,7 @@ class SetupViewModel @Inject constructor(
                 advance()
             }
             SetupPage.DEFAULT_HOME -> if (state.facts.defaultHome) advance() else _effects.tryEmit(SetupEffect.RequestHomeRole)
-            SetupPage.SCREENS, SetupPage.CONTROLLER, SetupPage.BUTTON_CHECK,
+            SetupPage.SCREENS, SetupPage.CONTROLLER, SetupPage.BUTTON_CHECK, SetupPage.CONTROLS,
             SetupPage.THEME, SetupPage.HOME_LAYOUT, SetupPage.LIBRARY_LOOK -> advance()
             SetupPage.DONE -> if (offersHomeRole(state)) _effects.tryEmit(SetupEffect.RequestHomeRole) else finishSetup()
         }
@@ -583,7 +671,9 @@ class SetupViewModel @Inject constructor(
 
     private fun activateLibraryPrimary(state: SetupUiState) {
         when (state.signIn.view) {
-            LibraryView.CHOICE -> {
+            LibraryView.CHOICE -> if (state.libraryChoice == LibraryChoice.LOCAL) {
+                confirmLocalLibrary()
+            } else {
                 signIn.chooseRomm()
                 resetFocus()
             }
@@ -592,6 +682,7 @@ class SetupViewModel @Inject constructor(
             LibraryView.PAIRING -> signIn.connectWithPairingCode()
             LibraryView.SIGNED_IN -> viewModelScope.launch {
                 setupStateRepository.confirmLibrarySource()
+                _core.update { it.copy(offers = it.offers.copy(localLibrary = false)) }
                 requestPlatforms()
                 advance()
             }
@@ -639,6 +730,8 @@ class SetupViewModel @Inject constructor(
     fun closeField() {
         _core.update { it.copy(openField = null) }
     }
+
+    fun setProviderValue(field: ProviderField, text: String) = providers.setValue(field, text)
 
     private fun resetFocus() {
         _core.update { it.copy(focused = null, openField = null) }

@@ -31,6 +31,8 @@ import com.nendo.argosy.libretro.LibretroBuildbot
 import com.nendo.argosy.libretro.LibretroCoreManager
 import com.nendo.argosy.data.remote.ssl.UserCertTrustManager.withUserCertTrust
 import com.nendo.argosy.ui.coil.AppIconFetcher
+import com.nendo.argosy.ui.coil.UprightBox3dFetcher
+import com.nendo.argosy.ui.coil.UprightBox3dKeyer
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
 import com.nendo.argosy.util.SafeCoroutineScope
@@ -108,6 +110,9 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
     lateinit var activeSaveRepository: com.nendo.argosy.data.repository.ActiveSaveRepository
 
     @Inject
+    lateinit var localHistoryRepair: com.nendo.argosy.data.sync.LocalHistoryRepair
+
+    @Inject
     lateinit var libraryDefaultPlatformMigration: com.nendo.argosy.data.repository.LibraryDefaultPlatformMigration
 
     @Inject
@@ -130,6 +135,9 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
 
     @Inject
     lateinit var playSessionTracker: PlaySessionTracker
+
+    @Inject
+    lateinit var processUptime: com.nendo.argosy.util.ProcessUptime
 
     @Inject
     lateinit var imageCacheManager: com.nendo.argosy.data.cache.ImageCacheManager
@@ -176,6 +184,9 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
     lateinit var overAppNoticeWindow: dagger.Lazy<com.nendo.argosy.ui.notification.OverAppNoticeWindow>
 
     @Inject
+    lateinit var gameOverlayWindow: dagger.Lazy<com.nendo.argosy.ui.overlay.GameOverlayWindow>
+
+    @Inject
     lateinit var batteryNoticePoster: dagger.Lazy<com.nendo.argosy.ui.notification.BatteryNoticePoster>
 
     @Inject
@@ -183,6 +194,18 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
 
     @Inject
     lateinit var savedPadSeatsPublisher: dagger.Lazy<com.nendo.argosy.hardware.pad.SavedPadSeatsPublisher>
+
+    @Inject
+    lateinit var vpadSessionPublisher: dagger.Lazy<com.nendo.argosy.hardware.pad.VpadSessionPublisher>
+
+    @Inject
+    lateinit var virtualControllersSwitch: dagger.Lazy<com.nendo.argosy.hardware.pad.VirtualControllersSwitch>
+
+    @Inject
+    lateinit var seatPromptRefresh: dagger.Lazy<com.nendo.argosy.hardware.pad.SeatPromptRefresh>
+
+    @Inject
+    lateinit var seatLossPrompter: dagger.Lazy<com.nendo.argosy.hardware.pad.SeatLossPrompter>
 
     @Inject
     lateinit var siblingGroupRepository: com.nendo.argosy.data.repository.SiblingGroupRepository
@@ -212,10 +235,25 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
     lateinit var appsRepository: AppsRepository
 
     @Inject
+    lateinit var emulatorDetector: com.nendo.argosy.data.emulator.EmulatorDetector
+
+    @Inject
+    lateinit var emulatorChoiceIdBackfill: com.nendo.argosy.data.emulator.EmulatorChoiceIdBackfill
+
+    @Inject
+    lateinit var customEmulatorRepository: com.nendo.argosy.data.emulator.definitions.CustomEmulatorRepository
+
+    @Inject
+    lateinit var trustedDefinitionUpdater: com.nendo.argosy.data.emulator.definitions.TrustedDefinitionUpdater
+
+    @Inject
     lateinit var gameNativeStoreSync: GameNativeStoreSync
 
     @Inject
     lateinit var performanceModeStore: com.nendo.argosy.hardware.PerformanceModeStore
+
+    @Inject
+    lateinit var performanceProfileSession: com.nendo.argosy.hardware.PerformanceProfileSession
 
     @Inject
     lateinit var privilegedAccess: com.nendo.argosy.data.access.PrivilegedAccess
@@ -232,6 +270,12 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
     @Inject
     lateinit var gameSessionAudioCoordinator: dagger.Lazy<com.nendo.argosy.ui.audio.GameSessionAudioCoordinator>
 
+    @Inject
+    lateinit var steamSaveBackupTriggers: dagger.Lazy<com.nendo.argosy.data.sync.steam.SteamSaveBackupTriggers>
+
+    @Inject
+    lateinit var playSessionSyncTriggers: dagger.Lazy<com.nendo.argosy.data.social.uploader.PlaySessionSyncTriggers>
+
     private val lastForegroundSteamRefreshAt = AtomicLong(NEVER_REFRESHED)
 
     private val foregroundObserver = object : androidx.lifecycle.DefaultLifecycleObserver {
@@ -245,29 +289,48 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         com.nendo.argosy.util.CrashRecorder.install(this, BuildConfig.VERSION_NAME)
+        customEmulatorRepository.publishTrustedAtStartup()
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.nendo.argosy.data.remote.ssl.PinnedHostTrust.installForUrlConnections()
+        }
         appScope.launch { userCertStore.initialize() }
         appScope.launch { clientCertStore.initialize() }
         appScope.launch { com.nendo.argosy.hardware.pad.MutedPadDevices.watch(filesDir) }
+        appScope.launch { com.nendo.argosy.core.input.VirtualPads.watch(filesDir) }
         if (com.nendo.argosy.libretro.slot.GameSlots.isSlotProcess) {
             appScope.launch { applyStoredAbiOverride() }
+            appScope.launch { customEmulatorRepository.reload() }
             return
         }
+        clearForegroundFromEarlierProcess()
+        val customEmulatorsLoaded = appScope.launch { customEmulatorRepository.reload() }
+        trustedDefinitionUpdater.start(appScope)
         appScope.launch { sunshineInventoryRefresh.refresh() }
         appScope.launch { com.nendo.argosy.util.RootShell.isAvailable }
         appScope.launch { socialSyncCoordinator.discardQueueWithoutSocialAccount() }
         appScope.launch { variantFileCleanup.runOnce() }
+        appScope.launch {
+            com.nendo.argosy.hardware.vpad.VpadLauncher.refreshLaunchEnv(this@ArgosyApp)
+            playSessionTracker.hasActiveSession.collect { live ->
+                com.nendo.argosy.hardware.vpad.VpadLauncher.requestRestartIfStale(this@ArgosyApp, live)
+            }
+        }
         appScope.launch { homeAppAvailability.applyAtStartup() }
         appScope.launch {
             privilegedAccess.start(appScope)
             performanceModeStore.restoreSavedMode()
         }
+        performanceProfileSession.start(appScope)
+        emulatorDetector.watchInstalls(appScope, appsRepository.packageChanges)
+        emulatorChoiceIdBackfill.start(appScope)
         appScope.launch {
-            com.nendo.argosy.hardware.pad.PadDriverLauncher.ensureRunning(this@ArgosyApp)
+            virtualControllersSwitch.get().startDaemon()
             privilegedAccess.state
                 .map { it.reach == com.nendo.argosy.data.model.PrivilegedReach.ROOT }
                 .distinctUntilChanged()
-                .collect { rooted -> if (rooted) com.nendo.argosy.hardware.pad.PadDriverLauncher.ensureRunning(this@ArgosyApp) }
+                .collect { rooted -> if (rooted) virtualControllersSwitch.get().startDaemon() }
         }
+        virtualControllersSwitch.get().start(appScope)
         if (com.nendo.argosy.data.update.BuildChannel.selfUpdates) {
             UpdateCheckWorker.schedule(this)
             appUpdateManager.startupPass()
@@ -275,10 +338,12 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
         SaveSyncWorker.schedule(this)
         SocialSyncWorker.schedule(this)
         CoreUpdateCheckWorker.schedule(this)
+        com.nendo.argosy.data.installer.ManagedInstallerUpdateWorker.schedule(this)
         com.nendo.argosy.data.quaypass.QuayPassCredentialRefreshWorker.schedule(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(foregroundObserver)
         setupStateRepository.start()
         permissionWatch.start()
+        playSessionSyncTriggers.get().start()
         appScope.launch { observeSteamPackageChanges() }
         saveSyncDownloadObserver.start()
         cheatsDownloadObserver.start()
@@ -287,10 +352,15 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
         syncServiceController.start()
         pushInstallCoordinator.start()
         overAppNoticeWindow.get().start()
+        gameOverlayWindow.get().start()
         batteryNoticePoster.get().start()
         controllerNoticePoster.get().start()
         savedPadSeatsPublisher.get().start()
+        vpadSessionPublisher.get().start()
+        seatPromptRefresh.get().start()
+        seatLossPrompter.get().start()
         gameSessionAudioCoordinator.get().start()
+        steamSaveBackupTriggers.get().start()
         clientCertCoordinator.start()
         siblingGroupRepository.start()
         lidSleepGuard.start()
@@ -310,6 +380,7 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
             compatCoreCache.evictStale()
         }
         appScope.launch {
+            customEmulatorsLoaded.join()
             coreCrashController.runBootDetection()
             playSessionTracker.checkOrphanedSession()
         }
@@ -319,12 +390,23 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
                 .distinctUntilChanged()
                 .collect(imageCacheManager::holdForPlay)
         }
-        appScope.launch { accountSwitchCoordinator.resumeIfInterrupted() }
+        appScope.launch {
+            customEmulatorsLoaded.join()
+            accountSwitchCoordinator.resumeIfInterrupted()
+            localHistoryRepair.run()
+        }
         appScope.launch { activeSaveRepository.resetAllActiveSaveApplied() }
         appScope.launch { libraryDefaultPlatformMigration.run() }
         appScope.launch { deleteRetiredSteamDownloadDirs() }
         appScope.launch { biosRepository.purgeRetiredFirmware() }
         syncPlatformSortOrders()
+    }
+
+    private fun clearForegroundFromEarlierProcess() {
+        val processStartedAt = processUptime.startedAtWallClockMs()
+        if (com.nendo.argosy.data.preferences.SessionStateStore(this).clearForegroundFromEarlierProcess(processStartedAt)) {
+            Logger.info("ArgosyApp", "Cleared the launcher-foreground flag left by the process that started the running session")
+        }
     }
 
     private suspend fun applyStoredAbiOverride() {
@@ -408,7 +490,16 @@ class ArgosyApp : Application(), Configuration.Provider, ImageLoaderFactory {
             .okHttpClient(okHttpClient)
             .components {
                 add(AppIconFetcher.Factory(packageManager, iconPackRepository))
+                add(com.nendo.argosy.ui.coil.AppIconKeyer(iconPackRepository))
+                add(UprightBox3dFetcher.Factory())
+                add(UprightBox3dKeyer())
                 add(coil.decode.SvgDecoder.Factory())
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    add(coil.decode.ImageDecoderDecoder.Factory())
+                } else {
+                    add(coil.decode.GifDecoder.Factory())
+                }
+                add(coil.decode.VideoFrameDecoder.Factory())
             }
             .crossfade(true)
             .build()

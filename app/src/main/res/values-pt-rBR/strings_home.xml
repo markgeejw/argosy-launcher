@@ -10,9 +10,24 @@
     <string name="home_footer_grid_engaged_pause">Pausar</string>
     <string name="home_footer_grid_engaged_seek">Avançar</string>
     <string name="home_footer_grid_engaged_fullscreen">Tela cheia</string>
-    <string name="home_footer_grid_engaged_browse">Explorar</string>
-    <string name="home_footer_grid_engaged_details">Detalhes</string>
     <string name="home_footer_grid_engaged_back">Voltar à grade</string>
+    <string name="home_footer_grid_stack_play">Jogar</string>
+    <string name="home_footer_grid_stack_view_all">Ver tudo</string>
+    <string name="home_footer_grid_stack_leave">Sair</string>
+    <string name="home_footer_grid_stack_open_all">Open All</string>
+    <plurals name="home_grid_stack_count">
+        <item quantity="one">%d game</item>
+        <item quantity="many">%d games</item>
+        <item quantity="other">%d games</item>
+    </plurals>
+    <string name="home_grid_stack_position">%1$d of %2$d</string>
+    <string name="home_grid_stack_tag">%1$s · %2$s</string>
+    <string name="home_grid_stack_rating">%1$d%%</string>
+    <plurals name="home_tile_menu_open_all">
+        <item quantity="one">Open %d Game</item>
+        <item quantity="many">Open All %d Games</item>
+        <item quantity="other">Open All %d Games</item>
+    </plurals>
 
     <string name="home_footer_media_notice_choose">Escolher</string>
 
@@ -21,40 +36,111 @@
     <string name="home_footer_media_setup_back">Voltar</string>
 
     <string name="home_footer_tile_picker_tab">Aba</string>
-    <string name="home_footer_tile_picker_jump">Saltar</string>
     <string name="home_footer_tile_picker_search">Buscar</string>
+    <string name="home_footer_tile_picker_back">Voltar</string>
 
-    <string name="home_footer_grid_edit_resize">Redimensionar</string>
-    <string name="home_footer_grid_edit_move">Mover</string>
-    <string name="home_footer_grid_edit_place">Posicionar</string>
-    <string name="home_footer_grid_edit_cancel">Cancelar</string>
+    <string name="home_footer_editor_options">Opções</string>
+    <string name="home_footer_editor_grid">Grade</string>
+    <string name="home_footer_editor_look">Visual</string>
+    <string name="home_footer_editor_done">Concluir</string>
+    <string name="home_footer_editor_hold_remove">Segure para remover</string>
+    <string name="home_footer_editor_hold_delete">Segure para excluir</string>
+    <string name="home_editor_level_folder">Pasta</string>
+    <string name="home_editor_level_tile">Ficha</string>
+    <string name="home_editor_level_page">Página</string>
+    <string name="home_editor_level_all">Todas as páginas</string>
+    <string name="home_editor_strip_empty">Nenhuma configuração aqui</string>
+    <string name="home_editor_card_width">Largura</string>
+    <string name="home_editor_card_height">Altura</string>
+    <string name="home_editor_card_look">Visual</string>
+    <string name="home_editor_card_outline">Contorno</string>
+    <string name="home_editor_card_cover">Imagem de capa</string>
+    <string name="home_editor_card_name">Nome</string>
+    <string name="home_editor_card_tile_setup">Conta ou jogo</string>
+    <string name="home_editor_value_ra_earned">%1$d de %2$d conquistadas</string>
+    <string name="home_editor_value_ra_suggested">Sugestão: %1$s</string>
+    <string name="home_editor_card_order">Ordem</string>
+    <string name="home_grid_picker_ra_track_title">Acompanhar um jogo</string>
+    <string name="home_grid_picker_ra_track_subtitle">Conquistas de um jogo à sua escolha</string>
+    <string name="home_editor_card_queue_start">Iniciar fila</string>
+    <string name="home_editor_card_queue_finished">Marcar como concluído</string>
+    <string name="home_editor_card_queue_next">Escolher próximo jogo</string>
+    <string name="home_editor_card_playlist">Playlist</string>
+    <string name="home_editor_card_folder">Mover para pasta</string>
+    <string name="home_editor_card_rename">Renomear</string>
+    <string name="home_editor_card_open">Abrir pasta</string>
+    <string name="home_editor_card_picture">Imagem</string>
+    <string name="home_editor_card_take_out">Tirar da pasta</string>
+    <string name="home_editor_notice_auto_folder">Pastas automáticas se preenchem sozinhas pelos filtros</string>
+    <string name="home_editor_card_remove">Remover ficha</string>
+    <string name="home_editor_card_backdrop">Fundo</string>
+    <string name="home_editor_card_music">Música</string>
+    <string name="home_editor_card_hidden">Fichas ocultas</string>
+    <string name="home_editor_card_delete_page">Excluir página</string>
+    <string name="home_editor_value_fill_row">Preencher linha</string>
+    <string name="home_editor_value_crop">Recortar</string>
+    <string name="home_editor_value_fit">Ajustar</string>
+    <string name="home_editor_value_look_cover">Capa</string>
+    <string name="home_editor_value_look_stack">Pilha</string>
+    <string name="home_editor_value_outline_off">Sem contorno</string>
+    <string name="home_editor_value_outline_white">Contorno branco</string>
+    <string name="home_editor_value_outline_black">Contorno preto</string>
+    <string name="home_editor_value_outline_accent">Contorno de destaque</string>
+    <string name="home_editor_value_thin">Fino</string>
+    <string name="home_editor_value_medium">Médio</string>
+    <string name="home_editor_value_thick">Grosso</string>
+    <string name="home_editor_value_cover_default">Padrão</string>
+    <string name="home_editor_value_cover_custom">Personalizada</string>
+    <string name="home_tile_menu_edit_home">Editar início</string>
+    <string name="home_editor_level_section">Seção</string>
+    <string name="home_editor_card_blur">Desfoque</string>
+    <string name="home_editor_card_dim">Escurecer</string>
+    <string name="home_editor_card_focus_game">Jogo atual</string>
+    <string name="home_editor_card_new_section">Nova seção aqui</string>
+    <string name="home_editor_card_delete_section">Excluir seção</string>
+    <string name="home_editor_card_columns">Colunas</string>
+    <string name="home_editor_card_rows">Linhas</string>
+    <string name="home_editor_card_empty_slots">Mostrar espaços vazios</string>
+    <string name="home_editor_card_auto_fit">Ajuste automático</string>
+    <string name="home_editor_card_auto_add">Adicionar novos jogos</string>
+    <string name="home_editor_card_keep_pages">Manter páginas vazias</string>
+    <string name="home_editor_thumb_new_page">Nova página</string>
+    <string name="home_editor_value_blur_default">Padrão</string>
+    <string name="home_editor_value_axis_fill">Ajustar à tela</string>
+    <string name="home_editor_value_axis_scroll">Rolar</string>
+    <string name="home_editor_value_auto_add_off">Desligado</string>
+    <string name="home_editor_value_auto_add_auto">Automaticamente</string>
+    <string name="home_editor_value_auto_add_prompt">Perguntar primeiro</string>
+    <string name="home_editor_value_backdrop_none">Nenhum</string>
+    <string name="home_editor_value_backdrop_image">Imagem</string>
+    <string name="home_editor_value_backdrop_game_art">Arte do jogo</string>
+    <string name="home_editor_value_backdrop_cover_glow">Brilho da capa</string>
+    <string name="home_editor_value_music_launcher">Launcher</string>
+    <string name="home_editor_value_music_tile">Bloco de vídeo</string>
+    <string name="home_footer_editor_hold_delete_section">Segure para excluir</string>
+    <string name="home_footer_editor_lift">Levantar</string>
+    <string name="home_footer_editor_hold_settings">Segure para ajustes</string>
+    <string name="home_footer_editor_keep">Manter</string>
+    <string name="home_footer_editor_revert">Reverter</string>
+    <string name="home_footer_editor_add_page">Adicionar uma página</string>
+    <string name="home_editor_value_blur_images_only">Só imagens</string>
+    <string name="home_editor_value_dim_default">Padrão</string>
+    <string name="home_editor_value_dim_no_backdrop">Sem fundo</string>
+    <string name="home_editor_value_backdrop_theme">Tema</string>
+    <string name="home_editor_value_music_silent">Silêncio</string>
 
-    <string name="home_footer_grid_page">Página</string>
     <string name="home_footer_grid_finished">Concluído</string>
     <string name="home_footer_grid_reroll">Sortear novamente</string>
+    <string name="home_footer_grid_ra_browse">Conquistas</string>
     <string name="home_footer_grid_swap_screens">Trocar telas</string>
     <string name="home_footer_grid_hold_swap_screens">Segure para trocar telas</string>
 
-    <string name="home_footer_media_section">Seção</string>
     <string name="home_footer_media_refresh">Atualizar</string>
     <string name="home_footer_media_resume">Retomar</string>
     <string name="home_footer_media_play">Tocar</string>
     <string name="home_footer_media_unfavorite">Desfavorecer</string>
-    <string name="home_footer_media_details">Detalhes</string>
 
-    <string name="home_footer_game_section">Seção</string>
-    <string name="home_footer_game_install">Instalar</string>
-    <string name="home_footer_game_play">Jogar</string>
-    <string name="home_footer_game_download">Baixar</string>
-    <string name="home_footer_game_resume_download">Retomar</string>
-    <string name="home_footer_game_favorite">Favoritar</string>
-    <string name="home_footer_game_unfavorite">Desfavoritar</string>
-    <string name="home_footer_game_details">Detalhes</string>
 
-    <string name="home_footer_viewall_item">Jogo</string>
-    <string name="home_footer_viewall_section">Seção</string>
-    <string name="home_footer_viewall_platform">Plataforma</string>
-    <string name="home_footer_viewall_library">Biblioteca</string>
 
     <string name="home_tile_add_title">Adicionar à grade inicial?</string>
     <string name="home_tile_add_message">%1$s já baixado.</string>
@@ -65,34 +151,21 @@
     <string name="home_media_tile_notice_download_title">Baixe para tocar aqui</string>
 
     <string name="home_tile_file_browser_backdrop_title">Escolher um fundo</string>
+    <string name="home_tile_file_unreadable">O Argosy não consegue abrir este arquivo. Escolha um fora de Android/data.</string>
+    <string name="home_tile_file_unsupported_video">Este aparelho não consegue decodificar este vídeo. MP4 com H.264 funciona em qualquer aparelho.</string>
+    <string name="home_tile_file_video_still">As animações estão reduzidas, então os vídeos mostram o primeiro quadro.</string>
     <string name="home_tile_file_browser_video_title">Escolher um vídeo</string>
 
     <string name="home_empty_pinned_row">Nenhum jogo em %1$s</string>
     <string name="home_empty_title">Ainda não há jogos</string>
     <string name="home_empty_message_configured">Sincronize sua biblioteca para começar</string>
-    <string name="home_empty_message_unconfigured">Conecte-se a um servidor Rom Manager nas configurações para começar</string>
+    <string name="home_empty_message_offline">Seu servidor está offline. Sua biblioteca será sincronizada quando ele voltar</string>
+    <string name="home_empty_message_local">Adicione jogos à sua pasta de jogos e escaneie-a nas configurações</string>
     <string name="home_empty_sync_hint">Sincronizar biblioteca</string>
 
-    <string name="home_quick_actions_heading">AÇÕES RÁPIDAS</string>
-    <string name="home_quick_actions_install">Instalar</string>
-    <string name="home_quick_actions_play">Jogar</string>
     <string name="home_quick_actions_play_on_screen">Jogar na tela %1$d</string>
-    <string name="home_quick_actions_download">Baixar</string>
     <string name="home_quick_actions_resume_download">Retomar</string>
-    <string name="home_quick_actions_resume_game">Retomar</string>
-    <string name="home_quick_actions_favorite">Favoritar</string>
-    <string name="home_quick_actions_unfavorite">Desfavoritar</string>
-    <string name="home_quick_actions_details">Detalhes</string>
-    <string name="home_quick_actions_add_to_collection">Adicionar à coleção</string>
-    <string name="home_quick_actions_active_variant">Variante ativa</string>
-    <string name="home_quick_actions_refresh_data">Atualizar dados</string>
-    <string name="home_quick_actions_resync_platform">Ressincronizar plataforma</string>
-    <string name="home_quick_actions_delete_download">Excluir download</string>
     <string name="home_quick_actions_remove_from_home">Remover do início</string>
-    <string name="home_quick_actions_remove_from_library">Remover da biblioteca</string>
-    <string name="home_quick_actions_hide">Ocultar</string>
-    <string name="home_quick_actions_move_to_display">Mover para a tela %1$d</string>
-    <string name="home_quick_actions_close_game">Fechar jogo</string>
 
     <string name="home_media_empty_next_up_title">Nada a seguir</string>
     <string name="home_media_empty_next_up_message">Conclua um episódio e o próximo aparecerá aqui.</string>
@@ -128,8 +201,12 @@
     <string name="home_grid_tile_feature_library_link_label">Biblioteca</string>
     <string name="home_grid_tile_feature_library_link_all">Todos os jogos</string>
     <string name="home_grid_tile_feature_library_link_count">Jogos</string>
-    <string name="home_grid_tile_ra_latest_heading">Mais recente</string>
-    <string name="home_grid_tile_ra_next_heading">A seguir</string>
+    <string name="home_grid_tile_ra_mode_hardcore">Hardcore</string>
+    <string name="home_grid_tile_ra_mode_softcore">Softcore</string>
+    <string name="home_grid_tile_ra_tally_points">pontos</string>
+    <string name="home_grid_tile_ra_tally_unlocks">conquistas</string>
+    <string name="home_grid_tile_ra_of_total">de %1$d</string>
+    <string name="home_grid_tile_ra_locked_meta">%1$s, bloqueada</string>
     <string name="home_grid_tile_ra_mastered">Dominado</string>
     <string name="home_grid_tile_ra_locked">Ainda não desbloqueado</string>
     <plurals name="home_grid_tile_ra_points">
@@ -143,9 +220,6 @@
         <item quantity="other">%d desbloqueios</item>
     </plurals>
     <string name="home_grid_tile_ra_unlock_meta">%1$s, %2$s</string>
-    <string name="home_grid_tile_ra_account_tally">%1$s, %2$s</string>
-    <string name="home_grid_tile_ra_progress">%1$d/%2$d</string>
-    <string name="home_grid_tile_ra_game_progress">%1$s %2$d/%3$d</string>
 
     <string name="home_notice_game_data_refreshed">Dados do jogo atualizados</string>
     <string name="home_notice_android_data_refreshed">Dados do jogo atualizados</string>
@@ -161,6 +235,7 @@
     <string name="home_notice_extraction_failed">Falha na extração. Abra os detalhes do jogo para tentar novamente.</string>
     <string name="home_notice_apk_install_failed">Não foi possível instalar o APK</string>
     <string name="home_notice_download_deleted">Download excluído</string>
+    <string name="home_notice_game_deleted">Jogo excluído</string>
 
     <string name="home_notice_recommendations_updated">Sugestões atualizadas</string>
     <string name="home_notice_recommendations_insufficient">Jogos insuficientes para gerar sugestões</string>
@@ -192,13 +267,8 @@
 
     <string name="home_grid_tile_ra_points_label">Pontos</string>
     <string name="home_grid_tile_ra_unlocks_label">Desbloqueios</string>
-    <string name="home_footer_game_resume_game">Retomar</string>
-    <string name="home_title_running">Em execução</string>
-    <string name="home_title_running_in">Em execução no %1$s</string>
-    <string name="home_title_saving">Salvando</string>
-    <string name="home_title_running_with_time">Em execução há %1$s</string>
-    <string name="home_grid_picker_folder_title">Pasta</string>
-    <string name="home_grid_picker_folder_subtitle">Agrupa fichas de qualquer tipo sob uma só</string>
+    <string name="home_grid_picker_folder_title">Nova pasta</string>
+    <string name="home_grid_picker_folder_subtitle">Uma pasta vazia para colocar fichas</string>
     <string name="home_grid_picker_auto_folder_title">Pasta automática</string>
     <string name="home_grid_picker_auto_folder_subtitle">Se enche com os jogos que uma regra seleciona</string>
     <string name="home_grid_picker_image_title">Imagem</string>
@@ -212,9 +282,20 @@
         <item quantity="many">%d itens</item>
         <item quantity="other">%d itens</item>
     </plurals>
+    <plurals name="home_grid_tile_library_stack_all">
+        <item quantity="one">%d jogo no total</item>
+        <item quantity="many">Todos os %d jogos</item>
+        <item quantity="other">Todos os %d jogos</item>
+    </plurals>
+    <plurals name="home_grid_tile_collection_stack_all">
+        <item quantity="one">%d jogo no total</item>
+        <item quantity="many">Todos os %d jogos</item>
+        <item quantity="other">Todos os %d jogos</item>
+    </plurals>
     <string name="home_tile_file_browser_decor_title">Escolha uma imagem</string>
 
     <string name="home_columns_theme_continue">Continuar</string>
+    <string name="home_columns_theme_recommendations">Sugestões</string>
     <string name="home_columns_theme_play_it_again">Jogar de novo</string>
     <string name="home_columns_theme_almost_there">Quase lá</string>
     <string name="home_columns_theme_friends_playing">Amigos jogando</string>
@@ -231,6 +312,7 @@
         <item quantity="many">%d em andamento</item>
         <item quantity="other">%d em andamento</item>
     </plurals>
+    <string name="home_columns_reason_recommendations">Sugeridos da sua biblioteca</string>
     <string name="home_columns_reason_play_it_again">Há um ano, nesta semana</string>
     <plurals name="home_columns_reason_almost_there">
         <item quantity="one">Menos de %d hora restante</item>
@@ -301,5 +383,11 @@
     <string name="home_columns_last_played_short">Jogado %1$s</string>
     <string name="home_columns_previous_game">Jogo anterior</string>
     <string name="home_columns_next_game">Próximo jogo</string>
-    <string name="home_footer_columns_sections">Seções</string>
+    <plurals name="home_carousel_play_count">
+        <item quantity="one">%1$d partida</item>
+        <item quantity="many">%1$d de partidas</item>
+        <item quantity="other">%1$d partidas</item>
+    </plurals>
+    <string name="home_carousel_last_played">Jogado pela última vez %1$s</string>
+    <string name="home_carousel_position">%1$d / %2$d</string>
 </resources>

@@ -25,17 +25,21 @@ class NowPlayingPillTest {
     }
 
     @Test
-    fun `a paused queue still shows, frozen`() {
-        val pill = nowPlayingPill(playing.copy(isPlaying = false, userPaused = true), suppressed = false)
-
-        assertFalse(pill!!.playing)
+    fun `a user-paused queue hides the segment`() {
+        assertNull(nowPlayingPill(playing.copy(isPlaying = false, userPaused = true), suppressed = false))
     }
 
     @Test
-    fun `a held-for-launch queue reads as not playing`() {
-        val pill = nowPlayingPill(playing.copy(isPlaying = true, userPaused = true), suppressed = false)
+    fun `a user pause hides the segment while the player still reports playing`() {
+        assertNull(nowPlayingPill(playing.copy(isPlaying = true, userPaused = true), suppressed = false))
+    }
 
-        assertFalse(pill!!.playing)
+    @Test
+    fun `a queue silenced without a user pause still shows, frozen`() {
+        val pill = nowPlayingPill(playing.copy(isPlaying = false, userPaused = false), suppressed = false)
+
+        assertEquals("Gusty Garden", pill!!.title)
+        assertFalse(pill.playing)
     }
 
     @Test
@@ -93,5 +97,31 @@ class NowPlayingPillTest {
     fun `the marquee runs at the given speed`() {
         assertEquals(2_000, marqueeDurationMs(distancePx = 96f, pxPerSecond = 48f))
         assertEquals(0, marqueeDurationMs(distancePx = 0f, pxPerSecond = 48f))
+    }
+
+    @Test
+    fun `a label that fits the room and the cap is drawn`() {
+        assertTrue(nowPlayingLabelFits(labelWidth = 200, room = 300, cap = 280))
+        assertTrue(nowPlayingLabelFits(labelWidth = 280, room = 280, cap = 280))
+    }
+
+    @Test
+    fun `a label wider than the room drops instead of clipping`() {
+        assertFalse(nowPlayingLabelFits(labelWidth = 200, room = 150, cap = 280))
+    }
+
+    @Test
+    fun `a label wider than the cap is drawn at the cap when the cap fits`() {
+        assertTrue(nowPlayingLabelFits(labelWidth = 320, room = 1000, cap = 280))
+    }
+
+    @Test
+    fun `a label wider than the cap drops when even the cap does not fit`() {
+        assertFalse(nowPlayingLabelFits(labelWidth = 320, room = 250, cap = 280))
+    }
+
+    @Test
+    fun `an empty label is not drawn`() {
+        assertFalse(nowPlayingLabelFits(labelWidth = 0, room = 300, cap = 280))
     }
 }

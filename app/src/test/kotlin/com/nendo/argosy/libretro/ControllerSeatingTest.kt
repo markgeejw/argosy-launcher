@@ -13,38 +13,49 @@ class ControllerSeatingTest {
     private val padB = SeatedPad("b", isBuiltIn = false)
 
     @Test
-    fun `three pads with one unseated prompt`() {
-        assertTrue(ControllerSeating.shouldPromptForSeats(listOf(builtIn, padA, padB), setOf("builtin", "a")))
-    }
-
-    @Test
-    fun `three pads all seated do not prompt`() {
+    fun `the same pads as last seated keep their seats`() {
+        assertFalse(ControllerSeating.shouldPromptForSeats(listOf(builtIn, padA), setOf("builtin", "a")))
         assertFalse(ControllerSeating.shouldPromptForSeats(listOf(builtIn, padA, padB), setOf("builtin", "a", "b")))
     }
 
     @Test
-    fun `two external pads with one unseated prompt`() {
-        assertTrue(ControllerSeating.shouldPromptForSeats(listOf(padA, padB), setOf("a")))
+    fun `the same pads prompt again once seats are stale`() {
+        assertTrue(ControllerSeating.shouldPromptForSeats(listOf(builtIn, padA), setOf("builtin", "a"), stale = true))
+        assertFalse(ControllerSeating.shouldPromptForSeats(listOf(padA), setOf("a"), stale = true))
     }
 
     @Test
-    fun `two external pads all seated do not prompt`() {
-        assertFalse(ControllerSeating.shouldPromptForSeats(listOf(padA, padB), setOf("a", "b")))
+    fun `a built-in pad and a plugged-in pad never seated prompt`() {
+        assertTrue(ControllerSeating.shouldPromptForSeats(listOf(builtIn, padA), emptySet()))
     }
 
     @Test
-    fun `two pads with a built-in pad do not prompt even unseated`() {
-        assertFalse(ControllerSeating.shouldPromptForSeats(listOf(builtIn, padA), emptySet()))
+    fun `a pad added since the last seating prompts`() {
+        assertTrue(ControllerSeating.shouldPromptForSeats(listOf(builtIn, padA, padB), setOf("builtin", "a")))
+    }
+
+    @Test
+    fun `a pad swapped for another prompts`() {
+        assertTrue(ControllerSeating.shouldPromptForSeats(listOf(builtIn, padB), setOf("builtin", "a")))
+    }
+
+    @Test
+    fun `one pad fewer prompts while two or more remain`() {
+        assertTrue(ControllerSeating.shouldPromptForSeats(listOf(padA, padB), setOf("builtin", "a", "b")))
     }
 
     @Test
     fun `one pad never prompts`() {
+        assertFalse(ControllerSeating.shouldPromptForSeats(listOf(padA), setOf("builtin", "a")))
         assertFalse(ControllerSeating.shouldPromptForSeats(listOf(padA), emptySet()))
     }
 
     @Test
-    fun `saved seats of pads not connected do not count as seated`() {
-        assertTrue(ControllerSeating.shouldPromptForSeats(listOf(padA, padB), setOf("a", "gone")))
+    fun `a lone pad becomes the whole saved order so the other pad returning prompts`() {
+        assertEquals(padA, ControllerSeating.soloSeat(listOf(padA), setOf("builtin", "a")))
+        assertEquals(null, ControllerSeating.soloSeat(listOf(padA), setOf("a")))
+        assertEquals(null, ControllerSeating.soloSeat(listOf(builtIn, padA), setOf("a")))
+        assertTrue(ControllerSeating.shouldPromptForSeats(listOf(builtIn, padA), setOf("a")))
     }
 
     @Test

@@ -57,16 +57,15 @@ data class TileRect(
 sealed interface HomeTileTargetRef {
     data class Game(val gameId: Long) : HomeTileTargetRef
     /**
-     * [focusGameId] turns the tile into a queue: the game being played now, launched directly, with
-     * the collection behind it as the list to advance through. Null is a plain collection tile.
-     * [coverSource] is a chosen picture drawn in place of the tile's own art. [showName] false draws
-     * that picture without the collection's name; a tile with no picture always shows its name.
+     * A non-null [focusGameId] makes the tile a queue that ignores [look]. [showName] false hides the
+     * name only over a chosen [coverSource].
      */
     data class Collection(
         val collectionId: Long,
         val focusGameId: Long? = null,
         val coverSource: TileImageSource? = null,
-        val showName: Boolean = true
+        val showName: Boolean = true,
+        val look: TileLook = TileLook.COLLECTION_DEFAULT
     ) : HomeTileTargetRef
     data class VirtualCollection(val type: String, val name: String) : HomeTileTargetRef
     data class App(val packageName: String) : HomeTileTargetRef
@@ -91,18 +90,16 @@ sealed interface HomeTileTargetRef {
     data class LocalMedia(val filePath: String) : HomeTileTargetRef
 
     /**
-     * A tile that performs an action. Each kind reads the one field it owns: [filters] on
-     * [FeatureTileKind.RANDOM_GAME], [libraryLink] on [FeatureTileKind.LIBRARY_LINK], and
-     * [pickedGameId] on [FeatureTileKind.RA_SUMMARY], null there meaning the account overview.
-     * [coverSource] is read on [FeatureTileKind.LIBRARY_LINK] only: a chosen picture drawn in place
-     * of the cover of the first matching game.
+     * Each kind reads only its own field: [filters] on RANDOM_GAME, [pickedGameId] on RA_SUMMARY
+     * (null is the account overview), and [libraryLink], [coverSource] and [look] on LIBRARY_LINK.
      */
     data class Feature(
         val kind: FeatureTileKind,
         val filters: RandomTileFilters = RandomTileFilters(),
         val pickedGameId: Long? = null,
         val libraryLink: LibraryLinkFilters? = null,
-        val coverSource: TileImageSource? = null
+        val coverSource: TileImageSource? = null,
+        val look: TileLook = TileLook.LIBRARY_LINK_DEFAULT
     ) : HomeTileTargetRef
 
     /**
@@ -117,13 +114,14 @@ sealed interface HomeTileTargetRef {
     ) : HomeTileTargetRef
 
     /**
-     * A picture filling its cells, cropped like a cover. Never focused outside decoration editing.
+     * A picture filling its cells, cropped or fitted by the tile's cover scale. Never focused outside
+     * the grid's edit mode.
      */
     data class Image(val source: TileImageSource) : HomeTileTargetRef
 
     /**
      * A picture with transparency drawn without tile chrome, fitted inside its cells, with an
-     * optional outline traced around its opaque pixels. Never focused outside decoration editing.
+     * optional outline traced around its opaque pixels. Never focused outside the grid's edit mode.
      */
     data class Sticker(
         val source: TileImageSource,
@@ -274,6 +272,68 @@ fun HomeTileTargetRef.withCustomCover(source: TileImageSource?): HomeTileTargetR
     else -> null
 }
 
+enum class TileLook {
+    COVER,
+    STACK;
+
+    companion object {
+        val COLLECTION_DEFAULT: TileLook = COVER
+        val LIBRARY_LINK_DEFAULT: TileLook = STACK
+
+        fun fromStored(value: String?, default: TileLook): TileLook = entries.find { it.name == value } ?: default
+    }
+}
+
+/**
+ * Whether this target draws its cover or its games as a stack, or null for a target with no such
+ * choice: anything but a collection that is not a queue or a library link.
+ */
+val HomeTileTargetRef.tileLook: TileLook?
+    get() = when (this) {
+        is HomeTileTargetRef.Collection -> look.takeIf { focusGameId == null }
+        is HomeTileTargetRef.Feature -> look.takeIf { kind == FeatureTileKind.LIBRARY_LINK }
+        else -> null
+    }
+
+/**
+ * This target drawn with [look], or null for a target whose [tileLook] is null.
+ */
+fun HomeTileTargetRef.withTileLook(look: TileLook): HomeTileTargetRef? = when {
+    tileLook == null -> null
+    this is HomeTileTargetRef.Collection -> copy(look = look)
+    this is HomeTileTargetRef.Feature -> copy(look = look)
+    else -> null
+}
+
+/**
+ * Where a stack tile reads its games: a library link's filters, or a collection's members in the
+ * collection's own order. Null for a target that draws no stack.
+ */
+sealed interface TileStackSource {
+    data class LibraryLink(val filters: LibraryLinkFilters) : TileStackSource
+    data class Collection(val collectionId: Long) : TileStackSource
+}
+
+val HomeTileTargetRef.stackSource: TileStackSource?
+    get() {
+        if (tileLook != TileLook.STACK) return null
+        return when (this) {
+            is HomeTileTargetRef.Feature -> TileStackSource.LibraryLink(libraryLink ?: LibraryLinkFilters())
+            is HomeTileTargetRef.Collection -> TileStackSource.Collection(collectionId)
+            else -> null
+        }
+    }
+
+/**
+ * Whether a tile of [target] may be resized from [from] to [to]. A card-stack row is never taller
+ * than it is wide; a row stored taller than wide may only move toward that shape.
+ */
+fun allowsResize(target: HomeTileTargetRef, from: TileRect, to: TileRect): Boolean {
+    if (target.stackSource == null) return true
+    val excess = to.rowSpan - to.columnSpan
+    return excess <= 0 || excess < from.rowSpan - from.columnSpan
+}
+
 enum class FeatureTileKind {
     RANDOM_GAME,
     CONTINUE,
@@ -325,6 +385,8 @@ enum class TileCoverScale {
  *
  * [parentTileId] names the folder holding this tile, or null for a tile on the grid itself. A
  * folder member is never placed on a page; its [rect] column is its position inside the folder.
+ *
+ * [fillRow] makes the tile's width derived rather than chosen: see [measureFillRows].
  */
 data class HomeTile(
     val id: Long,
@@ -334,7 +396,8 @@ data class HomeTile(
     val playlist: List<String> = emptyList(),
     val coverScale: TileCoverScale = TileCoverScale.CROP,
     val kind: HomeGridKind = HomeGridKind.PAGED,
-    val parentTileId: Long? = null
+    val parentTileId: Long? = null,
+    val fillRow: Boolean = false
 ) {
     val minSpan: Int get() = minimumSpanFor(target)
 
@@ -357,6 +420,49 @@ fun folderMembers(tiles: List<HomeTile>, folderId: Long): List<HomeTile> =
  * The bound a scrolling grid gives its scroll axis wherever the placement rules take a page size.
  */
 const val SCROLL_AXIS_BOUND = 100_000
+
+/**
+ * Whether fill-row tiles are measured on a grid [columns] wide: false on a grid whose columns scroll,
+ * where a fill-row tile keeps its stored span.
+ */
+fun measuresFillRows(columns: Int): Boolean = columns in 1 until SCROLL_AXIS_BOUND
+
+/**
+ * [tiles] with every fill-row tile's span measured on a grid [columns] wide: from its own column to
+ * the nearest anchor of another tile to its right in any row it covers, or to the last column. The
+ * span never drops below the tile's minimum; a tile squeezed below it overlaps its blocker and is
+ * then handled by placement like any tile that does not fit. Folder members are neither measured nor
+ * blockers, and [tiles] come back unchanged when [measuresFillRows] is false.
+ */
+fun measureFillRows(tiles: List<HomeTile>, columns: Int): List<HomeTile> {
+    if (!measuresFillRows(columns) || tiles.none { it.fillRow && !it.isInFolder }) return tiles
+    val onPage = tiles.filterNot { it.isInFolder }
+    return tiles.map { tile ->
+        if (!tile.fillRow || tile.isInFolder) return@map tile
+        val rect = tile.rect
+        val edge = onPage
+            .filter { other ->
+                other.id != tile.id &&
+                    other.rect.columnIndex > rect.columnIndex &&
+                    other.rect.rowIndex <= rect.lastRow &&
+                    rect.rowIndex <= other.rect.lastRow
+            }
+            .minOfOrNull { it.rect.columnIndex }
+            ?: columns
+        val span = maxOf(edge - rect.columnIndex, tile.minSpan, 1)
+        if (span == rect.columnSpan) tile else tile.copy(rect = rect.copy(columnSpan = span))
+    }
+}
+
+/**
+ * The cells [tile] claims while a page on a grid [columns] wide settles: its rectangle, or for a
+ * measured fill-row tile only its minimum span from its anchor.
+ */
+fun claimedRect(tile: HomeTile, columns: Int): TileRect {
+    if (!tile.fillRow || !measuresFillRows(columns)) return tile.rect
+    val room = (columns - tile.rect.columnIndex).coerceAtLeast(1)
+    return tile.rect.copy(columnSpan = tile.minSpan.coerceAtMost(room))
+}
 
 /**
  * The first [columnSpan] by [rowSpan] rectangle clear of [taken] on a canvas with [lanes] cells
@@ -392,18 +498,23 @@ fun firstFreeScrollRect(
 }
 
 /**
- * How [tiles] show on a scrolling canvas with [lanes] cells across [axis], in stored order. A tile
- * keeps its stored rectangle, cut to the lanes, where that is clear; any other tile takes the first
- * free spot of its size. No tile is ever displaced, and nothing here is written back.
+ * How [tiles] show on a scrolling canvas with [lanes] cells across [axis], in stored order with
+ * fill-row tiles after every other tile. On a vertical canvas fill-row tiles are measured first
+ * ([measureFillRows]). A tile keeps its stored rectangle, cut to the lanes, where that is clear; any
+ * other tile takes the first free spot of its size, a fill-row tile of its claimed size
+ * ([claimedRect]). No tile is ever displaced, and nothing here is written back.
  */
 fun placeScrollTiles(tiles: List<HomeTile>, lanes: Int, axis: HomeScrollAxis): List<HomeTile> {
     val placed = mutableListOf<HomeTile>()
-    for (tile in tiles.filterNot { it.isInFolder }) {
+    val onCanvas = tiles.filterNot { it.isInFolder }
+    val fillLanes = if (axis == HomeScrollAxis.VERTICAL) lanes else SCROLL_AXIS_BOUND
+    for (tile in measureFillRows(onCanvas, fillLanes).sortedBy { it.fillRow }) {
         val sized = scrollSized(tile, lanes, axis)
         val taken = placed.map { it.rect }
         val kept = sized.takeIf { rect -> rect.withinLanes(lanes, axis) && taken.none { it.overlaps(rect) } }
+        val fallback = scrollSized(tile.copy(rect = claimedRect(tile, fillLanes)), lanes, axis)
         placed += tile.copy(
-            rect = kept ?: firstFreeScrollRect(taken, lanes, axis, sized.columnSpan, sized.rowSpan)
+            rect = kept ?: firstFreeScrollRect(taken, lanes, axis, fallback.columnSpan, fallback.rowSpan)
         )
     }
     return placed
@@ -413,6 +524,8 @@ fun placeScrollTiles(tiles: List<HomeTile>, lanes: Int, axis: HomeScrollAxis): L
  * [tiles] repacked onto the scrolling canvas [to] describes, read in [from]'s order: along its
  * scroll axis first, then across it. Each tile keeps its spans, the one across the lanes cut to
  * [to]'s lanes but never below the tile's minimum span unless the lanes themselves are narrower.
+ * On a vertical [to] a fill-row tile is packed at its claimed size ([claimedRect]) and measured
+ * afterwards ([measureFillRows]).
  * [tiles] come back unchanged when [from] and [to] are not both scrolling or share axis and lanes.
  */
 fun reflowScrollTiles(
@@ -428,14 +541,15 @@ fun reflowScrollTiles(
     } else {
         compareBy<HomeTile>({ it.rect.columnIndex }, { it.rect.rowIndex }, { it.id })
     }
+    val fillLanes = if (toAxis == HomeScrollAxis.VERTICAL) to.lanes else SCROLL_AXIS_BOUND
     val placed = mutableListOf<HomeTile>()
     for (tile in tiles.filterNot { it.isInFolder }.sortedWith(readingOrder)) {
-        val sized = scrollSized(tile, to.lanes, toAxis)
+        val sized = scrollSized(tile.copy(rect = claimedRect(tile, fillLanes)), to.lanes, toAxis)
         placed += tile.copy(
             rect = firstFreeScrollRect(placed.map { it.rect }, to.lanes, toAxis, sized.columnSpan, sized.rowSpan)
         )
     }
-    return placed
+    return measureFillRows(placed, fillLanes)
 }
 
 private fun scrollSized(tile: HomeTile, lanes: Int, axis: HomeScrollAxis): TileRect {
@@ -457,12 +571,13 @@ private fun TileRect.withinLanes(lanes: Int, axis: HomeScrollAxis): Boolean =
  * How [tiles] show on a page of [columns] by [rows] on one screen, in stored order with the first
  * claim on a cell winning. A tile whose anchor is on the page and free is drawn trimmed to the edge
  * and to its neighbours; it is [TilePlacement.displaced] when its anchor is off the page or taken, or
- * when the trimmed rectangle falls below its minimum span. Nothing here is ever written back.
+ * when the trimmed rectangle falls below its minimum span. Fill-row tiles are measured first
+ * ([measureFillRows]) and claim cells after every other tile. Nothing here is ever written back.
  */
 fun placeTiles(tiles: List<HomeTile>, columns: Int, rows: Int): TilePlacement {
     val placed = mutableListOf<HomeTile>()
     val displaced = mutableListOf<HomeTile>()
-    for (tile in tiles.filterNot { it.isInFolder }) {
+    for (tile in measureFillRows(tiles.filterNot { it.isInFolder }, columns).sortedBy { it.fillRow }) {
         val anchor = TileRect(tile.rect.columnIndex, tile.rect.rowIndex)
         if (!anchor.withinBounds(columns, rows) || placed.any { it.rect.overlaps(anchor) }) {
             displaced += tile
@@ -559,15 +674,10 @@ fun customGridStep(
 enum class GridDirection2D { LEFT, RIGHT, UP, DOWN }
 
 /**
- * Settles a page after a tile has been dropped somewhere it overlaps others.
- *
- * Editing is deliberately unconstrained: refusing a move mid-drag makes arranging a full page a
- * puzzle, so the collision is allowed to happen and resolved once. Displaced tiles are pushed clear
- * first, then shrunk, then relocated to the first free cell, in that order, because moving a tile
- * keeps it the size its owner chose while shrinking changes it, and relocating loses its place.
- *
- * [placed] holds the settled tiles including [editing]; [dropped] holds any that could not be fitted
- * anywhere and are reported rather than silently deleted.
+ * Settles a page after [editing] lands over other tiles. Each one it covers is pushed clear, then
+ * shrunk, then relocated to the first free cell; one with no room left comes back as displaced, at its
+ * old position, for the caller to move off the page ([overflowPlacements]). Fill-row tiles settle at
+ * their [claimedRect] and are measured afterwards ([measureFillRows]).
  */
 fun settleAfterEdit(
     editing: HomeTile,
@@ -575,13 +685,15 @@ fun settleAfterEdit(
     columns: Int,
     rows: Int
 ): TilePlacement {
-    val settled = mutableListOf(editing)
+    val claimed = { tile: HomeTile -> tile.copy(rect = claimedRect(tile, columns)) }
+    val anchored = claimed(editing)
+    val settled = mutableListOf(anchored)
     val dropped = mutableListOf<HomeTile>()
-    val onPage = others.filterNot { it.isInFolder }
-    val untouched = onPage.filterNot { it.rect.overlaps(editing.rect) }
+    val onPage = others.filterNot { it.isInFolder }.map(claimed)
+    val untouched = onPage.filterNot { it.rect.overlaps(anchored.rect) }
     settled += untouched
-    for (tile in onPage.filter { it.rect.overlaps(editing.rect) }) {
-        val pushed = pushClear(tile, editing.rect, settled, columns, rows)
+    for (tile in onPage.filter { it.rect.overlaps(anchored.rect) }) {
+        val pushed = pushClear(tile, anchored.rect, settled, columns, rows)
         if (pushed != null) {
             settled += tile.copy(rect = pushed)
             continue
@@ -598,7 +710,7 @@ fun settleAfterEdit(
         }
         dropped += tile
     }
-    return TilePlacement(settled, dropped)
+    return TilePlacement(measureFillRows(settled, columns), dropped)
 }
 
 private fun fits(rect: TileRect, taken: List<HomeTile>, columns: Int, rows: Int): Boolean =
@@ -656,6 +768,61 @@ private fun firstFreeCell(taken: List<HomeTile>, columns: Int, rows: Int): GridC
     for (row in 0 until rows) {
         for (column in 0 until columns) {
             if (fits(TileRect(column, row), taken, columns, rows)) return GridCell(column, row)
+        }
+    }
+    return null
+}
+
+/**
+ * Where each of [dropped] goes when page [startPage] has no room left for it, as copies carrying the
+ * new page and rectangle. A tile takes the first page after [startPage] in [tilesByPage] with a free
+ * spot at its own span, or failing that at its minimum span; with no such page it opens a new page
+ * after the last one, anchored at its first cell. Tiles go in reading order of their position on [startPage], each
+ * seeing the ones placed before it, and never on top of a tile already on a page.
+ */
+fun overflowPlacements(
+    dropped: List<HomeTile>,
+    tilesByPage: Map<Int, List<HomeTile>>,
+    startPage: Int,
+    columns: Int,
+    rows: Int
+): List<HomeTile> {
+    if (dropped.isEmpty() || columns <= 0 || rows <= 0) return emptyList()
+    val taken = tilesByPage.mapValuesTo(mutableMapOf<Int, MutableList<HomeTile>>()) { (_, tiles) ->
+        tiles.filterNot { it.isInFolder }.map { it.copy(rect = claimedRect(it, columns)) }.toMutableList()
+    }
+    var lastPage = maxOf(startPage, taken.keys.maxOrNull() ?: startPage)
+    val readingOrder = compareBy<HomeTile>({ it.rect.rowIndex }, { it.rect.columnIndex }, { it.id })
+    return dropped.sortedWith(readingOrder).map { tile ->
+        val own = tile.rect.atLeast(tile.minSpan)
+        val floorColumns = tile.minSpan.coerceAtMost(columns)
+        val floorRows = tile.minSpan.coerceAtMost(rows)
+        val landing = (startPage + 1..lastPage).firstNotNullOfOrNull { page ->
+            val onPage = taken[page].orEmpty()
+            val rect = firstFreeRect(onPage, own.columnSpan, own.rowSpan, columns, rows)
+                ?: firstFreeRect(onPage, floorColumns, floorRows, columns, rows)
+            rect?.let { page to it }
+        } ?: run {
+            lastPage += 1
+            lastPage to TileRect(0, 0, own.columnSpan.coerceAtMost(columns), own.rowSpan.coerceAtMost(rows))
+        }
+        val placed = tile.copy(pageIndex = landing.first, rect = landing.second)
+        taken.getOrPut(landing.first) { mutableListOf() } += placed
+        placed
+    }
+}
+
+private fun firstFreeRect(
+    taken: List<HomeTile>,
+    columnSpan: Int,
+    rowSpan: Int,
+    columns: Int,
+    rows: Int
+): TileRect? {
+    for (row in 0 until rows) {
+        for (column in 0 until columns) {
+            val candidate = TileRect(column, row, columnSpan, rowSpan)
+            if (fits(candidate, taken, columns, rows)) return candidate
         }
     }
     return null

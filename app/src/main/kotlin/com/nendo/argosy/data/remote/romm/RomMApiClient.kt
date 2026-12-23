@@ -5,13 +5,13 @@ import com.nendo.argosy.data.local.entity.PlatformEntity
 import com.nendo.argosy.data.model.ArtProvider
 import com.nendo.argosy.data.model.ArtSlot
 import com.nendo.argosy.data.model.ServerArt
-import com.nendo.argosy.data.platform.PlatformDefinitions
 import com.nendo.argosy.util.FileNames
 import com.nendo.argosy.util.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "RomMApiClient"
+const val STEAM_METADATA_PROVIDER = "steam"
 
 @Singleton
 class RomMApiClient @Inject constructor(
@@ -162,6 +162,13 @@ class RomMApiClient @Inject constructor(
             }
         }
     }
+
+    fun buildSteamRecordsQueryParams(limit: Int, offset: Int): Map<String, String> =
+        buildRomsQueryParams(limit = limit, offset = offset) +
+            mapOf("metadata_providers" to STEAM_METADATA_PROVIDER)
+
+    fun buildPhysicalSearchQueryParams(platformId: Long, name: String): Map<String, String> =
+        buildRomsQueryParams(platformId = platformId, searchTerm = name) + mapOf("physical" to "true")
 
     fun buildMusicQueryParams(
         search: String? = null,
@@ -444,41 +451,10 @@ class RomMApiClient @Inject constructor(
             if (response.isSuccessful) {
                 val platforms = response.body() ?: emptyList()
                 val entities = platforms.map { remote ->
-                    val effectiveSlug = PlatformDefinitions.resolveImportSlug(remote.slug, remote.displayName ?: remote.name, remote.fsSlug)
-                    val isSubPlatform = !effectiveSlug.equals(remote.slug, ignoreCase = true)
-                    val storedRemoteSlug = FileNames.sanitizeSlug(remote.slug)
-                    val storedFsSlug = remote.fsSlug?.let(FileNames::sanitizeSlug)
-                    val existing = platformDao.getById(remote.id)
-                        ?: platformDao.getBySlugAndFsSlug(storedRemoteSlug, storedFsSlug)
-                        ?: platformDao.getBySlug(storedRemoteSlug)
-                    val platformDef = PlatformDefinitions.getBySlug(effectiveSlug)
-                    val romRules = PlatformDefinitions.definitionFor(effectiveSlug)
-                    val logoUrl = buildMediaUrl(remote.logoUrl)
-                    val derivedNames = PlatformDefinitions.importDisplayNames(remote.slug, remote.fsSlug, effectiveSlug)
-                    val normalizedName = if (isSubPlatform) {
-                        remote.customName?.takeIf { it.isNotBlank() }
-                            ?: derivedNames?.first ?: platformDef?.name ?: remote.name
-                    } else {
-                        remote.customName?.takeIf { it.isNotBlank() }
-                            ?: remote.displayName ?: derivedNames?.first ?: remote.name
-                    }
-                    val resolvedShortName = derivedNames?.second ?: platformDef?.shortName ?: normalizedName
-                    PlatformEntity(
-                        id = remote.id,
-                        slug = FileNames.sanitizeSlug(effectiveSlug),
-                        fsSlug = storedFsSlug,
-                        name = normalizedName,
-                        shortName = resolvedShortName,
-                        romExtensions = romRules?.extensions?.joinToString(",") ?: "",
-                        gameCount = remote.romCount,
-                        isVisible = existing?.isVisible ?: true,
-                        logoPath = logoUrl ?: existing?.logoPath,
-                        sortOrder = romRules?.sortOrder ?: existing?.sortOrder ?: 999,
-                        lastScanned = existing?.lastScanned,
-                        syncEnabled = existing?.syncEnabled ?: defaultSyncEnabled,
-                        customRomPath = existing?.customRomPath,
-                        combineContent = existing?.combineContent ?: false,
-                        skipFullSync = existing?.skipFullSync ?: false
+                    remote.toPlatformEntity(
+                        logoUrl = buildMediaUrl(remote.logoUrl),
+                        existing = storedServerRowFor(remote),
+                        defaultSyncEnabled = defaultSyncEnabled
                     )
                 }
                 entities.forEach { entity ->
@@ -495,6 +471,13 @@ class RomMApiClient @Inject constructor(
         } catch (e: Exception) {
             RomMResult.Error(e.message ?: "Failed to fetch platforms")
         }
+    }
+
+    private suspend fun storedServerRowFor(remote: RomMPlatform): PlatformEntity? {
+        platformDao.getById(remote.id)?.let { return it }
+        val storedFsSlug = remote.fsSlug?.let(FileNames::sanitizeSlug)
+        val serverRows = platformDao.getAllBySlugs(listOf(FileNames.sanitizeSlug(remote.slug))).filter { it.id > 0 }
+        return serverRows.firstOrNull { it.fsSlug == storedFsSlug } ?: serverRows.firstOrNull()
     }
 
     suspend fun updateRomUserProps(

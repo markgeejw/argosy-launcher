@@ -67,9 +67,10 @@ class ReconcileEffectApplier @Inject constructor(
     private suspend fun dispatchConflict(op: ReconcileOperation, sessionId: Long?): ReconcileEffectOutcome {
         val ownerUserId = syncPreferencesRepository.getRommUserId()
         val game = gameDao.getByRommId(op.romId)
+        val emulatorId = game?.let { canonicalEmulatorId(op.emulator, it) }
         val existing = game?.id?.let { gid ->
             saveSyncDao.getByGameEmulatorAndChannel(
-                gid, op.emulator ?: "", SaveSyncApiClient.syncKeyOf(op.slot), ownerUserId
+                gid, emulatorId.orEmpty(), SaveSyncApiClient.syncKeyOf(op.slot), ownerUserId
             )
         }
         val livePath = game?.let { liveSavePath.currentLocalSavePath(existing, it) }
@@ -87,7 +88,7 @@ class ReconcileEffectApplier @Inject constructor(
         }
         val localTime = resolveLocalTimeFromEntity(existing, livePath, fallback = null)
 
-        return when (val res = conflictAutoResolver.classify(op, clientHash)) {
+        return when (val res = conflictAutoResolver.classify(op, clientHash, emulatorId)) {
             is ConflictAutoResolver.Resolution.AsIs -> persistConflict(op, game, clientHash, localTime)
             is ConflictAutoResolver.Resolution.KeepLocal -> {
                 val applied = if (queueUploadForOp(op, sessionId)) 1 else 0
@@ -185,7 +186,7 @@ class ReconcileEffectApplier @Inject constructor(
             Logger.debug(TAG, "applyPlan DOWNLOAD: no local game for romId=${op.romId}, skipping")
             return false
         }
-        if (game.localPath == null) {
+        if (!game.runsOnThisDevice) {
             Logger.debug(TAG, "applyPlan DOWNLOAD: game ${game.id} has no local ROM, skipping")
             return false
         }
@@ -252,7 +253,7 @@ class ReconcileEffectApplier @Inject constructor(
     private fun parseInstantOrNull(value: String): Instant? = SaveSyncApiClient.parseTimestampOrNull(value)
 
     private suspend fun canonicalEmulatorId(raw: String?, game: GameEntity): String? {
-        return saveSyncRepository.get().resolveEmulatorForGame(game)
+        return saveSyncRepository.get().resolveEmulatorForGame(game)?.takeIf { it.isNotBlank() }
             ?: raw?.takeUnless { it.isBlank() || it == "default" }
     }
 

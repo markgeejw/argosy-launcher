@@ -13,6 +13,8 @@ import com.nendo.argosy.core.input.ControllerProfile
 import com.nendo.argosy.core.input.ControllerProfiles
 import com.nendo.argosy.core.input.SoundConfig
 import com.nendo.argosy.core.input.SoundType
+import com.nendo.argosy.data.model.GameButtonView
+import com.nendo.argosy.data.model.GameButtons
 import com.nendo.argosy.util.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.Dispatchers
@@ -43,17 +45,21 @@ data class ControlsPreferences(
     val selectRCombo: String = "quick_settings",
     val menuWrapMode: MenuWrapMode = MenuWrapMode.HARD_STOP,
     val selectSwapMode: SelectSwapMode = SelectSwapMode.HOLD,
+    val gameButtons: GameButtons = GameButtons(),
     val openNavigationKey: Int = DEFAULT_OPEN_NAVIGATION_KEY,
     val openQuickPanelKey: Int = DEFAULT_OPEN_QUICK_PANEL_KEY,
     val quickPanelInEmulators: Boolean = false,
     val navRingRoutes: List<String>? = null,
+    val drawerHiddenPages: Set<String> = emptySet(),
     val quickNavigation: Boolean = true,
     val navBarAutoHide: Boolean = true,
     val ignoreControllerTouchpad: Boolean = true,
     val systemHotkeysEnabled: Boolean = true,
     val homeButtonInGames: Boolean = true,
     val systemHomeCombo: List<Int>? = null,
-    val systemBackCombo: List<Int>? = null
+    val systemBackCombo: List<Int>? = null,
+    val systemScreenshotCombo: List<Int>? = null,
+    val virtualControllersEnabled: Boolean = false
 ) {
     companion object {
         const val DEFAULT_HAPTIC_STRENGTH = 0.5f
@@ -80,6 +86,7 @@ class ControlsPreferencesRepository @Inject constructor(
         val SWAP_XY = booleanPreferencesKey("swap_xy")
         val CONTROLLER_LAYOUT = stringPreferencesKey("controller_layout")
         val SWAP_START_SELECT = booleanPreferencesKey("swap_start_select")
+        val BUTTON_ICONS = stringPreferencesKey("button_icons")
         val CONTROLLER_PROFILES = stringPreferencesKey("controller_profiles")
         val AMBIENT_AUDIO_ENABLED = booleanPreferencesKey("ambient_audio_enabled")
         val AMBIENT_AUDIO_VOLUME = intPreferencesKey("ambient_audio_volume")
@@ -93,10 +100,18 @@ class ControlsPreferencesRepository @Inject constructor(
         val SELECT_R_COMBO = stringPreferencesKey("select_r_combo")
         val MENU_WRAP_MODE = stringPreferencesKey("menu_wrap_mode")
         val SELECT_SWAP_MODE = stringPreferencesKey("select_swap_mode")
+        val GAME_CONFIRM_ACTION = stringPreferencesKey("game_confirm_action")
+        val GAME_BUTTONS = stringPreferencesKey("game_buttons")
+        val GAME_BUTTON_OVERRIDES = mapOf(
+            GameButtonView.HOME to stringPreferencesKey("game_buttons_home"),
+            GameButtonView.LIBRARY to stringPreferencesKey("game_buttons_library"),
+            GameButtonView.COLLECTIONS to stringPreferencesKey("game_buttons_collections")
+        )
         val OPEN_NAVIGATION_KEY = intPreferencesKey("open_navigation_key")
         val OPEN_QUICK_PANEL_KEY = intPreferencesKey("open_quick_panel_key")
         val QUICK_PANEL_IN_EMULATORS = booleanPreferencesKey("quick_panel_in_emulators")
         val NAV_RING_ROUTES = stringPreferencesKey("nav_ring_routes")
+        val DRAWER_HIDDEN_PAGES = stringPreferencesKey("drawer_hidden_pages")
         val QUICK_NAVIGATION = booleanPreferencesKey("quick_navigation")
         val NAV_BAR_AUTO_HIDE = booleanPreferencesKey("nav_bar_auto_hide")
         val IGNORE_CONTROLLER_TOUCHPAD = booleanPreferencesKey("ignore_controller_touchpad")
@@ -104,6 +119,8 @@ class ControlsPreferencesRepository @Inject constructor(
         val HOME_BUTTON_IN_GAMES = booleanPreferencesKey("home_button_in_games")
         val SYSTEM_HOME_COMBO = stringPreferencesKey("system_home_combo")
         val SYSTEM_BACK_COMBO = stringPreferencesKey("system_back_combo")
+        val SYSTEM_SCREENSHOT_COMBO = stringPreferencesKey("system_screenshot_combo")
+        val VIRTUAL_CONTROLLERS_ENABLED = booleanPreferencesKey("virtual_controllers_enabled")
     }
 
     val preferences: Flow<ControlsPreferences> = dataStore.data.map { prefs ->
@@ -127,6 +144,11 @@ class ControlsPreferencesRepository @Inject constructor(
             selectRCombo = prefs[Keys.SELECT_R_COMBO] ?: "quick_settings",
             menuWrapMode = MenuWrapMode.fromString(prefs[Keys.MENU_WRAP_MODE]),
             selectSwapMode = SelectSwapMode.fromString(prefs[Keys.SELECT_SWAP_MODE]),
+            gameButtons = GameButtons.decode(
+                global = prefs[Keys.GAME_BUTTONS],
+                overrides = Keys.GAME_BUTTON_OVERRIDES.mapValues { (_, key) -> prefs[key] },
+                legacyConfirm = GameConfirmAction.entries.find { it.name == prefs[Keys.GAME_CONFIRM_ACTION] }
+            ),
             openNavigationKey = prefs[Keys.OPEN_NAVIGATION_KEY]
                 ?: ControlsPreferences.DEFAULT_OPEN_NAVIGATION_KEY,
             openQuickPanelKey = prefs[Keys.OPEN_QUICK_PANEL_KEY]
@@ -136,13 +158,21 @@ class ControlsPreferencesRepository @Inject constructor(
                 ?.split(',')
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() },
+            drawerHiddenPages = prefs[Keys.DRAWER_HIDDEN_PAGES]
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                .orEmpty(),
             quickNavigation = prefs[Keys.QUICK_NAVIGATION] ?: true,
             navBarAutoHide = prefs[Keys.NAV_BAR_AUTO_HIDE] ?: true,
             ignoreControllerTouchpad = prefs[Keys.IGNORE_CONTROLLER_TOUCHPAD] ?: true,
             systemHotkeysEnabled = prefs[Keys.SYSTEM_HOTKEYS_ENABLED] ?: true,
             homeButtonInGames = prefs[Keys.HOME_BUTTON_IN_GAMES] ?: true,
             systemHomeCombo = parseKeyCodes(prefs[Keys.SYSTEM_HOME_COMBO]),
-            systemBackCombo = parseKeyCodes(prefs[Keys.SYSTEM_BACK_COMBO])
+            systemBackCombo = parseKeyCodes(prefs[Keys.SYSTEM_BACK_COMBO]),
+            systemScreenshotCombo = parseKeyCodes(prefs[Keys.SYSTEM_SCREENSHOT_COMBO]),
+            virtualControllersEnabled = prefs[Keys.VIRTUAL_CONTROLLERS_ENABLED] ?: false
         )
     }.flowOn(Dispatchers.Default)
 
@@ -237,6 +267,7 @@ class ControlsPreferencesRepository @Inject constructor(
                 prefs[Keys.SWAP_AB] = updated.swapAB
                 prefs[Keys.SWAP_XY] = updated.swapXY
                 prefs[Keys.SWAP_START_SELECT] = updated.swapStartSelect
+                prefs[Keys.BUTTON_ICONS] = updated.buttonIcons
             } else {
                 val updated = change(profiles.forController(controllerId))
                 prefs[Keys.CONTROLLER_PROFILES] = serializeControllerProfiles(profiles.saved + (controllerId to updated))
@@ -266,7 +297,8 @@ class ControlsPreferencesRepository @Inject constructor(
             controllerLayout = prefs[Keys.CONTROLLER_LAYOUT] ?: ControllerProfile.LAYOUT_AUTO,
             swapAB = prefs[Keys.SWAP_AB] ?: false,
             swapXY = prefs[Keys.SWAP_XY] ?: false,
-            swapStartSelect = prefs[Keys.SWAP_START_SELECT] ?: false
+            swapStartSelect = prefs[Keys.SWAP_START_SELECT] ?: false,
+            buttonIcons = prefs[Keys.BUTTON_ICONS] ?: ControllerProfile.ICONS_POSITION
         ),
         saved = parseControllerProfiles(prefs[Keys.CONTROLLER_PROFILES])
     )
@@ -285,7 +317,8 @@ class ControlsPreferencesRepository @Inject constructor(
                 controllerLayout = entry.optString(PROFILE_LAYOUT, ControllerProfile.LAYOUT_AUTO),
                 swapAB = entry.optBoolean(PROFILE_SWAP_AB, false),
                 swapXY = entry.optBoolean(PROFILE_SWAP_XY, false),
-                swapStartSelect = entry.optBoolean(PROFILE_SWAP_START_SELECT, false)
+                swapStartSelect = entry.optBoolean(PROFILE_SWAP_START_SELECT, false),
+                buttonIcons = entry.optString(PROFILE_BUTTON_ICONS, ControllerProfile.ICONS_POSITION)
             )
         }.toMap()
     }
@@ -300,6 +333,7 @@ class ControlsPreferencesRepository @Inject constructor(
                     .put(PROFILE_SWAP_AB, profile.swapAB)
                     .put(PROFILE_SWAP_XY, profile.swapXY)
                     .put(PROFILE_SWAP_START_SELECT, profile.swapStartSelect)
+                    .put(PROFILE_BUTTON_ICONS, profile.buttonIcons)
             )
         }
         return root.toString()
@@ -356,6 +390,16 @@ class ControlsPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.SELECT_SWAP_MODE] = mode.name }
     }
 
+    suspend fun setGameButtons(buttons: GameButtons) {
+        dataStore.edit { prefs ->
+            prefs[Keys.GAME_BUTTONS] = buttons.encodeGlobal()
+            Keys.GAME_BUTTON_OVERRIDES.forEach { (view, key) ->
+                val encoded = buttons.encodeOverride(view)
+                if (encoded == null) prefs.remove(key) else prefs[key] = encoded
+            }
+        }
+    }
+
     suspend fun setOpenNavigationKey(keyCode: Int) {
         dataStore.edit { it[Keys.OPEN_NAVIGATION_KEY] = keyCode }
     }
@@ -388,12 +432,20 @@ class ControlsPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.HOME_BUTTON_IN_GAMES] = enabled }
     }
 
+    suspend fun setVirtualControllersEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.VIRTUAL_CONTROLLERS_ENABLED] = enabled }
+    }
+
     suspend fun setSystemHomeCombo(keyCodes: List<Int>?) {
         dataStore.edit { prefs -> writeKeyCodes(prefs, Keys.SYSTEM_HOME_COMBO, keyCodes) }
     }
 
     suspend fun setSystemBackCombo(keyCodes: List<Int>?) {
         dataStore.edit { prefs -> writeKeyCodes(prefs, Keys.SYSTEM_BACK_COMBO, keyCodes) }
+    }
+
+    suspend fun setSystemScreenshotCombo(keyCodes: List<Int>?) {
+        dataStore.edit { prefs -> writeKeyCodes(prefs, Keys.SYSTEM_SCREENSHOT_COMBO, keyCodes) }
     }
 
     private fun writeKeyCodes(
@@ -413,6 +465,16 @@ class ControlsPreferencesRepository @Inject constructor(
                 prefs.remove(Keys.NAV_RING_ROUTES)
             } else {
                 prefs[Keys.NAV_RING_ROUTES] = routes.joinToString(",")
+            }
+        }
+    }
+
+    suspend fun setDrawerHiddenPages(tokens: Set<String>) {
+        dataStore.edit { prefs ->
+            if (tokens.isEmpty()) {
+                prefs.remove(Keys.DRAWER_HIDDEN_PAGES)
+            } else {
+                prefs[Keys.DRAWER_HIDDEN_PAGES] = tokens.sorted().joinToString(",")
             }
         }
     }
@@ -457,5 +519,6 @@ class ControlsPreferencesRepository @Inject constructor(
         const val PROFILE_SWAP_AB = "swap_ab"
         const val PROFILE_SWAP_XY = "swap_xy"
         const val PROFILE_SWAP_START_SELECT = "swap_start_select"
+        const val PROFILE_BUTTON_ICONS = "button_icons"
     }
 }

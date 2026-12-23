@@ -17,7 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.nendo.argosy.ui.primitives.BusyIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,8 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -145,10 +143,8 @@ private fun StatusLine(label: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
     ) {
-        CircularProgressIndicator(
+        BusyIndicator(
             modifier = Modifier.size(16.dp),
-            strokeWidth = 2.dp,
-            color = MaterialTheme.colorScheme.primary
         )
         Text(
             text = label,
@@ -210,19 +206,19 @@ private fun CandidateRow(
     progress: Float?
 ) {
     val alpha by animateFloatAsState(if (dimmed) 0.4f else 1f, label = "candidateAlpha")
-    val focusAccent = LocalArgosyTheme.current.focusAccent
+    val focusAccent = LocalArgosyTheme.current.accent
     val containerColor = if (isFocused) {
         focusAccent.copy(alpha = 0.15f)
     } else {
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
     }
     val titleColor = if (isFocused) {
-        lerp(focusAccent, Color.White, 0.45f)
+        LocalArgosyTheme.current.focusLabel
     } else {
         MaterialTheme.colorScheme.onSurface
     }
     val metaColor = if (isFocused) {
-        lerp(focusAccent, Color.White, 0.45f).copy(alpha = 0.8f)
+        LocalArgosyTheme.current.focusLabel.copy(alpha = 0.8f)
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -230,7 +226,7 @@ private fun CandidateRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Dimens.radiusMd))
+            .clip(RoundedCornerShape(Dimens.radiusControl))
             .background(containerColor)
             .alpha(alpha)
             .padding(Dimens.spacingSm)
@@ -280,7 +276,7 @@ private fun CoverThumb(coverPath: String?) {
     Box(
         modifier = Modifier
             .size(width = size * 0.75f, height = size)
-            .clip(RoundedCornerShape(Dimens.radiusSm))
+            .clip(RoundedCornerShape(Dimens.radiusSmall))
             .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {
         if (!coverPath.isNullOrEmpty()) {
@@ -324,26 +320,26 @@ private fun VariantPicker(sub: VerifySubState.HashMismatchVariants) {
 
 @Composable
 private fun VariantRow(variant: JoinVariant, isFocused: Boolean, isTrying: Boolean) {
-    val focusAccent = LocalArgosyTheme.current.focusAccent
+    val focusAccent = LocalArgosyTheme.current.accent
     val containerColor = if (isFocused) {
         focusAccent.copy(alpha = 0.15f)
     } else {
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
     }
     val titleColor = if (isFocused) {
-        lerp(focusAccent, Color.White, 0.45f)
+        LocalArgosyTheme.current.focusLabel
     } else {
         MaterialTheme.colorScheme.onSurface
     }
     val metaColor = if (isFocused) {
-        lerp(focusAccent, Color.White, 0.45f).copy(alpha = 0.8f)
+        LocalArgosyTheme.current.focusLabel.copy(alpha = 0.8f)
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Dimens.radiusMd))
+            .clip(RoundedCornerShape(Dimens.radiusControl))
             .background(containerColor)
             .padding(Dimens.spacingSm),
         verticalAlignment = Alignment.CenterVertically,
@@ -364,10 +360,8 @@ private fun VariantRow(variant: JoinVariant, isFocused: Boolean, isTrying: Boole
             }
         }
         if (isTrying) {
-            CircularProgressIndicator(
+            BusyIndicator(
                 modifier = Modifier.size(14.dp),
-                strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.primary
             )
         }
     }

@@ -3,8 +3,8 @@ package com.nendo.argosy.ui.screens.home.delegates
 import android.content.Context
 import com.nendo.argosy.R
 import com.nendo.argosy.data.local.entity.GameEntity
-import com.nendo.argosy.data.local.entity.PlatformEntity
 import com.nendo.argosy.data.local.entity.getDisplayName
+import com.nendo.argosy.data.model.PlatformSystem
 import com.nendo.argosy.data.model.GameSource
 import com.nendo.argosy.data.model.ResolvedGameArt
 import com.nendo.argosy.data.model.tieredByOwnership
@@ -13,7 +13,8 @@ import com.nendo.argosy.data.emulator.LaunchProgressTracker
 import com.nendo.argosy.data.platform.LocalPlatformIds
 import com.nendo.argosy.data.preferences.BoxArtBorderStyle
 import com.nendo.argosy.data.preferences.RecentNewGamesLimit
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.AppPreferencesRepository
+import com.nendo.argosy.data.preferences.DisplayPreferencesRepository
 import com.nendo.argosy.data.repository.DownloadFileStatusRepository
 import com.nendo.argosy.data.repository.GameRepository
 import com.nendo.argosy.data.repository.LibraryImportTracker
@@ -35,8 +36,8 @@ import com.nendo.argosy.ui.screens.home.HomeGameUiSortProps
 import com.nendo.argosy.ui.screens.home.HomePlatformUi
 import com.nendo.argosy.ui.screens.home.HomeRow
 import com.nendo.argosy.ui.screens.home.HomeRowItem
-import com.nendo.argosy.ui.screens.home.PLATFORM_ROW_LIMIT
 import com.nendo.argosy.ui.screens.home.PlatformGameLoader
+import com.nendo.argosy.ui.screens.home.platformRowLimit
 import com.nendo.argosy.ui.screens.home.toHomePlatformUi
 import com.nendo.argosy.ui.util.heldWhile
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -100,7 +101,8 @@ private data class RecentGamesCache(
 @Singleton
 class HomeLibraryDelegate @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val preferencesRepository: UserPreferencesRepository,
+    private val displayPreferencesRepository: DisplayPreferencesRepository,
+    private val appPreferencesRepository: AppPreferencesRepository,
     private val gameRepository: GameRepository,
     private val platformRepository: PlatformRepository,
     private val generateRecommendationsUseCase: GenerateRecommendationsUseCase,
@@ -171,16 +173,17 @@ class HomeLibraryDelegate @Inject constructor(
 
     private suspend fun runInitialLoad(): HomeRow {
         gameRepository.awaitStorageReady()
-        val prefs = preferencesRepository.userPreferences.first()
+        val prefs = displayPreferencesRepository.preferences.first()
         val installedOnly = prefs.installedOnlyHome
+        val rowLimit = prefs.homeLayout.platformRowLimit
 
-        val allPlatforms = platformRepository.getPlatformsWithGames()
-        val platforms = allPlatforms.withoutOwnRowPlatforms()
-        cachePlatformNames(allPlatforms)
+        val systems = platformRepository.getPlatformSystemsWithGames()
+        val platforms = systems.map { it.platform }.withoutOwnRowPlatforms()
+        cachePlatformNames(systems)
         var favorites = gameRepository.getFavorites()
-        val androidGames = gameRepository.getByPlatformSorted(LocalPlatformIds.ANDROID, limit = PLATFORM_ROW_LIMIT)
+        val androidGames = gameRepository.getByPlatformSorted(LocalPlatformIds.ANDROID, limit = rowLimit)
             .let { if (installedOnly) filterPlayable(it) else it }
-        val steamGameUis = loadSteamRow(installedOnly)
+        val steamGameUis = loadSteamRow(installedOnly, rowLimit)
 
         val newThreshold = Instant.now().minus(NEW_GAME_THRESHOLD_HOURS, ChronoUnit.HOURS)
         var recentlyPlayed = gameRepository.getRecentlyPlayed(RECENT_GAMES_CANDIDATE_POOL)
@@ -242,10 +245,11 @@ class HomeLibraryDelegate @Inject constructor(
 
     fun observePlatformChanges(scope: CoroutineScope, onPlatformsChanged: (List<HomePlatformUi>, List<HomePlatformUi>) -> Unit) {
         scope.launch {
-            platformRepository.observePlatformsWithGames().collect { platforms ->
-                cachePlatformNames(platforms)
+            platformRepository.observePlatformSystemsWithGames().collect { systems ->
+                cachePlatformNames(systems)
                 val currentPlatforms = _state.value.platforms
-                val newPlatformUis = platforms.withoutOwnRowPlatforms().map { it.toHomePlatformUi(emulatorDetector) }
+                val newPlatformUis = systems.map { it.platform }.withoutOwnRowPlatforms()
+                    .map { it.toHomePlatformUi(emulatorDetector) }
                 onPlatformsChanged(currentPlatforms, newPlatformUis)
                 _state.update { it.copy(platforms = newPlatformUis) }
             }
@@ -332,7 +336,7 @@ class HomeLibraryDelegate @Inject constructor(
         if (discoverGamesIfNeeded(games)) {
             games = gameRepository.getFavorites()
         }
-        val installedOnly = preferencesRepository.userPreferences.first().installedOnlyHome
+        val installedOnly = displayPreferencesRepository.preferences.first().installedOnlyHome
         if (installedOnly) {
             games = filterPlayable(games)
         }
@@ -341,11 +345,11 @@ class HomeLibraryDelegate @Inject constructor(
     }
 
     suspend fun loadRecommendations() {
-        val prefs = preferencesRepository.preferences.first()
+        val prefs = appPreferencesRepository.preferences.first()
         val storedIds = prefs.recommendedGameIds
 
         if (storedIds.isNotEmpty()) {
-            val games = gameRepository.getByIds(storedIds)
+            val games = gameRepository.getListedByIds(storedIds)
             val orderedGames = storedIds.mapNotNull { id -> games.find { it.id == id } }
 
             val displayedGames = orderedGames
@@ -363,7 +367,7 @@ class HomeLibraryDelegate @Inject constructor(
         scope.launch {
             val ids = generateRecommendationsUseCase(forceRegenerate = true)
             if (ids.isNotEmpty()) {
-                val games = gameRepository.getByIds(ids)
+                val games = gameRepository.getListedByIds(ids)
                 val orderedGames = ids.mapNotNull { id -> games.find { it.id == id } }
 
                 val displayedGames = orderedGames
@@ -387,7 +391,7 @@ class HomeLibraryDelegate @Inject constructor(
     }
 
     suspend fun refreshRecommendationsIfNeeded() {
-        val prefs = preferencesRepository.preferences.first()
+        val prefs = appPreferencesRepository.preferences.first()
         val lastGen = prefs.lastRecommendationGeneration
 
         val shouldGenerate = if (lastGen == null) {
@@ -404,7 +408,7 @@ class HomeLibraryDelegate @Inject constructor(
         if (shouldGenerate) {
             val ids = generateRecommendationsUseCase()
             if (ids.isNotEmpty()) {
-                val games = gameRepository.getByIds(ids)
+                val games = gameRepository.getListedByIds(ids)
                 val orderedGames = ids.mapNotNull { id -> games.find { it.id == id } }
                 _state.update { it.copy(recommendedGames = orderedGames.toUis()) }
             }
@@ -412,15 +416,17 @@ class HomeLibraryDelegate @Inject constructor(
     }
 
     suspend fun loadPlatforms() {
-        val installedOnly = preferencesRepository.userPreferences.first().installedOnlyHome
-        val allPlatforms = platformRepository.getPlatformsWithGames()
-        val platforms = allPlatforms.withoutOwnRowPlatforms()
-        cachePlatformNames(allPlatforms)
+        val prefs = displayPreferencesRepository.preferences.first()
+        val installedOnly = prefs.installedOnlyHome
+        val rowLimit = prefs.homeLayout.platformRowLimit
+        val systems = platformRepository.getPlatformSystemsWithGames()
+        val platforms = systems.map { it.platform }.withoutOwnRowPlatforms()
+        cachePlatformNames(systems)
         val platformUis = platforms.map { it.toHomePlatformUi(emulatorDetector) }
-        val androidGames = gameRepository.getByPlatformSorted(LocalPlatformIds.ANDROID, limit = PLATFORM_ROW_LIMIT)
+        val androidGames = gameRepository.getByPlatformSorted(LocalPlatformIds.ANDROID, limit = rowLimit)
             .let { if (installedOnly) filterPlayable(it) else it }
         val androidGameUis = androidGames.toUis()
-        val steamGameUis = loadSteamRow(installedOnly)
+        val steamGameUis = loadSteamRow(installedOnly, rowLimit)
         _state.update { state ->
             val sameRows = state.platforms.map { it.id } == platformUis.map { it.id }
             state.copy(
@@ -439,13 +445,14 @@ class HomeLibraryDelegate @Inject constructor(
      */
     suspend fun loadPlatformGames(platform: HomePlatformUi) {
         val generation = platformLoadGeneration.incrementAndGet()
-        val prefs = preferencesRepository.userPreferences.first()
+        val prefs = displayPreferencesRepository.preferences.first()
         val showsEveryGame = prefs.homeLayout.showsEveryGame
         platformGameLoader.load(
             platformId = platform.id,
             showsEveryGame = showsEveryGame,
             installedOnly = prefs.installedOnlyHome,
             publishLeadingPage = _state.value.platformItemsFor != platform.id,
+            limit = prefs.homeLayout.platformRowLimit,
             toUi = { game, art -> game.toUi(art) },
             publish = { games, complete ->
                 publishPlatformItems(platform, games, complete, showsEveryGame, generation)
@@ -483,7 +490,7 @@ class HomeLibraryDelegate @Inject constructor(
         if (discoverGamesIfNeeded(games)) {
             games = getGamesForPinnedCollectionUseCase(pinned).first()
         }
-        val installedOnly = preferencesRepository.userPreferences.first().installedOnlyHome
+        val installedOnly = displayPreferencesRepository.preferences.first().installedOnlyHome
         if (installedOnly) {
             games = filterPlayable(games)
         }
@@ -500,7 +507,7 @@ class HomeLibraryDelegate @Inject constructor(
         return when (currentRow) {
             HomeRow.Favorites -> {
                 var games = gameRepository.getFavorites()
-                val installedOnly = preferencesRepository.userPreferences.first().installedOnlyHome
+                val installedOnly = displayPreferencesRepository.preferences.first().installedOnlyHome
                 if (installedOnly) {
                     games = filterPlayable(games)
                 }
@@ -544,16 +551,18 @@ class HomeLibraryDelegate @Inject constructor(
                 RefreshResult(_state.value.recommendedGames.map { it.id })
             }
             HomeRow.Android -> {
-                val installedOnly = preferencesRepository.userPreferences.first().installedOnlyHome
-                val games = gameRepository.getByPlatformSorted(LocalPlatformIds.ANDROID, limit = PLATFORM_ROW_LIMIT)
-                    .let { if (installedOnly) filterPlayable(it) else it }
+                val prefs = displayPreferencesRepository.preferences.first()
+                val games = gameRepository.getByPlatformSorted(
+                    LocalPlatformIds.ANDROID,
+                    limit = prefs.homeLayout.platformRowLimit
+                ).let { if (prefs.installedOnlyHome) filterPlayable(it) else it }
                 val gameUis = games.toUis()
                 _state.update { it.copy(androidGames = gameUis) }
                 RefreshResult(gameUis.map { it.id }, isEmpty = gameUis.isEmpty())
             }
             HomeRow.Steam -> {
-                val installedOnly = preferencesRepository.userPreferences.first().installedOnlyHome
-                val gameUis = loadSteamRow(installedOnly)
+                val prefs = displayPreferencesRepository.preferences.first()
+                val gameUis = loadSteamRow(prefs.installedOnlyHome, prefs.homeLayout.platformRowLimit)
                 _state.update { it.copy(steamGames = gameUis) }
                 RefreshResult(gameUis.map { it.id }, isEmpty = gameUis.isEmpty())
             }
@@ -649,7 +658,7 @@ class HomeLibraryDelegate @Inject constructor(
 
     private suspend fun prefetchGamesForPinnedCollection(pinned: PinnedCollection) {
         var games = getGamesForPinnedCollectionUseCase(pinned).first()
-        val installedOnly = preferencesRepository.userPreferences.first().installedOnlyHome
+        val installedOnly = displayPreferencesRepository.preferences.first().installedOnlyHome
         if (installedOnly) {
             games = filterPlayable(games)
         }
@@ -663,7 +672,7 @@ class HomeLibraryDelegate @Inject constructor(
     }
 
     private suspend fun applyPenaltiesToDisplayed(displayedIds: List<Long>) {
-        val prefs = preferencesRepository.preferences.first()
+        val prefs = appPreferencesRepository.preferences.first()
         val penalties = prefs.recommendationPenalties.toMutableMap()
         var updated = false
 
@@ -679,7 +688,7 @@ class HomeLibraryDelegate @Inject constructor(
             val weekKey = LocalDate.now()
                 .with(TemporalAdjusters.previousOrSame(DayOfWeek.SATURDAY))
                 .toString()
-            preferencesRepository.setRecommendationPenalties(penalties, weekKey)
+            appPreferencesRepository.setRecommendationPenalties(penalties, weekKey)
         }
     }
 
@@ -687,10 +696,10 @@ class HomeLibraryDelegate @Inject constructor(
         platformGameLoader.discoverStalePaths(games).isNotEmpty()
 
     private suspend fun installedOnlyHome(): Boolean =
-        preferencesRepository.userPreferences.first().installedOnlyHome
+        displayPreferencesRepository.preferences.first().installedOnlyHome
 
     private suspend fun newlyAddedForRecents(threshold: Instant, installedOnly: Boolean): List<GameEntity> {
-        val limit = preferencesRepository.userPreferences.first().recentNewGamesLimit
+        val limit = displayPreferencesRepository.preferences.first().recentNewGamesLimit
         val cap = RecentNewGamesLimit.capTo(limit, RECENT_GAMES_CANDIDATE_POOL)
         if (cap <= 0) return emptyList()
         return gameRepository.getNewlyAdded(threshold, installedOnly, cap)
@@ -771,25 +780,27 @@ class HomeLibraryDelegate @Inject constructor(
      * Collections and apps a tile can point at. Both are small enough to list whole, so they are
      * filtered in memory rather than through a query the way the library has to be.
      */
-    suspend fun collectionsForTiles(query: String): List<com.nendo.argosy.ui.components.TilePickerEntry> =
-        collectionRepository.getAllCollections()
+    suspend fun collectionsForTiles(query: String): List<com.nendo.argosy.ui.components.TilePickerEntry> {
+        val matching = collectionRepository.getAllCollections()
             .filter { it.name.isNotBlank() }
             .filter { query.isBlank() || it.name.lowercase().contains(query) }
             .take(TILE_PICKER_LIMIT)
-            .map { collection ->
-                val count = collectionRepository.getGameCountInCollection(collection.id)
-                com.nendo.argosy.ui.components.TilePickerEntry(
-                    target = com.nendo.argosy.domain.model.HomeTileTargetRef.Collection(collection.id),
-                    title = collection.name,
-                    subtitle = context.resources.getQuantityString(
-                        R.plurals.home_tile_picker_collection_game_count,
-                        count,
-                        count
-                    ),
-                    coverPath = collectionRepository.getCollectionCoverPaths(collection.id)
-                        .firstOrNull()
-                )
-            }
+        val summaries = collectionRepository.getTileSummaries(matching.map { it.id })
+        return matching.map { collection ->
+            val summary = summaries[collection.id]
+            val count = summary?.gameCount ?: 0
+            com.nendo.argosy.ui.components.TilePickerEntry(
+                target = com.nendo.argosy.domain.model.HomeTileTargetRef.Collection(collection.id),
+                title = collection.name,
+                subtitle = context.resources.getQuantityString(
+                    R.plurals.home_tile_picker_collection_game_count,
+                    count,
+                    count
+                ),
+                coverPath = summary?.coverPaths?.firstOrNull()
+            )
+        }
+    }
 
     /**
      * Names and art for the collections and apps a page points at. Resolved by id the same way the
@@ -800,22 +811,19 @@ class HomeLibraryDelegate @Inject constructor(
         ids: List<Long>
     ): Map<Long, com.nendo.argosy.ui.components.TileCollectionUi> {
         if (ids.isEmpty()) return emptyMap()
-        return collectionRepository.getAllCollections()
-            .filter { it.id in ids }
-            .associate { collection ->
-                collection.id to com.nendo.argosy.ui.components.TileCollectionUi(
-                    name = collection.name,
-                    coverPaths = collectionRepository.getCollectionCoverPaths(collection.id),
-                    gameCount = collectionRepository.getGameCountInCollection(collection.id)
-                )
-            }
+        return collectionRepository.getTileSummaries(ids).mapValues { (_, summary) ->
+            com.nendo.argosy.ui.components.TileCollectionUi(
+                name = summary.name,
+                coverPaths = summary.coverPaths,
+                gameCount = summary.gameCount,
+                coverGameId = summary.coverGameId
+            )
+        }
     }
 
     suspend fun resolveTileApps(packageNames: List<String>): Map<String, String> {
         if (packageNames.isEmpty()) return emptyMap()
-        return appsRepository.getInstalledApps(includeSystemApps = true)
-            .filter { it.packageName in packageNames }
-            .associate { it.packageName to it.label }
+        return appsRepository.getLauncherLabels(packageNames.toSet())
     }
 
     private val emulatorPackages: Set<String> by lazy {
@@ -872,17 +880,23 @@ class HomeLibraryDelegate @Inject constructor(
      */
     suspend fun resolveTileGames(gameIds: List<Long>): Map<Long, HomeGameUi> {
         if (gameIds.isEmpty()) return emptyMap()
-        return gameRepository.getByIds(gameIds).toUis().associateBy { it.id }
+        return gameRepository.getListedByIds(gameIds).toUis().associateBy { it.id }
     }
 
+    suspend fun platformShortNamesByMember(): Map<Long, String> =
+        platformRepository.getPlatformSystemsWithGames().flatMap { system ->
+            system.memberIds.map { it to system.platform.shortName }
+        }.toMap()
+
     suspend fun platformOptionsForTiles(): List<com.nendo.argosy.ui.components.FeatureSetupOption> =
-        platformRepository.getPlatformsWithGames()
-            .withoutOwnRowPlatforms()
-            .map {
+        platformRepository.getPlatformSystemsWithGames()
+            .filterNot { it.platform.hasOwnRow() }
+            .map { system ->
                 com.nendo.argosy.ui.components.FeatureSetupOption(
-                    id = it.id,
-                    label = it.getDisplayName(),
-                    shortLabel = it.shortName
+                    id = system.platform.id,
+                    label = system.platform.getDisplayName(),
+                    shortLabel = system.platform.shortName,
+                    memberIds = system.memberIds.toSet()
                 )
             }
             .sortedBy { it.label }
@@ -896,9 +910,13 @@ class HomeLibraryDelegate @Inject constructor(
         platformShortName = cachedPlatformShortNames[platformId]
     )
 
-    private fun cachePlatformNames(platforms: List<PlatformEntity>) {
-        cachedPlatformDisplayNames = platforms.associate { it.id to it.getDisplayName() }
-        cachedPlatformShortNames = platforms.associate { it.id to it.shortName }
+    private fun cachePlatformNames(systems: List<PlatformSystem>) {
+        cachedPlatformDisplayNames = systems.flatMap { system ->
+            system.memberIds.map { it to system.platform.getDisplayName() }
+        }.toMap()
+        cachedPlatformShortNames = systems.flatMap { system ->
+            system.memberIds.map { it to system.platform.shortName }
+        }.toMap()
     }
 
     private suspend fun List<GameEntity>.toUis(): List<HomeGameUi> {
@@ -906,12 +924,12 @@ class HomeLibraryDelegate @Inject constructor(
         return map { it.toUi(art[it.id]) }
     }
 
-    private suspend fun loadSteamRow(installedOnly: Boolean): List<HomeGameUi> {
-        val candidates = gameRepository.getByPlatformSorted(LocalPlatformIds.STEAM, limit = PLATFORM_ROW_LIMIT)
+    private suspend fun loadSteamRow(installedOnly: Boolean, limit: Int): List<HomeGameUi> {
+        val candidates = gameRepository.getByPlatformSorted(LocalPlatformIds.STEAM, limit = limit)
         withContext(Dispatchers.IO) {
             candidates.forEach { steamPathResolver.isGameInstalled(it) }
         }
-        val games = gameRepository.getByPlatformSorted(LocalPlatformIds.STEAM, limit = PLATFORM_ROW_LIMIT)
+        val games = gameRepository.getByPlatformSorted(LocalPlatformIds.STEAM, limit = limit)
             .toUis()
         val shown = if (installedOnly) games.filter { it.isDownloaded } else games
         return tieredByOwnership(shown, HomeGameUiSortProps)
@@ -923,5 +941,8 @@ data class RefreshResult(
     val isEmpty: Boolean = false
 )
 
+private fun com.nendo.argosy.data.local.entity.PlatformEntity.hasOwnRow() =
+    id == LocalPlatformIds.STEAM || id == LocalPlatformIds.ANDROID
+
 private fun List<com.nendo.argosy.data.local.entity.PlatformEntity>.withoutOwnRowPlatforms() =
-    filter { it.id != LocalPlatformIds.STEAM && it.id != LocalPlatformIds.ANDROID }
+    filterNot { it.hasOwnRow() }

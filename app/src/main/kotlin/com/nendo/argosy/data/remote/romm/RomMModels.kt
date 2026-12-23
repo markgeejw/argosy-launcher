@@ -96,12 +96,19 @@ data class RomMRom(
     @Json(name = "path_manual") val manualPath: String? = null,
     @Json(name = "has_soundtrack") val hasSoundtrack: Boolean = false,
     @Json(name = "is_physical") val isPhysical: Boolean = false,
+    @Json(name = "is_metadata_only") val isMetadataOnly: Boolean = false,
     @Json(name = "has_file_on_disk") val hasFileOnDisk: Boolean = true,
     @Json(name = "title_id") val titleId: String? = null,
     @Json(name = "save_target") val saveTarget: String? = null,
     @Json(name = "save_target_layout") val saveTargetLayout: String? = null,
     @Json(name = "is_identified") val isIdentified: Boolean = true
 ) {
+    /**
+     * True for a game the server lists without any file behind it, a physical copy or a
+     * metadata-only entry.
+     */
+    val isListingOnly: Boolean get() = isPhysical || isMetadataOnly
+
     val effectiveSiblings: List<RomMSibling> get() = siblingRoms ?: siblings ?: emptyList()
 
     /**
@@ -509,6 +516,13 @@ data class RomMRomPage(
     @Json(name = "page") val page: Int? = null,
     @Json(name = "size") val size: Int? = null,
     @Json(name = "pages") val pages: Int? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class RomMPhysicalRomCreate(
+    @Json(name = "platform_id") val platformId: Long,
+    @Json(name = "name") val name: String,
+    @Json(name = "metadata_sources") val metadataSources: List<String>
 )
 
 @JsonClass(generateAdapter = true)

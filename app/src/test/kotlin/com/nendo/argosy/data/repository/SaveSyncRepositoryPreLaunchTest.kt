@@ -65,6 +65,7 @@ class SaveSyncRepositoryPreLaunchTest {
             mockk(relaxed = true), strategySelector, mockk(relaxed = true), recoveryGate,
             com.nendo.argosy.data.sync.fixtures.legacySnapshotRouter(),
             com.nendo.argosy.data.sync.fixtures.cachedPathAsStored(),
+            mockk(relaxed = true),
         )
         every { strategySelector.current() } returns mockk<LegacySaveSyncStrategy>(relaxed = true)
         every { apiClient.getDeviceId() } returns "device-1"
@@ -131,6 +132,21 @@ class SaveSyncRepositoryPreLaunchTest {
         val prompt = result as PreLaunchSyncResult.LocalModified
         assertEquals("/saves/save.srm", prompt.localSavePath)
         assertTrue(prompt.restoreFailed)
+        org.junit.Assert.assertFalse(prompt.noEmulatorUser)
+    }
+
+    @Test
+    fun `an emulator with no user yet asks how to launch and says why`() = runTest {
+        coEvery { orchestrator.checkDiskAgainstActive(any<Long>(), any(), any(), any(), any()) } returns
+            SaveSyncOrchestrator.DiskCheck.NoEmulatorUser
+        coEvery { saveSyncDao.getByGameEmulatorAndChannel(any(), any(), any(), any()) } returns
+            storedRow(SaveSyncEntity.STATUS_SYNCED)
+
+        val result = repo.preLaunchSyncForGame(gameId, rommId, emulatorId, channelName = null, secureSaves = true)
+
+        val prompt = result as PreLaunchSyncResult.LocalModified
+        assertTrue(prompt.restoreFailed)
+        assertTrue(prompt.noEmulatorUser)
     }
 
     @Test

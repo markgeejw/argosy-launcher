@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import coil.compose.AsyncImage
@@ -48,7 +50,8 @@ fun AchievementBadgeTier.accentColor(): Color = when (this) {
 
 /**
  * One achievement badge, the same on the game page and on the home tile. [badgePath] is a cached
- * file or a remote url; null draws the trophy in the tier's colour instead.
+ * file or a remote url; null draws the trophy in the tier's colour instead. [filterQuality] is how
+ * the art is sampled when scaled; [FilterQuality.None] keeps pixel art sharp.
  */
 @Composable
 fun AchievementBadge(
@@ -56,9 +59,10 @@ fun AchievementBadge(
     tier: AchievementBadgeTier,
     modifier: Modifier = Modifier,
     size: Dp = Dimens.iconXl,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    filterQuality: FilterQuality = DrawScope.DefaultFilterQuality
 ) {
-    val badgeShape = RoundedCornerShape(Dimens.radiusSm)
+    val badgeShape = RoundedCornerShape(Dimens.radiusSmall)
     val hardcore = ColorTokens.Domain.AchievementTier.hardcore
     val softcore = ColorTokens.Domain.AchievementTier.softcore
     val frame = when (tier) {
@@ -92,6 +96,7 @@ fun AchievementBadge(
                 model = badgePath,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Fit,
+                filterQuality = filterQuality,
                 colorFilter = if (tier == AchievementBadgeTier.LOCKED) {
                     ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
                 } else {

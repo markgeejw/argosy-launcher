@@ -1,25 +1,35 @@
 package com.nendo.argosy.ui.common
 
 import android.content.Context
+import android.os.Build
 import android.view.InputDevice
 import androidx.annotation.DrawableRes
 import com.nendo.argosy.R
 import com.nendo.argosy.core.input.ControllerDetector
+import com.nendo.argosy.domain.model.DeviceKind
 import com.nendo.argosy.util.ScreenCatalog
 
 enum class ControllerKind(@DrawableRes val iconRes: Int) {
     MODERN(R.drawable.ic_pad_modern),
-    SYMMETRIC(R.drawable.ic_pad_symmetric),
-    RETRO(R.drawable.ic_pad_retro),
+    PLAYSTATION(R.drawable.ic_pad_playstation),
+    XBOX(R.drawable.ic_pad_xbox),
+    SWITCH_PRO(R.drawable.ic_pad_switch_pro),
     JOYCON(R.drawable.ic_pad_joycon),
+    NES(R.drawable.ic_pad_nes),
+    SNES(R.drawable.ic_pad_snes),
+    N64(R.drawable.ic_pad_n64),
+    GAMECUBE(R.drawable.ic_pad_gamecube),
+    RETRO(R.drawable.ic_pad_retro),
     HANDHELD(R.drawable.ic_pad_handheld),
+    HANDHELD_PORTRAIT(R.drawable.ic_pad_handheld_portrait),
     DUAL_SCREEN(R.drawable.ic_pad_dual_screen)
 }
 
 /**
  * Picks the silhouette that stands in for a controller. A pad built into the device shows the
- * handheld itself; an external pad is matched by USB vendor and product id against SDL's
- * controller table, then by name, and falls back to a modern twin-stick pad.
+ * handheld itself; an external pad is matched by Nintendo product id, then by USB vendor and
+ * product id against SDL's controller table, then by name, and falls back to a modern twin-stick
+ * pad.
  */
 object ControllerArt {
     private const val TABLE_ASSET = "controllers/sdl_controller_list.h"
@@ -27,7 +37,8 @@ object ControllerArt {
     private const val NINTENDO = 0x057e
 
     private val nintendoProducts = mapOf(
-        0x2017 to ControllerKind.RETRO,
+        0x2017 to ControllerKind.SNES,
+        0x2019 to ControllerKind.N64,
         0x201e to ControllerKind.RETRO,
         0x0306 to ControllerKind.RETRO,
         0x0330 to ControllerKind.RETRO,
@@ -37,28 +48,36 @@ object ControllerArt {
     )
 
     private val kindBySdlType = mapOf(
-        "PS3Controller" to ControllerKind.SYMMETRIC,
-        "PS4Controller" to ControllerKind.SYMMETRIC,
-        "XInputPS4Controller" to ControllerKind.SYMMETRIC,
-        "PS5Controller" to ControllerKind.SYMMETRIC,
-        "PS5EdgeController" to ControllerKind.SYMMETRIC,
+        "PS3Controller" to ControllerKind.PLAYSTATION,
+        "PS4Controller" to ControllerKind.PLAYSTATION,
+        "XInputPS4Controller" to ControllerKind.PLAYSTATION,
+        "PS5Controller" to ControllerKind.PLAYSTATION,
+        "PS5EdgeController" to ControllerKind.PLAYSTATION,
+        "XBox360Controller" to ControllerKind.XBOX,
+        "XBoxOneController" to ControllerKind.XBOX,
+        "XBoxEliteController" to ControllerKind.XBOX,
+        "SwitchProController" to ControllerKind.SWITCH_PRO,
+        "Switch2ProController" to ControllerKind.SWITCH_PRO,
         "SwitchJoyConLeft" to ControllerKind.JOYCON,
         "SwitchJoyConRight" to ControllerKind.JOYCON,
         "SwitchJoyConPair" to ControllerKind.JOYCON
     )
 
     private val kindByName = listOf(
-        "dualsense" to ControllerKind.SYMMETRIC,
-        "dualshock" to ControllerKind.SYMMETRIC,
-        "playstation" to ControllerKind.SYMMETRIC,
+        "dualsense" to ControllerKind.PLAYSTATION,
+        "dualshock" to ControllerKind.PLAYSTATION,
+        "playstation" to ControllerKind.PLAYSTATION,
+        "xbox" to ControllerKind.XBOX,
         "joy-con" to ControllerKind.JOYCON,
-        "snes" to ControllerKind.RETRO,
-        "sn30" to ControllerKind.RETRO,
-        "sf30" to ControllerKind.RETRO,
+        "gamecube" to ControllerKind.GAMECUBE,
+        "n64" to ControllerKind.N64,
+        "snes" to ControllerKind.SNES,
+        "sn30" to ControllerKind.SNES,
+        "sf30" to ControllerKind.SNES,
+        "nes" to ControllerKind.NES,
         "genesis" to ControllerKind.RETRO,
         "mega drive" to ControllerKind.RETRO,
         "m30" to ControllerKind.RETRO,
-        "nes" to ControllerKind.RETRO,
         "wii remote" to ControllerKind.RETRO,
         "rvl-cnt" to ControllerKind.RETRO
     )
@@ -71,12 +90,19 @@ object ControllerArt {
 
     fun kindOf(context: Context, device: InputDevice?): ControllerKind = when {
         device == null -> ControllerKind.MODERN
-        ControllerDetector.isBuiltInPad(device) -> handheldKind(builtInScreenCount(context))
+        ControllerDetector.isBuiltInPad(device) ->
+            handheldKind(builtInScreenCount(context), "${Build.MANUFACTURER} ${Build.MODEL}")
         else -> externalKind(device.vendorId, device.productId, device.name, sdlTable(context))
     }
 
-    fun handheldKind(builtInScreens: Int): ControllerKind =
-        if (builtInScreens > 1) ControllerKind.DUAL_SCREEN else ControllerKind.HANDHELD
+    fun handheldKind(builtInScreens: Int, deviceName: String): ControllerKind {
+        val deviceKind = DeviceKind.classify(deviceName, "android", null)
+        return when {
+            builtInScreens > 1 || deviceKind == DeviceKind.DUAL_SCREEN -> ControllerKind.DUAL_SCREEN
+            deviceKind == DeviceKind.HANDHELD_VERTICAL -> ControllerKind.HANDHELD_PORTRAIT
+            else -> ControllerKind.HANDHELD
+        }
+    }
 
     private fun builtInScreenCount(context: Context): Int =
         ScreenCatalog(context.applicationContext).attachedScreens().count { it.builtIn }

@@ -20,7 +20,8 @@ data class BiosRequirement(
  * it: the built-in core host and RetroArch. [supports] is true for every platform on either.
  * [actsUnprompted] is true for every platform on the built-in host alone, whose [defaultPaths]
  * are empty and whose directory BiosRepository.getLibretroSystemDir resolves at runtime.
- * RetroArch declares [defaultPaths], and automatic distribution and cleanup skip it.
+ * RetroArch declares [defaultPaths], so cleanup never touches it and Distribute writes to it only
+ * for the platforms that launch with it.
  */
 data class BiosPathConfig(
     val emulatorId: String,
@@ -143,17 +144,74 @@ object BiosPathRegistry {
         return retroArchBiosNames[md5Hash.lowercase()]
     }
 
+    private val knownNamesByMd5: Map<String, String> by lazy {
+        val fromRequirements = platformBiosFiles.values.flatten().mapNotNull { req ->
+            req.md5Hash?.let { it.lowercase() to req.fileName }
+        }
+        val fromNames = retroArchBiosNames.map { (md5, path) -> md5 to path.substringAfterLast('/') }
+        (fromRequirements + fromNames).toMap()
+    }
+
+    private val knownMd5sByName: Map<String, Set<String>> by lazy {
+        knownNamesByMd5.entries.groupBy({ it.value.lowercase() }, { it.key }).mapValues { it.value.toSet() }
+    }
+
     /**
-     * Firmware that belongs in a subdirectory of the system directory rather than at its root,
-     * keyed by file name because the content hash cannot identify it. A MAME romset is a zip of
-     * ROM files: repacking it changes the archive's MD5 while leaving every ROM inside correct, so
-     * an MD5 row would only ever match the one repack we happened to hash. The name is the stable
-     * identifier - MAME resolves a set by archive name, and refuses any other spelling.
+     * Every MD5 this registry lists for a firmware file of that name, matched without regard to
+     * case. Empty when no hash is listed.
      */
+    fun knownMd5sFor(fileName: String): Set<String> = knownMd5sByName[fileName.lowercase()].orEmpty()
+
+    /**
+     * The file name a dump with this MD5 is known by, without the subfolder the built-in system
+     * directory may place it in.
+     */
+    fun knownNameForMd5(md5Hash: String?): String? = md5Hash?.lowercase()?.let { knownNamesByMd5[it] }
+
+    fun isUpstreamMd5(fileName: String, md5Hash: String?): Boolean =
+        md5Hash != null && md5Hash.lowercase() in knownMd5sFor(fileName)
+
+    private val builtinMandatoryBios: Map<String, List<List<String>>> = mapOf(
+        "saturn" to listOf(listOf("sega_101.bin", "mpr-17933.bin")),
+        "3do" to listOf(listOf("panafz10.bin", "panafz1.bin", "goldstar.bin")),
+        "tgcd" to listOf(listOf("syscard3.pce")),
+        "pcfx" to listOf(listOf("pcfx.rom")),
+        "cdi" to listOf(listOf("same_cdi/bios/cdimono1.zip")),
+        "scd" to listOf(listOf("bios_CD_U.bin", "bios_CD_E.bin", "bios_CD_J.bin"))
+    )
+
+    /**
+     * Firmware a platform cannot boot without on the built-in emulator, as paths relative to the
+     * libretro system directory and spelled exactly as the core looks them up. Each inner list is
+     * a set of alternatives, one of which must be present.
+     */
+    fun getBuiltinMandatoryBios(platformSlug: String): List<List<String>>? =
+        builtinMandatoryBios[PlatformDefinitions.getCanonicalSlug(platformSlug)]
+
     private val nestedBiosPaths: Map<String, String> = mapOf(
         "cdimono1.zip" to "same_cdi/bios/cdimono1.zip",
         "cdimono2.zip" to "same_cdi/bios/cdimono2.zip",
-        "cdibios.zip" to "same_cdi/bios/cdibios.zip"
+        "cdibios.zip" to "same_cdi/bios/cdibios.zip",
+        "naomi.zip" to "dc/naomi.zip",
+        "naomi2.zip" to "dc/naomi2.zip",
+        "naomigd.zip" to "dc/naomigd.zip",
+        "hod2bios.zip" to "dc/hod2bios.zip",
+        "f355dlx.zip" to "dc/f355dlx.zip",
+        "f355bios.zip" to "dc/f355bios.zip",
+        "airlbios.zip" to "dc/airlbios.zip",
+        "awbios.zip" to "dc/awbios.zip",
+        "neocd_f.rom" to "neocd/neocd_f.rom",
+        "neocd_sf.rom" to "neocd/neocd_sf.rom",
+        "front-sp1.bin" to "neocd/front-sp1.bin",
+        "neocd_t.rom" to "neocd/neocd_t.rom",
+        "neocd_st.rom" to "neocd/neocd_st.rom",
+        "top-sp1.bin" to "neocd/top-sp1.bin",
+        "neocd_z.rom" to "neocd/neocd_z.rom",
+        "neocd_sz.rom" to "neocd/neocd_sz.rom",
+        "neocd.bin" to "neocd/neocd.bin",
+        "ng-lo.rom" to "neocd/ng-lo.rom",
+        "000-lo.lo" to "neocd/000-lo.lo",
+        "uni-bioscd.rom" to "neocd/uni-bioscd.rom"
     )
 
     fun getNestedBiosPath(fileName: String): String? = nestedBiosPaths[fileName.lowercase()]
@@ -334,107 +392,6 @@ object BiosPathRegistry {
             supportedPlatforms = emptySet(),
             acceptsAnyPlatform = true
         ),
-        "duckstation" to BiosPathConfig(
-            emulatorId = "duckstation",
-            defaultPaths = listOf(
-                "$primaryRoot/Android/data/com.github.stenzek.duckstation/files/bios"
-            ),
-            supportedPlatforms = setOf("psx")
-        ),
-        "hakux" to BiosPathConfig(
-            emulatorId = "hakux",
-            defaultPaths = listOf(
-                "$primaryRoot/Android/data/com.rfandango.haku_x/files/x1box"
-            ),
-            supportedPlatforms = setOf("xbox"),
-            fileNameOverrides = mapOf(
-                "Complex_4627.bin" to "flash.bin",
-                "Complex_4627v1.03.bin" to "flash.bin",
-                "mcpx_1.0.bin" to "mcpx.bin"
-            )
-        ),
-        "melonds" to BiosPathConfig(
-            emulatorId = "melonds",
-            defaultPaths = listOf(
-                "$primaryRoot/melonDS/bios",
-                "$primaryRoot/Android/data/me.magnum.melonds/files/bios"
-            ),
-            supportedPlatforms = setOf("nds")
-        ),
-        "melondualds" to BiosPathConfig(
-            emulatorId = "melondualds",
-            defaultPaths = listOf(
-                "$primaryRoot/melonDS/bios",
-                "$primaryRoot/Android/data/me.magnum.melondualds/files/bios"
-            ),
-            supportedPlatforms = setOf("nds")
-        ),
-        "flycast" to BiosPathConfig(
-            emulatorId = "flycast",
-            defaultPaths = listOf(
-                "$primaryRoot/Android/data/com.flycast.emulator/files/data",
-                "$primaryRoot/Flycast/data"
-            ),
-            supportedPlatforms = setOf("dreamcast", "naomi", "atomiswave")
-        ),
-        "redream" to BiosPathConfig(
-            emulatorId = "redream",
-            defaultPaths = listOf(
-                "$primaryRoot/Android/data/io.recompiled.redream/files"
-            ),
-            supportedPlatforms = setOf("dreamcast", "dc")
-        ),
-        "saturn_emu" to BiosPathConfig(
-            emulatorId = "saturn_emu",
-            defaultPaths = listOf(
-                "$primaryRoot/Android/data/com.explusalpha.SaturnEmu/files"
-            ),
-            supportedPlatforms = setOf("saturn")
-        ),
-        "pizza_boy_gba" to BiosPathConfig(
-            emulatorId = "pizza_boy_gba",
-            defaultPaths = listOf(
-                "$primaryRoot/PizzaBoyGBA",
-                "$primaryRoot/Android/data/it.dbtecno.pizzaboygba/files"
-            ),
-            supportedPlatforms = setOf("gba")
-        ),
-        "pizza_boy_gba_pro" to BiosPathConfig(
-            emulatorId = "pizza_boy_gba_pro",
-            defaultPaths = listOf(
-                "$primaryRoot/PizzaBoyGBA",
-                "$primaryRoot/Android/data/it.dbtecno.pizzaboygbapro/files"
-            ),
-            supportedPlatforms = setOf("gba")
-        ),
-        "nethersx2" to BiosPathConfig(
-            emulatorId = "nethersx2",
-            defaultPaths = listOf(
-                "$primaryRoot/Android/data/xyz.aethersx2.android/files/bios"
-            ),
-            supportedPlatforms = setOf("ps2")
-        ),
-        "armsx1" to BiosPathConfig(
-            emulatorId = "armsx1",
-            defaultPaths = listOf(
-                "$primaryRoot/Android/data/com.nanodata.armsx/files/bios"
-            ),
-            supportedPlatforms = setOf("psx")
-        ),
-        "armsx2_refresh" to BiosPathConfig(
-            emulatorId = "armsx2_refresh",
-            defaultPaths = listOf(
-                "$primaryRoot/Android/data/com.armsx2/files/bios"
-            ),
-            supportedPlatforms = setOf("ps2")
-        ),
-        "eden" to BiosPathConfig(
-            emulatorId = "eden",
-            defaultPaths = listOf(
-                "$primaryRoot/Android/data/dev.eden.eden_emulator/files"
-            ),
-            supportedPlatforms = setOf("switch")
-        ),
         BUILTIN_EMULATOR_ID to BiosPathConfig(
             emulatorId = BUILTIN_EMULATOR_ID,
             defaultPaths = emptyList(),
@@ -462,21 +419,22 @@ object BiosPathRegistry {
         return platformsWithBios.contains(canonical)
     }
 
-    fun getEmulatorBiosPaths(emulatorId: String): BiosPathConfig? {
-        return emulatorBiosPaths[emulatorId]
-    }
+    fun getEmulatorBiosPaths(emulatorId: String): BiosPathConfig? = getAllBiosConfigs()[emulatorId]
 
     fun getEmulatorsForPlatform(platformSlug: String): List<BiosPathConfig> {
         val canonical = PlatformDefinitions.getCanonicalSlug(platformSlug)
-        return emulatorBiosPaths.values.filter { it.supports(canonical) }
+        return getAllBiosConfigs().values.filter { it.supports(canonical) }
     }
 
     fun getUnpromptedEmulatorsForPlatform(platformSlug: String): List<BiosPathConfig> {
         val canonical = PlatformDefinitions.getCanonicalSlug(platformSlug)
-        return emulatorBiosPaths.values.filter { it.actsUnprompted(canonical) }
+        return getAllBiosConfigs().values.filter { it.actsUnprompted(canonical) }
     }
 
-    fun getAllBiosConfigs(): Map<String, BiosPathConfig> = emulatorBiosPaths
+    fun getAllBiosConfigs(): Map<String, BiosPathConfig> {
+        val current = CustomEmulatorOverlays.current
+        return current?.user?.biosConfigs.orEmpty() + emulatorBiosPaths + current?.trusted?.biosConfigs.orEmpty()
+    }
 
     fun matchesBiosFile(fileName: String, requirement: BiosRequirement): Boolean {
         return fileName.equals(requirement.fileName, ignoreCase = true)

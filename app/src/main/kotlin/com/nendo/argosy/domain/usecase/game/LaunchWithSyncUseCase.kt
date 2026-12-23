@@ -8,7 +8,7 @@ import com.nendo.argosy.data.preferences.EffectiveLibretroSettingsResolver
 import com.nendo.argosy.data.repository.StateCacheManager
 import com.nendo.argosy.data.emulator.TitleIdDownloadObserver
 import com.nendo.argosy.data.local.dao.GameDao
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.remote.romm.RomMRepository
 import com.nendo.argosy.data.repository.PreLaunchSyncResult
 import com.nendo.argosy.data.repository.SaveSyncRepository
@@ -20,6 +20,7 @@ import com.nendo.argosy.domain.model.SyncState
 import com.nendo.argosy.domain.usecase.state.PreLaunchStateSyncUseCase
 import com.nendo.argosy.util.Logger
 import com.nendo.argosy.util.SafeCoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -39,7 +40,7 @@ class LaunchWithSyncUseCase @Inject constructor(
     private val activateSaveChannelUseCase:
         com.nendo.argosy.domain.usecase.savechannel.ActivateSaveChannelUseCase,
     private val emulatorResolver: EmulatorResolver,
-    private val preferencesRepository: UserPreferencesRepository,
+    private val syncPreferencesRepository: SyncPreferencesRepository,
     private val romMRepository: RomMRepository,
     private val saveSyncRepository: SaveSyncRepository,
     private val titleIdDownloadObserver: TitleIdDownloadObserver,
@@ -56,7 +57,7 @@ class LaunchWithSyncUseCase @Inject constructor(
 
     @Deprecated("Use invokeWithProgress instead", ReplaceWith("invokeWithProgress(gameId)"))
     fun invoke(gameId: Long): Flow<SyncState> = flow {
-        val prefs = preferencesRepository.userPreferences.first()
+        val prefs = syncPreferencesRepository.preferences.first()
         if (!prefs.saveSyncEnabled) {
             emit(SyncState.Skipped)
             return@flow
@@ -85,7 +86,7 @@ class LaunchWithSyncUseCase @Inject constructor(
             return@flow
         }
 
-        if (!SavePathRegistry.canSyncWithSettings(emulatorId, prefs.saveSyncEnabled)) {
+        if (!SavePathRegistry.canSyncWithSettings(emulatorId, prefs.saveSyncEnabled, game.platformSlug)) {
             emit(SyncState.Skipped)
             return@flow
         }
@@ -101,7 +102,7 @@ class LaunchWithSyncUseCase @Inject constructor(
             is PreLaunchSyncResult.NoServerSave -> {
                 emit(SyncState.Complete)
             }
-            is PreLaunchSyncResult.LocalIsNewer -> {
+            is PreLaunchSyncResult.LocalIsNewer, is PreLaunchSyncResult.SnapshotSettled -> {
                 emit(SyncState.Complete)
             }
             is PreLaunchSyncResult.LocalModified -> {
@@ -143,6 +144,19 @@ class LaunchWithSyncUseCase @Inject constructor(
                 work.cancel()
                 null
             }
+        }
+    }
+
+    private suspend fun checkDiskLocally(game: GameEntity, channelName: String?, secureSaves: Boolean) {
+        val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(game.id, game.platformId, game.platformSlug) ?: return
+        val emulatorId = emulatorResolver.resolveEmulatorId(emulatorPackage) ?: return
+        try {
+            val disk = saveSyncRepository.checkDiskBeforeLaunch(game.id, emulatorId, channelName, secureSaves)
+            Logger.debug(TAG, "[SaveSync] PRE_LAUNCH gameId=${game.id} | local disk check=${disk::class.simpleName}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.error(TAG, "Local disk check failed for gameId=${game.id}", e)
         }
     }
 
@@ -208,15 +222,17 @@ class LaunchWithSyncUseCase @Inject constructor(
             return@flow
         }
 
-        val prefs = preferencesRepository.userPreferences.first()
-        if (!prefs.saveSyncEnabled) {
+        val prefs = syncPreferencesRepository.preferences.first()
+        val game = gameDao.getById(gameId)
+        if (game != null) checkDiskLocally(game, channelName, prefs.secureSaves)
+
+        if (!prefs.saveSyncEnabled || game?.isServerBacked == false) {
             emit(SyncProgress.Skipped)
             return@flow
         }
 
         emit(SyncProgress.PreLaunch.CheckingSave(channelName))
 
-        val game = gameDao.getById(gameId)
         if (game == null || game.rommId == null) {
             emit(SyncProgress.PreLaunch.CheckingSave(channelName, found = false))
             emit(SyncProgress.Skipped)
@@ -237,7 +253,7 @@ class LaunchWithSyncUseCase @Inject constructor(
             return@flow
         }
 
-        if (!SavePathRegistry.canSyncWithSettings(emulatorId, prefs.saveSyncEnabled)) {
+        if (!SavePathRegistry.canSyncWithSettings(emulatorId, prefs.saveSyncEnabled, game.platformSlug)) {
             if (romMRepository.isReachable()) {
                 refreshMainSiblingInBackground(gameId)
                 withinConnectionBudget(gameId) { syncStatesQuietly(gameId, emulatorPackage, channelName) }
@@ -285,7 +301,7 @@ class LaunchWithSyncUseCase @Inject constructor(
                 emit(SyncProgress.PreLaunch.Downloading(channelName, success = true))
                 emit(SyncProgress.PreLaunch.Launching(channelName))
             }
-            is PreLaunchSyncResult.LocalIsNewer -> {
+            is PreLaunchSyncResult.LocalIsNewer, is PreLaunchSyncResult.SnapshotSettled -> {
                 emit(SyncProgress.PreLaunch.Downloading(channelName, success = true))
                 emit(SyncProgress.PreLaunch.Launching(channelName))
             }
@@ -294,6 +310,7 @@ class LaunchWithSyncUseCase @Inject constructor(
                     SyncProgress.LocalModified(
                         gameId, syncResult.localSavePath, syncResult.channelName, syncResult.serverSaveId,
                         restoreFailed = syncResult.restoreFailed,
+                        noEmulatorUser = syncResult.noEmulatorUser,
                         snapshotConflict = syncResult.snapshotConflict
                     )
                 )
@@ -325,6 +342,7 @@ class LaunchWithSyncUseCase @Inject constructor(
                             gameId = downloadResult.gameId,
                             gameName = downloadResult.gameName,
                             tempFilePath = downloadResult.tempFilePath,
+                            unitName = downloadResult.unitName,
                             emulatorId = downloadResult.emulatorId,
                             targetPath = downloadResult.targetPath,
                             isFolderBased = downloadResult.isFolderBased,

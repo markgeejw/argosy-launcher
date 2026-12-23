@@ -4,6 +4,7 @@ import com.nendo.argosy.data.model.stream.StreamSettings
 import com.nendo.argosy.data.model.stream.InventoryEntry
 import com.nendo.argosy.data.model.stream.InventorySnapshot
 import com.nendo.argosy.data.preferences.NotOnDeviceAction
+import com.nendo.argosy.data.preferences.SyncPreferences
 import com.nendo.argosy.data.preferences.UserPreferences
 import com.nendo.argosy.data.remote.romm.RomMStreamingContainer
 import com.nendo.argosy.data.stream.StreamKind
@@ -13,6 +14,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
@@ -31,11 +33,11 @@ class StreamLaunchControllerOfferTest {
         val sessions = mockk<StreamSessionManager> {
             every { session } returns MutableStateFlow(null)
         }
-        val preferences = mockk<com.nendo.argosy.data.preferences.UserPreferencesRepository> {
-            every { userPreferences } returns flowOf(UserPreferences())
-        }
+        val prefs = flowOf(UserPreferences())
         val factory = StreamLaunchController.Factory(
-            mockk(), mockk(), config, sessions, mockk(), mockk(), mockk(), mockk(), preferences,
+            mockk(), mockk(), config, sessions, mockk(), mockk(), mockk(), mockk(),
+            mockk { every { preferences } returns prefs.map { it.sync } },
+            mockk { every { settings } returns prefs.map { it.streamSettings } },
             mockk { every { snapshots() } returns flowOf(null) }
         )
         val controller = factory.create(backgroundScope)
@@ -56,12 +58,13 @@ class StreamLaunchControllerOfferTest {
             every { streamablePlatforms() } returns setOf("switch")
         }
         val sessions = mockk<StreamSessionManager> { every { session } returns MutableStateFlow(null) }
-        val prefs = MutableStateFlow(UserPreferences(notOnDeviceAction = NotOnDeviceAction.STREAM,
+        val prefs = MutableStateFlow(UserPreferences(sync = SyncPreferences(notOnDeviceAction = NotOnDeviceAction.STREAM),
             streamSettings = StreamSettings(host = "gamer")))
         val inventory = MutableStateFlow<Pair<String, InventorySnapshot>?>(null)
         val controller = StreamLaunchController.Factory(
             mockk(), mockk(), config, sessions, mockk(), mockk(), mockk(), mockk(),
-            mockk { every { userPreferences } returns prefs },
+            mockk { every { preferences } returns prefs.map { it.sync } },
+            mockk { every { settings } returns prefs.map { it.streamSettings } },
             mockk { every { snapshots() } returns inventory }
         ).create(backgroundScope)
         runCurrent()
@@ -88,12 +91,13 @@ class StreamLaunchControllerOfferTest {
             every { streamablePlatforms() } returns emptySet()
         }
         val sessions = mockk<StreamSessionManager> { every { session } returns MutableStateFlow(null) }
-        val prefs = MutableStateFlow(UserPreferences(notOnDeviceAction = NotOnDeviceAction.STREAM,
+        val prefs = MutableStateFlow(UserPreferences(sync = SyncPreferences(notOnDeviceAction = NotOnDeviceAction.STREAM),
             streamSettings = StreamSettings(host = "gamer")))
         val inventory = MutableStateFlow<Pair<String, InventorySnapshot>?>(null)
         val controller = StreamLaunchController.Factory(
             mockk(), mockk(), config, sessions, mockk(), mockk(), mockk(), mockk(),
-            mockk { every { userPreferences } returns prefs },
+            mockk { every { preferences } returns prefs.map { it.sync } },
+            mockk { every { settings } returns prefs.map { it.streamSettings } },
             mockk { every { snapshots() } returns inventory }
         ).create(backgroundScope)
         runCurrent()
@@ -116,13 +120,12 @@ class StreamLaunchControllerOfferTest {
             every { streamablePlatforms() } returns emptySet()
         }
         val sessions = mockk<StreamSessionManager> { every { session } returns MutableStateFlow(null) }
-        val prefs = MutableStateFlow(UserPreferences(notOnDeviceAction = NotOnDeviceAction.STREAM,
+        val prefs = MutableStateFlow(UserPreferences(sync = SyncPreferences(notOnDeviceAction = NotOnDeviceAction.STREAM),
             streamSettings = StreamSettings(host = "gamer", platforms = setOf("switch"))))
-        val preferences = mockk<com.nendo.argosy.data.preferences.UserPreferencesRepository> {
-            every { userPreferences } returns prefs
-        }
         val controller = StreamLaunchController.Factory(
-            mockk(), mockk(), config, sessions, mockk(), mockk(), mockk(), mockk(), preferences,
+            mockk(), mockk(), config, sessions, mockk(), mockk(), mockk(), mockk(),
+            mockk { every { preferences } returns prefs.map { it.sync } },
+            mockk { every { settings } returns prefs.map { it.streamSettings } },
             mockk { every { snapshots() } returns flowOf(null) }
         ).create(backgroundScope)
         runCurrent()

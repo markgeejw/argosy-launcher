@@ -18,10 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -31,7 +28,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -46,6 +42,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import android.content.Intent
 import com.nendo.argosy.ui.util.doubleTapNoFocus
 import com.nendo.argosy.ui.util.launcherContent
+import com.nendo.argosy.ui.util.swipeFromStartEdge
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -55,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.nendo.argosy.ui.components.BackgroundSyncConflictDialog
+import com.nendo.argosy.ui.components.ScreenBackdropLayer
 import com.nendo.argosy.ui.components.SyncOverlay
 import com.nendo.argosy.ui.components.FloatingNavBar
 import com.nendo.argosy.ui.components.FooterHints
@@ -62,12 +60,13 @@ import com.nendo.argosy.ui.components.revealOnBottomEdgeTouch
 import com.nendo.argosy.ui.components.FooterHost
 import com.nendo.argosy.ui.components.FooterHostController
 import com.nendo.argosy.ui.components.LocalFooterHost
-import com.nendo.argosy.ui.components.LocalFooterHostVisible
-import com.nendo.argosy.ui.components.isBarVisible
+import com.nendo.argosy.ui.components.frostedVisualChromeHeight
+import com.nendo.argosy.ui.components.hintClusterReserve
 import com.nendo.argosy.ui.components.LocalNavBarClearance
 import com.nendo.argosy.ui.components.LocalFrostedBackdrop
 import com.nendo.argosy.ui.components.frostedBackdropSource
 import com.nendo.argosy.ui.components.rememberFrostedBackdrop
+import com.nendo.argosy.ui.components.LocalStatusPillCovered
 import com.nendo.argosy.ui.components.LocalTransientHomeStatusVisible
 import com.nendo.argosy.data.sync.ConflictResolution
 import com.nendo.argosy.ui.components.MainDrawer
@@ -102,9 +101,7 @@ import com.nendo.argosy.ui.input.InputHandler
 import com.nendo.argosy.ui.input.InputResult
 import com.nendo.argosy.ui.input.LocalInputDispatcher
 import com.nendo.argosy.ui.input.LocalGamepadInputHandler
-import com.nendo.argosy.ui.input.LocalABIconsSwapped
-import com.nendo.argosy.ui.input.LocalXYIconsSwapped
-import com.nendo.argosy.ui.input.LocalSwapStartSelect
+import com.nendo.argosy.ui.input.LocalButtonGlyphs
 import com.nendo.argosy.ui.input.UiShortcut
 import com.nendo.argosy.ui.input.UiShortcutGate
 import com.nendo.argosy.core.input.SoundType
@@ -135,7 +132,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val KEY_SINK_RECLAIM_GRACE_MS = 250L
@@ -159,10 +155,8 @@ fun ArgosyApp(
     val quickSettingsFocusIndex by viewModel.quickSettings.focusIndex.collectAsState()
     val quickSettingsPage by viewModel.quickSettings.page.collectAsState()
     val quickSettingsState by viewModel.quickSettings.state.collectAsState()
-    val activityUnseen by viewModel.quickSettings.activity.hasUnseen.collectAsState()
     val quickFriendsState by viewModel.quickFriends.state.collectAsState()
     val quickConnectionsState by viewModel.quickConnections.state.collectAsState()
-    val musicPlayerUiState by musicPlayerViewModel.uiState.collectAsState()
     val screenDimmerPrefs by viewModel.screenDimmerPreferences.collectAsState()
     val isEmulatorRunning by viewModel.isEmulatorRunning.collectAsState()
     val quickMenuState by quickMenuViewModel.uiState.collectAsState()
@@ -174,13 +168,13 @@ fun ArgosyApp(
     val coreCrashPrompt by viewModel.coreCrashController.prompt.collectAsState()
     val pushedApkPrompt by viewModel.apkInstallManager.pushedPrompt.collectAsState()
     val privilegedAccessPrompt by viewModel.privilegedAccess.prompt.collectAsState()
+    val sideloadCoreNotice by viewModel.retroArchSideloadCores.notice.collectAsState()
     val coreCrashFocusIndex by viewModel.coreCrashController.focusIndex.collectAsState()
     val coreCrashDownloading by viewModel.coreCrashController.downloading.collectAsState()
     val netplayInvitePrompt by viewModel.netplayInvitePrompt.collectAsState()
     val netplayInviteFocusIndex by viewModel.netplayInviteFocusIndex.collectAsState()
     val netplayJoinState by viewModel.netplayJoinState.collectAsState()
     val navRingState by viewModel.navRingState.collectAsState()
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val activity = context as? com.nendo.argosy.ArgosyActivity
     val dsm = remember { com.nendo.argosy.DualScreenManagerHolder.instance }
@@ -243,13 +237,19 @@ fun ArgosyApp(
     }
 
     val navigateFromDrawer: (String) -> Unit = remember {
-        { route ->
+        { requested ->
+            val route = if (requested == EDIT_HOME_DRAWER_ITEM.route) {
+                viewModel.requestHomeEditor()
+                Screen.Home.route
+            } else {
+                requested
+            }
             val current = navController.currentDestination?.route
             if (route != current) {
                 navController.navigate(route) {
                     popUpTo(Screen.Home.route) { saveState = true }
                     launchSingleTop = true
-                    restoreState = true
+                    restoreState = RouteRestore.keepsPlace(route)
                 }
             }
         }
@@ -314,7 +314,7 @@ fun ArgosyApp(
                                     ) {
                                         launchSingleTop = true
                                     }
-                                    viewModel.awaitDeepLinkSyncReady()
+                                    viewModel.awaitDeepLinkSyncReady(outcome.gameId)
                                     viewModel.initiateGameLaunch(
                                         outcome.gameId,
                                         outcome.channelName,
@@ -347,10 +347,6 @@ fun ArgosyApp(
             if (manager.consumeDeepLink(uri)) currentHandleDeepLink(uri)
         }
     }
-
-    val drawerState = rememberDrawerState(
-        initialValue = DrawerValue.Closed
-    )
 
     val inputDispatcher = remember {
         InputDispatcher(
@@ -404,12 +400,16 @@ fun ArgosyApp(
 
     val rootFocusRequester = remember { FocusRequester() }
     var resumeCount by remember { mutableStateOf(0) }
+    val resumeResetGate = remember { com.nendo.argosy.ui.input.ResumeResetGate() }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (dsm?.isOverlayFocused != true) {
+        if (resumeResetGate.consumeKeep()) {
+            inputDispatcher.blockInputFor(200)
+        } else if (dsm?.isOverlayFocused != true) {
             inputDispatcher.blockInputFor(200)
             inputDispatcher.resetToMainView()
             viewModel.resetAllModals()
+            quickMenuViewModel.hide()
             resumeCount++
         }
         viewModel.refreshControllerDetection()
@@ -444,7 +444,6 @@ fun ArgosyApp(
             onNavigate = { route ->
                 inputDispatcher.unsubscribeDrawer()
                 viewModel.setDrawerOpen(false)
-                scope.launch { drawerState.close() }
                 navigateFromDrawer(route)
             },
             onDismiss = {
@@ -471,17 +470,6 @@ fun ArgosyApp(
         {
             inputDispatcher.unsubscribeDrawer()
             viewModel.setDrawerOpen(false)
-        }
-    }
-
-    val openRommSignIn: () -> Unit = remember(viewModel, musicPlayerViewModel, inputDispatcher, navController) {
-        {
-            musicPlayerViewModel.closeBrowse()
-            inputDispatcher.unsubscribeDrawer()
-            viewModel.quickSettings.setOpen(false)
-            navController.navigate(
-                Screen.Settings.createRoute(section = SettingsSection.ROMM.name)
-            ) { launchSingleTop = true }
         }
     }
 
@@ -535,7 +523,7 @@ fun ArgosyApp(
     com.nendo.argosy.ui.components.nowplaying.NowPlayingPillOpenRequests(onOpen = openNowPlaying)
 
     val quickSettingsInputHandler = remember(
-        viewModel, musicPlayerViewModel, inputDispatcher, openRommSignIn, openDeviceAccess, quickFriendsInputHandler,
+        viewModel, musicPlayerViewModel, inputDispatcher, openDeviceAccess, quickFriendsInputHandler,
         quickConnectionsInputHandler, openQuickRoute
     ) {
         QuickSettingsInputRouter(
@@ -552,11 +540,11 @@ fun ArgosyApp(
                 QuickSettingsPage.CONNECTIONS to quickConnectionsInputHandler,
                 QuickSettingsPage.MUSIC to MusicPlayerInputHandler(
                     musicPlayerViewModel,
-                    openRommSignIn,
+                    onOpenMusic = { openQuickRoute(Screen.Music.route) },
                     onOpenNowPlaying = { openQuickRoute(Screen.NowPlaying.route) }
                 )
             ),
-            activePage = { viewModel.quickSettings.activePage() }
+            controller = viewModel.quickSettings
         )
     }
 
@@ -587,6 +575,17 @@ fun ArgosyApp(
         }
     }
 
+    val seatingHostView = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(viewModel, seatingHostView) {
+        viewModel.quickSettings.reseatRequests.collect {
+            closeQuickSettings()
+            com.nendo.argosy.ui.screens.seating.ControllerSeatingActivity.launchOnDisplay(
+                context,
+                seatingHostView.display?.displayId ?: android.view.Display.DEFAULT_DISPLAY
+            )
+        }
+    }
+
     val closeQuickMenu = remember {
         {
             inputDispatcher.unsubscribeDrawer()
@@ -594,10 +593,10 @@ fun ArgosyApp(
         }
     }
 
-    val playFromQuickMenu: (Long) -> Unit = remember(navController, closeQuickMenu) {
-        { gameId ->
+    val playFromQuickMenu = remember(navController, closeQuickMenu) {
+        com.nendo.argosy.ui.screens.common.PlayGameRoute { gameId, displayId ->
             closeQuickMenu()
-            viewModel.initiateGameLaunch(gameId)
+            viewModel.initiateGameLaunch(gameId, displayId = displayId)
             navController.navigate(Screen.GameDetail.createRoute(gameId)) {
                 launchSingleTop = true
             }
@@ -876,15 +875,6 @@ fun ArgosyApp(
         }
     }
 
-    LaunchedEffect(isDrawerOpen, menuOnPresentation) {
-        val drawsHere = isDrawerOpen && !menuOnPresentation
-        if (drawsHere && !drawerState.isOpen) {
-            drawerState.open()
-        } else if (!drawsHere && drawerState.isOpen) {
-            drawerState.close()
-        }
-    }
-
     val notifyOverlayClosed: () -> Unit = remember {
         {
             if (dsm != null && dsm.isOverlayFocused) {
@@ -952,13 +942,6 @@ fun ArgosyApp(
                 }
             }
             wasVisible = state.isVisible
-        }
-    }
-
-    LaunchedEffect(drawerState.isOpen) {
-        if (!drawerState.isOpen && isDrawerOpen) {
-            inputDispatcher.unsubscribeDrawer()
-            viewModel.setDrawerOpen(false)
         }
     }
 
@@ -1054,6 +1037,9 @@ fun ArgosyApp(
                     !isDrawerOpen &&
                     !isQuickSettingsOpen &&
                     !quickMenuState.isVisible
+
+            override fun faceHoldArmed(event: com.nendo.argosy.ui.input.GamepadEvent): Boolean =
+                inputDispatcher.armsHold(event)
         }
     }
 
@@ -1121,28 +1107,35 @@ fun ArgosyApp(
 
     val frostedBackdrop = rememberFrostedBackdrop()
     val screenFrostedBackdrop = rememberFrostedBackdrop()
+    val overlayGlass = com.nendo.argosy.ui.components.rememberOverlayGlass()
+    val fullWindowLayer = com.nendo.argosy.ui.components.rememberFullWindowLayer()
+    val launcherChrome = remember { com.nendo.argosy.ui.common.LauncherChrome() }
     val hasCapturingOverlay = inputDispatcher.hasCapturingOverlay()
     LaunchedEffect(hasCapturingOverlay) {
         if (hasCapturingOverlay) viewModel.hideNavBar()
     }
     CompositionLocalProvider(
         LocalInputDispatcher provides inputDispatcher,
+        com.nendo.argosy.ui.input.LocalHintTapDispatch provides
+            remember(inputDispatcher) { com.nendo.argosy.ui.input.hintTapDispatch(inputDispatcher) },
         com.nendo.argosy.ui.input.LocalModalPresence provides inputDispatcher,
+        com.nendo.argosy.ui.input.LocalResumeResetGate provides resumeResetGate,
         LocalGamepadInputHandler provides viewModel.gamepadInputHandler,
-        LocalABIconsSwapped provides uiState.abIconsSwapped,
-        LocalXYIconsSwapped provides uiState.xyIconsSwapped,
-        LocalSwapStartSelect provides uiState.swapStartSelect,
+        LocalButtonGlyphs provides uiState.buttonGlyphs,
+        com.nendo.argosy.ui.gamebuttons.LocalGameButtons provides uiState.gameButtons,
         LocalFooterHost provides footerHostController,
-        LocalFooterHostVisible provides (!presentationShowsHints && !navRingState.footerYieldsToBar),
         LocalFrostedBackdrop provides frostedBackdrop,
+        com.nendo.argosy.ui.components.LocalOverlayGlass provides overlayGlass,
+        com.nendo.argosy.ui.components.LocalFullWindowLayer provides fullWindowLayer,
+        com.nendo.argosy.ui.common.LocalLauncherChrome provides launcherChrome,
         com.nendo.argosy.ui.common.LocalImageCacheManager provides viewModel.imageCacheManager,
         com.nendo.argosy.ui.components.LocalArtworkScraping provides isScrapingArtwork,
-        com.nendo.argosy.ui.components.LocalActivityUnseen provides activityUnseen,
         com.nendo.argosy.ui.components.LocalStatusBarItems provides
             com.nendo.argosy.ui.components.StatusBarItems(
                 clock = uiState.showStatusClock,
                 battery = uiState.showStatusBattery,
-                network = uiState.showStatusNetwork
+                network = uiState.showStatusNetwork,
+                compact = uiState.compactStatusBar
             ),
         com.nendo.argosy.ui.components.friends.LocalUserAvatarState provides localAvatarInfo,
         com.nendo.argosy.ui.common.LocalRunningGames provides runningGamesUi,
@@ -1156,7 +1149,6 @@ fun ArgosyApp(
             return@CompositionLocalProvider
         }
 
-        val scrimColor = com.nendo.argosy.ui.components.mainDrawerScrimColor()
         val lastUserActivityAtMs by (
             dsm?.lastUserActivityAtMs
                 ?: remember { kotlinx.coroutines.flow.MutableStateFlow(0L) }
@@ -1203,11 +1195,13 @@ fun ArgosyApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(
+                        com.nendo.argosy.ui.components.materialColor(com.nendo.argosy.ui.theme.SurfaceRole.CANVAS)
+                    )
                     .windowInsetsPadding(WindowInsets.launcherContent)
                     .clipToBounds()
                     .padding(bottom = bottomReserved)
-                    .revealOnBottomEdgeTouch(edgeHeight = Dimens.footerHeight) { windowPosition ->
+                    .revealOnBottomEdgeTouch(edgeHeight = frostedVisualChromeHeight) { windowPosition ->
                         val ringAtPress = viewModel.navRingState.value
                         val pressOnFooterHint = footerHostController.hasTappableHintAt(windowPosition)
                         val claimsPress = NavBarVisibility.revealClaimsPress(
@@ -1244,8 +1238,8 @@ fun ArgosyApp(
                  * connected. The window inset is not trusted for this: it reads zero here even
                  * with the keyboard on screen, which is what made every text field unusable.
                  */
-                LaunchedEffect(keySinkFocused, drawerState.isOpen, setupActive) {
-                    if (!keySinkFocused && !drawerState.isOpen) {
+                LaunchedEffect(keySinkFocused, setupActive) {
+                    if (!keySinkFocused) {
                         delay(KEY_SINK_RECLAIM_GRACE_MS)
                         if (imeManager?.isAcceptingText == true) return@LaunchedEffect
                         rootFocusRequester.requestFocus()
@@ -1261,12 +1255,9 @@ fun ArgosyApp(
                     imeManager?.toggleSoftInput(android.view.inputmethod.InputMethodManager.SHOW_FORCED, 0)
                 }
 
-                var drawerWidthPx by remember { mutableStateOf(0f) }
-
                 val navigateFromMainDrawer: (String) -> Unit = { route ->
                     inputDispatcher.unsubscribeDrawer()
                     viewModel.setDrawerOpen(false)
-                    scope.launch { drawerState.close() }
                     navigateFromDrawer(route)
                 }
 
@@ -1283,48 +1274,25 @@ fun ArgosyApp(
                     )
                 }
 
-                ModalNavigationDrawer(
-                drawerState = drawerState,
-                gesturesEnabled = !setupActive && !menuOnPresentation,
-                scrimColor = scrimColor,
-                drawerContent = {
-                    MainDrawer(
-                        items = viewModel.drawerItems,
-                        currentRoute = currentRoute,
-                        drawerState = drawerUiState,
-                        isOpen = isDrawerOpen && !menuOnPresentation,
-                        onNavigate = navigateFromMainDrawer,
-                        modifier = Modifier.onSizeChanged { drawerWidthPx = it.width.toFloat() }
-                    )
-                }
-            ) {
-                val drawerBlurProgress by remember(drawerState) {
-                    derivedStateOf {
-                        val offset = drawerState.currentOffset
-                        val width = drawerWidthPx
-                        if (offset.isNaN() || width <= 0f) {
-                            0f
-                        } else {
-                            (1f + offset / width).coerceIn(0f, 1f)
-                        }
-                    }
-                }
-                val drawerBlurRadius = Motion.tierModalBlur(
-                    com.nendo.argosy.ui.theme.LocalMotionTier.current,
-                    Motion.blurRadiusDrawer
-                )
-                val drawerBlur = (drawerBlurProgress * drawerBlurRadius.value).dp
-                val quickMenuBlur by androidx.compose.animation.core.animateDpAsState(
-                    targetValue = if (quickMenuState.isVisible) drawerBlurRadius else 0.dp,
-                    animationSpec = androidx.compose.animation.core.tween(Motion.durationSlide),
-                    label = "quickMenuBlur"
-                )
+                val drawerDrawsHere = isDrawerOpen && !menuOnPresentation
                 val launchRecapBlur = com.nendo.argosy.ui.components.launchRecapBackdropBlur()
                 val monthlyRecapBlur = com.nendo.argosy.ui.components.recap.monthlyRecapBackdropBlur()
-                val contentBlur = maxOf(drawerBlur, quickMenuBlur, launchRecapBlur, monthlyRecapBlur)
+                val contentBlur = maxOf(launchRecapBlur, monthlyRecapBlur)
 
                 BoxWithConstraints(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .swipeFromStartEdge(
+                            enabled = !setupActive &&
+                                !menuOnPresentation &&
+                                !isDrawerOpen &&
+                                !isQuickSettingsOpen &&
+                                !quickMenuState.isVisible &&
+                                !hasCapturingOverlay,
+                            edgeWidth = com.nendo.argosy.ui.theme.generated.ComponentDefaults.NavDrawer.edgeSwipeWidthDp.dp,
+                            commit = com.nendo.argosy.ui.theme.generated.ComponentDefaults.NavDrawer.swipeCommitDp.dp,
+                            onSwipe = openDrawer
+                        )
                 ) {
                     val monthlyRecapShowing = com.nendo.argosy.ui.components.recap.monthlyRecapShowing()
                     val density = LocalDensity.current
@@ -1332,46 +1300,53 @@ fun ArgosyApp(
                     val navBarHoldsSpace = navRingState.isAlwaysVisible && onRingDestination &&
                         !homeAppBarOwnsBottom && !setupActive && navBarHeight > 0.dp
                     val navBarClearance = if (navBarHoldsSpace) navBarHeight + Dimens.spacingSm else 0.dp
-                    val navBarLift by androidx.compose.animation.core.animateDpAsState(
-                        targetValue = if (
-                            navRingState.isAlwaysVisible && !presentationShowsHints && footerHostController.isBarVisible
-                        ) {
-                            Dimens.footerHeight
-                        } else {
-                            0.dp
-                        },
-                        animationSpec = tween(Motion.durationSlide),
-                        label = "navBarLift"
-                    )
+                    val navBarOverlays = !navRingState.isAlwaysVisible && onRingDestination &&
+                        navRingState.destinations.size > 1 && !homeAppBarOwnsBottom && !setupActive &&
+                        navBarHeight > 0.dp
+                    val navBarOverlayInset = if (navBarOverlays) navBarHeight + Dimens.spacingSm else 0.dp
                     CompositionLocalProvider(
                         LocalTransientHomeStatusVisible provides (
                             currentRoute == Screen.Home.route && maxWidth <= maxHeight &&
                                 !presentationShowsHints && navBarAllowed && navRingState.isBarVisible
                             ),
                         LocalFrostedBackdrop provides screenFrostedBackdrop,
-                        LocalNavBarClearance provides navBarClearance
+                        LocalNavBarClearance provides navBarClearance,
+                        com.nendo.argosy.ui.components.LocalNavBarOverlayInset provides navBarOverlayInset,
+                        LocalStatusPillCovered provides (isDrawerOpen || isQuickSettingsOpen)
                     ) {
-                        NavGraph(
-                            navController = navController,
-                            startDestination = startDestination,
-                            onDrawerToggle = { if (isDrawerOpen) closeDrawer() else openDrawer() },
-                            argosyViewModel = viewModel,
-                            videoPreviewBlocked = presentationShowsHints || isDrawerOpen || isQuickSettingsOpen ||
-                                quickMenuState.isVisible || appPromptShowing || monthlyRecapShowing,
-                            onPlayMedia = { itemId, startOver ->
-                                dsm?.playMediaItem(itemId, startOver)
-                                    ?: PlayerActivity.start(
-                                        context = context,
-                                        args = PlayerArgs(
-                                            itemId = itemId,
-                                            startPositionMs = if (startOver) 0L else -1L
-                                        )
+                        com.nendo.argosy.ui.components.OverlayGlassHost(
+                            glass = overlayGlass,
+                            modifier = Modifier.fillMaxSize().blur(contentBlur)
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize().frostedBackdropSource(frostedBackdrop)) {
+                                if (com.nendo.argosy.ui.navigation.drawsSharedBackdrop(currentRoute)) {
+                                    ScreenBackdropLayer(
+                                        com.nendo.argosy.ui.theme.backdrop.BackdropRole.CONTENT
                                     )
-                            },
-                            modifier = Modifier
-                                .frostedBackdropSource(frostedBackdrop)
-                                .blur(contentBlur)
-                        )
+                                }
+                                NavGraph(
+                                    navController = navController,
+                                    startDestination = startDestination,
+                                    onDrawerToggle = { if (isDrawerOpen) closeDrawer() else openDrawer() },
+                                    argosyViewModel = viewModel,
+                                    videoPreviewBlocked = presentationShowsHints || appPromptShowing ||
+                                        monthlyRecapShowing,
+                                    videoPreviewMenuOpen = isDrawerOpen || isQuickSettingsOpen ||
+                                        quickMenuState.isVisible,
+                                    videoPreviewMuted = quickMenuState.isVisible,
+                                    onPlayMedia = { itemId, startOver ->
+                                        dsm?.playMediaItem(itemId, startOver)
+                                            ?: PlayerActivity.start(
+                                                context = context,
+                                                args = PlayerArgs(
+                                                    itemId = itemId,
+                                                    startPositionMs = if (startOver) 0L else -1L
+                                                )
+                                            )
+                                    }
+                                )
+                            }
+                        }
                     }
 
                     FloatingNavBar(
@@ -1385,14 +1360,22 @@ fun ArgosyApp(
                         onInteract = { viewModel.showNavBar() },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = Dimens.spacingSm + navBarLift)
+                            .padding(bottom = Dimens.spacingSm)
                             .onSizeChanged { size ->
                                 if (size.height > 0) navBarHeight = with(density) { size.height.toDp() }
                             },
                         badgeFor = drawerUiState::badgeCountFor
                     )
                 }
-            }
+
+                MainDrawer(
+                    items = viewModel.drawerItems,
+                    currentRoute = currentRoute,
+                    drawerState = drawerUiState,
+                    visible = drawerDrawsHere,
+                    onNavigate = navigateFromMainDrawer,
+                    onDismiss = closeDrawer
+                )
 
             com.nendo.argosy.ui.components.recap.MonthlyRecapOverlay()
 
@@ -1409,7 +1392,8 @@ fun ArgosyApp(
                     updatePromptKeyboard == null
             )
 
-            com.nendo.argosy.ui.components.LaunchOverlay(appPromptShowing = appPromptShowing)
+            val overlayShade = remember { com.nendo.argosy.ui.components.OverlayShade() }
+            com.nendo.argosy.ui.components.LaunchOverlay(appPromptShowing = appPromptShowing, overlayShade = overlayShade)
 
             val mutedNotificationKeys = if (
                 currentRoute == Screen.SyncMonitor.route || currentRoute == Screen.BuildingLibrary.route
@@ -1424,23 +1408,55 @@ fun ArgosyApp(
             val keyboardHeightPx by com.nendo.argosy.ui.components.keyboard.ControllerKeyboard.dockedHeightPx
                 .collectAsState()
             val keyboardHeight = with(LocalDensity.current) { keyboardHeightPx.toDp() }
-            if (!notificationsOnPresentation) {
-                NotificationHost(
-                    manager = viewModel.notificationManager,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(bottom = keyboardHeight),
-                    mutedKeys = mutedNotificationKeys,
-                    criticalOnly = isOnWizard
-                )
+            val noticePreferences by viewModel.notificationManager.preferences.collectAsState()
+            val launchStatus = com.nendo.argosy.ui.components.launchStatusPhase()
+            val overlayRequests = listOfNotNull(
+                com.nendo.argosy.ui.common.OverlayRequest(
+                    com.nendo.argosy.ui.common.OverlayKind.SCREEN_SET_PROMPT,
+                    com.nendo.argosy.data.preferences.NoticeCorner.BOTTOM_END
+                ).takeIf { screenSetPromptVisible },
+                com.nendo.argosy.ui.common.OverlayRequest(
+                    com.nendo.argosy.ui.common.OverlayKind.NOTICES,
+                    noticePreferences.corner
+                ).takeIf { !notificationsOnPresentation },
+                com.nendo.argosy.ui.common.OverlayRequest(
+                    com.nendo.argosy.ui.common.OverlayKind.LAUNCH_STATUS,
+                    com.nendo.argosy.data.preferences.NoticeCorner.BOTTOM_START
+                ).takeIf { launchStatus != null }
+            )
+            com.nendo.argosy.ui.common.OverlayCornerLayer(
+                requests = overlayRequests,
+                bottomReserve = if (footerHostController.showsClusters && !presentationShowsHints) {
+                    hintClusterReserve
+                } else {
+                    0.dp
+                },
+                modifier = Modifier.padding(bottom = keyboardHeight)
+            ) { placements ->
+                CompositionLocalProvider(
+                    com.nendo.argosy.ui.components.LocalBackdropShade provides overlayShade.combined
+                ) {
+                    placements[com.nendo.argosy.ui.common.OverlayKind.NOTICES]?.let { placement ->
+                        NotificationHost(
+                            manager = viewModel.notificationManager,
+                            placement = placement,
+                            mutedKeys = mutedNotificationKeys,
+                            criticalOnly = isOnWizard
+                        )
+                    }
+                    com.nendo.argosy.ui.components.launch.LaunchStatusLine(
+                        phase = launchStatus,
+                        placement = placements[com.nendo.argosy.ui.common.OverlayKind.LAUNCH_STATUS]
+                    )
+                    com.nendo.argosy.core.notification.ScreenSetPrompt(
+                        visible = screenSetPromptVisible,
+                        placement = placements[com.nendo.argosy.ui.common.OverlayKind.SCREEN_SET_PROMPT]
+                    )
+                }
             }
 
-            com.nendo.argosy.core.notification.ScreenSetPrompt(
-                visible = screenSetPromptVisible,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = Dimens.spacingMd, bottom = Dimens.headerHeight)
-            )
+            com.nendo.argosy.ui.common.OverlayPanelEffect(open = quickMenuState.isVisible)
+            com.nendo.argosy.ui.common.OverlayPanelEffect(open = isQuickSettingsOpen)
 
             QuickMenuOverlay(
                 viewModel = quickMenuViewModel,
@@ -1455,16 +1471,7 @@ fun ArgosyApp(
                 closeQuickMenu = closeQuickMenu
             )
 
-            val musicNeedsSignIn = musicPageVisible &&
-                musicPlayerUiState.browse?.notice ==
-                com.nendo.argosy.ui.components.musicplayer.MusicBrowseNotice.SIGN_IN_FOR_PLAYLISTS
-            val signInHint = stringResource(R.string.ui_quick_settings_music_hint_sign_in)
             QuickSettingsPanel(
-                onHintClick = { button ->
-                    if (button == com.nendo.argosy.ui.components.InputButton.Y && musicNeedsSignIn) {
-                        openRommSignIn()
-                    }
-                },
                 isVisible = isQuickSettingsOpen,
                 state = quickSettingsState,
                 page = quickSettingsPage,
@@ -1495,14 +1502,11 @@ fun ArgosyApp(
                 musicPage = {
                     QuickSettingsMusicPage(
                         viewModel = musicPlayerViewModel,
-                        onOpenRommSignIn = openRommSignIn,
+                        onOpenMusic = { openQuickRoute(Screen.Music.route) },
                         onOpenNowPlaying = { openQuickRoute(Screen.NowPlaying.route) }
                     )
                 },
-                onDismiss = closeQuickSettings,
-                footerHints = listOfNotNull(
-                    (com.nendo.argosy.ui.components.InputButton.Y to signInHint).takeIf { musicNeedsSignIn }
-                )
+                onDismiss = closeQuickSettings
             )
 
             QuickFriendsModals(
@@ -1515,6 +1519,13 @@ fun ArgosyApp(
             QuickConnectionsModals(state = quickConnectionsState, controller = viewModel.quickConnections)
 
             com.nendo.argosy.ui.components.power.QuickPowerModals(controller = viewModel.quickSettings.power)
+
+            com.nendo.argosy.ui.components.QuickOverlayModals(controller = viewModel.quickSettings.overlayPage)
+
+            com.nendo.argosy.ui.components.tuning.QuickTuningModals(
+                controller = viewModel.quickSettings.tuningSheets,
+                tuning = quickSettingsState.tuning
+            )
 
             saveConflictInfo?.let { info ->
                 SaveConflictModal(
@@ -1591,6 +1602,25 @@ fun ArgosyApp(
                 onDismiss = { viewModel.privilegedAccess.answerPrompt(enable = false) }
             )
 
+            val sideloadNotice = sideloadCoreNotice
+            com.nendo.argosy.ui.primitives.ArgosyConfirmModalHost(
+                visible = sideloadNotice != null && pushedApk == null && offeredRoute == null,
+                title = stringResource(R.string.retroarch_sideload_core_title, sideloadNotice?.coreName.orEmpty()),
+                message = stringResource(
+                    if (sideloadNotice?.placed == false) {
+                        R.string.retroarch_sideload_core_message_not_placed
+                    } else {
+                        R.string.retroarch_sideload_core_message
+                    },
+                    sideloadNotice?.coreName.orEmpty(),
+                    sideloadNotice?.folder.orEmpty()
+                ),
+                confirmLabel = stringResource(R.string.retroarch_sideload_core_open),
+                cancelLabel = stringResource(R.string.retroarch_sideload_core_dismiss),
+                onConfirm = { viewModel.retroArchSideloadCores.openRetroArch() },
+                onDismiss = { viewModel.retroArchSideloadCores.dismiss() }
+            )
+
             com.nendo.argosy.ui.components.permissions.PermissionSheetHost(controller = viewModel.permissionSheets)
 
             netplayInvitePrompt?.let { invite ->
@@ -1640,6 +1670,8 @@ fun ArgosyApp(
             }
 
             com.nendo.argosy.ui.components.keyboard.ControllerKeyboardHost()
+
+            com.nendo.argosy.ui.components.FullWindowLayer(fullWindowLayer)
             }
         }
     }
@@ -1663,11 +1695,9 @@ private fun AppSplashScreen(@StringRes statusRes: Int?) {
                 color = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
                 letterSpacing = 8.sp
             )
-            androidx.compose.material3.CircularProgressIndicator(
+            com.nendo.argosy.ui.primitives.BusyIndicator(
                 modifier = Modifier.size(Dimens.iconLg),
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
-                trackColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f),
-                strokeWidth = Dimens.borderMedium
+                tint = androidx.compose.material3.MaterialTheme.colorScheme.onBackground
             )
             if (statusRes != null) {
                 androidx.compose.material3.Text(

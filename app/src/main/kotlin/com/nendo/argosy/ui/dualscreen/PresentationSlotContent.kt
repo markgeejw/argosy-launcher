@@ -23,8 +23,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.nendo.argosy.ui.theme.LocalArgosyType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,9 +51,15 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.nendo.argosy.ui.ScreenDimmerPreferences
 import com.nendo.argosy.ui.toScreenDimmerPreferences
+import com.nendo.argosy.data.preferences.NoticeCorner
+import com.nendo.argosy.ui.common.LauncherChrome
+import com.nendo.argosy.ui.common.LocalLauncherChrome
+import com.nendo.argosy.ui.common.OverlayCornerLayer
+import com.nendo.argosy.ui.common.OverlayKind
+import com.nendo.argosy.ui.common.OverlayRequest
 import com.nendo.argosy.ui.common.rememberFileImageModel
 import com.nendo.argosy.ui.common.toRunningGamesUi
-import com.nendo.argosy.ui.components.FooterBarWithState
+import com.nendo.argosy.ui.components.HintClusterRowWithState
 import com.nendo.argosy.ui.components.FooterHintItem
 import com.nendo.argosy.ui.components.LocalFrostedBackdrop
 import com.nendo.argosy.ui.components.rememberFrostedBackdrop
@@ -93,8 +99,12 @@ fun PresentationSlotContent(
     val artSource = com.nendo.argosy.ui.common.LocalImageCacheManager.current
         ?: manager?.imageCacheManager
     val frostedBackdrop = rememberFrostedBackdrop()
+    val overlayGlass = com.nendo.argosy.ui.components.rememberOverlayGlass()
+    val launcherChrome = remember { LauncherChrome() }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalFrostedBackdrop provides frostedBackdrop,
+        com.nendo.argosy.ui.components.LocalOverlayGlass provides overlayGlass,
+        LocalLauncherChrome provides launcherChrome,
         com.nendo.argosy.ui.common.LocalImageCacheManager provides artSource,
         com.nendo.argosy.ui.components.LocalOpenNowPlaying provides
             com.nendo.argosy.ui.components.nowplaying.rememberPresentationNowPlayingOpener(
@@ -150,7 +160,8 @@ private fun PresentationSlotBody(
     val dockPinnedHere = manager?.dockOnPresentation?.collectAsState()?.value == true
     val primaryOnHome = manager?.primaryOnHome?.collectAsState()?.value == true
     val drawsDock = dockPinnedHere && primaryOnHome &&
-        slot !is PresentationSlot.InGame && slot !is PresentationSlot.NavigationMenu
+        slot !is PresentationSlot.InGame && slot !is PresentationSlot.NavigationMenu &&
+        slot !is PresentationSlot.GridEditor
     var measuredDockHeight by remember { mutableStateOf(0.dp) }
     val sceneInset = hintsHeight + (if (drawsDock) measuredDockHeight else 0.dp)
     val recapBlur = maxOf(
@@ -166,20 +177,34 @@ private fun PresentationSlotBody(
         label = "presentationChrome"
     )
     Box(modifier = Modifier.fillMaxSize()) {
-        PresentationSlotScene(
-            slot = slot,
-            hintsHeight = sceneInset,
-            onVideoPlayingChange = { videoPlaying = it },
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (recapBlur > 0.dp) Modifier.blur(recapBlur) else Modifier)
-        )
+        val overlayGlass = com.nendo.argosy.ui.components.LocalOverlayGlass.current
+        val sceneModifier = Modifier
+            .fillMaxSize()
+            .then(if (recapBlur > 0.dp) Modifier.blur(recapBlur) else Modifier)
+        if (overlayGlass != null) {
+            com.nendo.argosy.ui.components.OverlayGlassHost(glass = overlayGlass, modifier = sceneModifier) {
+                PresentationSlotScene(
+                    slot = slot,
+                    hintsHeight = sceneInset,
+                    onVideoPlayingChange = { videoPlaying = it },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else {
+            PresentationSlotScene(
+                slot = slot,
+                hintsHeight = sceneInset,
+                onVideoPlayingChange = { videoPlaying = it },
+                modifier = sceneModifier
+            )
+        }
         if (slot !is PresentationSlot.InGame) {
             com.nendo.argosy.ui.components.SystemStatusBar(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(Dimens.spacingLg)
-                    .graphicsLayer { alpha = chromeAlpha }
+                    .graphicsLayer { alpha = chromeAlpha },
+                reservesCorners = setOf(NoticeCorner.TOP_END)
             )
             if (drawsHints) {
                 Box(
@@ -210,13 +235,19 @@ private fun PresentationSlotBody(
         }
         if (showsNotifications && manager != null) {
             val mutedKeys by manager.mutedNotificationKeys.collectAsState()
-            com.nendo.argosy.core.notification.NotificationHost(
-                manager = manager.notificationManager,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = hintsHeight),
-                mutedKeys = mutedKeys
-            )
+            val noticePreferences by manager.notificationManager.preferences.collectAsState()
+            OverlayCornerLayer(
+                requests = listOf(OverlayRequest(OverlayKind.NOTICES, noticePreferences.corner)),
+                modifier = Modifier.padding(bottom = hintsHeight)
+            ) { placements ->
+                placements[OverlayKind.NOTICES]?.let { placement ->
+                    com.nendo.argosy.core.notification.NotificationHost(
+                        manager = manager.notificationManager,
+                        placement = placement,
+                        mutedKeys = mutedKeys
+                    )
+                }
+            }
         }
     }
 }
@@ -302,6 +333,13 @@ private fun PresentationSlotScene(
                         ?.tapPresentation(PresentationTap(slot.owner, index))
                 }
             )
+            is PresentationSlot.GridEditor -> GridEditorPresentation(
+                chrome = slot.chrome,
+                bottomInset = hintsHeight,
+                onCommand = { command ->
+                    com.nendo.argosy.DualScreenManagerHolder.instance?.gridEditorChannel?.send(command)
+                }
+            )
             is PresentationSlot.InGame -> {
                 val manager = com.nendo.argosy.DualScreenManagerHolder.instance ?: return@Box
                 val bar = rememberInGameAppBarState()
@@ -325,7 +363,7 @@ private fun PresentationSlotScene(
 internal fun PresentationControlHints(hints: List<CompanionHint>) {
     val items = remember(hints) { hints.map { FooterHintItem(it.button, it.label) } }
     val forced = remember(hints) { hints.any { it.forced } }
-    FooterBarWithState(hints = items, forceVisible = forced)
+    HintClusterRowWithState(hints = items, remapped = forced)
 }
 
 private fun dashboardActions(manager: com.nendo.argosy.DualScreenManager) =
@@ -449,16 +487,13 @@ private fun PresentationDock(
             manager.appMenuRowsFor(manager.focusableDisplays())
         }
         var pinned by remember(packageName) { mutableStateOf(false) }
-        var hidden by remember(packageName) { mutableStateOf(false) }
         LaunchedEffect(packageName) {
             pinned = manager.isAppPinned(packageName)
-            hidden = manager.isAppHidden(packageName)
         }
         com.nendo.argosy.ui.components.AppLaunchMenu(
             appLabel = manager.appLabel(packageName),
             rows = rows,
             focusIndex = -1,
-            isAppHidden = hidden,
             isOnSecondaryHome = pinned,
             onSelect = { index ->
                 val row = rows.getOrNull(index)
@@ -485,19 +520,19 @@ private fun PlayShareSlot(slot: PresentationSlot.PlayShare) {
             Column {
                 Text(
                     text = slot.title,
-                    style = MaterialTheme.typography.displaySmall,
+                    style = LocalArgosyType.current.hero,
                     color = theme.textPrimary
                 )
                 Text(
                     text = slot.subtitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = theme.textDim
+                    style = LocalArgosyType.current.body,
+                    color = theme.textSecondary
                 )
             }
             Text(
                 text = slot.totalLabel,
-                style = MaterialTheme.typography.headlineSmall,
-                color = theme.focusAccent
+                style = LocalArgosyType.current.sectionTitle,
+                color = theme.accentInk
             )
         }
         slot.rows.chunked(PLAY_SHARE_COLUMNS).forEach { pair ->
@@ -518,7 +553,7 @@ private fun PlayShareCard(row: PlayShareRow, modifier: Modifier = Modifier) {
     val theme = LocalArgosyTheme.current
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(Dimens.radiusPanel))
+            .clip(RoundedCornerShape(Dimens.radiusContainer))
             .background(theme.surfaceRaised)
             .padding(Dimens.spacingMd),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
@@ -540,7 +575,7 @@ private fun PlayShareCard(row: PlayShareRow, modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .height(Dimens.timelineCoverHeight)
                         .aspectRatio(COVER_ASPECT)
-                        .clip(RoundedCornerShape(Dimens.radiusSm))
+                        .clip(RoundedCornerShape(Dimens.radiusSmall))
                         .background(theme.surfaceBase)
                 ) {
                     AsyncImage(
@@ -553,7 +588,7 @@ private fun PlayShareCard(row: PlayShareRow, modifier: Modifier = Modifier) {
             }
             Text(
                 text = row.label,
-                style = MaterialTheme.typography.titleMedium,
+                style = LocalArgosyType.current.row,
                 color = theme.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -561,13 +596,13 @@ private fun PlayShareCard(row: PlayShareRow, modifier: Modifier = Modifier) {
             )
             Text(
                 text = row.valueLabel,
-                style = MaterialTheme.typography.titleMedium,
+                style = LocalArgosyType.current.row,
                 color = theme.textPrimary
             )
             Text(
                 text = row.shareLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = theme.textDim
+                style = LocalArgosyType.current.fact,
+                color = theme.textSecondary
             )
         }
         Box(
@@ -597,7 +632,7 @@ private fun PlayShareCard(row: PlayShareRow, modifier: Modifier = Modifier) {
                             modifier = Modifier
                                 .height(Dimens.timelineCoverHeight)
                                 .aspectRatio(COVER_ASPECT)
-                                .clip(RoundedCornerShape(Dimens.radiusSm))
+                                .clip(RoundedCornerShape(Dimens.radiusSmall))
                                 .background(theme.surfaceBase)
                         ) {
                             AsyncImage(
@@ -610,15 +645,15 @@ private fun PlayShareCard(row: PlayShareRow, modifier: Modifier = Modifier) {
                         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
                             Text(
                                 text = game.title,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = LocalArgosyType.current.body,
                                 color = theme.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = game.detail,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = theme.textDim
+                                style = LocalArgosyType.current.caption,
+                                color = theme.textSecondary
                             )
                         }
                     }
@@ -652,14 +687,14 @@ private fun PlayTimelineSlot(slot: PresentationSlot.PlayTimeline) {
         ) {
             Text(
                 text = slot.dayLabel,
-                style = MaterialTheme.typography.displaySmall,
+                style = LocalArgosyType.current.hero,
                 color = theme.textPrimary
             )
             slot.dayTotal?.let {
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = theme.focusAccent
+                    style = LocalArgosyType.current.sectionTitle,
+                    color = theme.accentInk
                 )
             }
         }
@@ -694,7 +729,7 @@ private fun PlayTimelineSlot(slot: PresentationSlot.PlayTimeline) {
                                         .fillMaxSize()
                                         .clip(CircleShape)
                                         .background(theme.surfaceBase)
-                                        .border(Dimens.borderMedium, theme.focusAccent, CircleShape)
+                                        .border(Dimens.borderMedium, theme.accent, CircleShape)
                                 )
                             }
                             if (dot.hasActivity) {
@@ -708,8 +743,8 @@ private fun PlayTimelineSlot(slot: PresentationSlot.PlayTimeline) {
                         }
                         Text(
                             text = dot.label.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = theme.textDim
+                            style = LocalArgosyType.current.caption,
+                            color = theme.textSecondary
                         )
                     }
                 }
@@ -765,7 +800,7 @@ private fun PlayTimelineSlot(slot: PresentationSlot.PlayTimeline) {
                 modifier = Modifier
                     .offset { IntOffset(cardStartPx, with(density) { stemHeight.roundToPx() }) }
                     .width(cardWidth)
-                    .clip(RoundedCornerShape(Dimens.radiusPanel))
+                    .clip(RoundedCornerShape(Dimens.radiusContainer))
                     .background(theme.surfaceRaised)
             ) {
                 items(slot.games, key = { it.gameId }) { game ->
@@ -780,26 +815,26 @@ private fun PlayTimelineSlot(slot: PresentationSlot.PlayTimeline) {
                             modifier = Modifier
                                 .height(Dimens.timelineCoverHeight)
                                 .aspectRatio(COVER_ASPECT)
-                                .clip(RoundedCornerShape(Dimens.radiusSm))
+                                .clip(RoundedCornerShape(Dimens.radiusSmall))
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = game.title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = LocalArgosyType.current.row,
                                 color = theme.textPrimary
                             )
                             game.subtitle?.let {
                                 Text(
                                     text = it,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = theme.textDim
+                                    style = LocalArgosyType.current.fact,
+                                    color = theme.textSecondary
                                 )
                             }
                         }
                         Text(
                             text = game.detail,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = theme.textDim
+                            style = LocalArgosyType.current.row,
+                            color = theme.textSecondary
                         )
                     }
                 }
@@ -817,14 +852,14 @@ private fun BreakdownSlot(slot: PresentationSlot.Breakdown) {
     ) {
         Text(
             text = slot.title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = LocalArgosyType.current.screenTitle,
             color = theme.textPrimary
         )
         slot.subtitle?.let {
             Text(
                 text = it,
-                style = MaterialTheme.typography.titleSmall,
-                color = theme.textDim
+                style = LocalArgosyType.current.body,
+                color = theme.textSecondary
             )
         }
         slot.rows.forEach { row ->
@@ -835,13 +870,13 @@ private fun BreakdownSlot(slot: PresentationSlot.Breakdown) {
                 ) {
                     Text(
                         text = row.label,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = LocalArgosyType.current.row,
                         color = theme.textPrimary
                     )
                     Text(
                         text = row.value,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = theme.textDim
+                        style = LocalArgosyType.current.row,
+                        color = theme.textSecondary
                     )
                 }
                 val barShape = RoundedCornerShape(ComponentDefaults.VolumeMeter.radius.dp)
@@ -874,7 +909,7 @@ private fun PlayTimeSlot(slot: PresentationSlot.PlayTime) {
     ) {
         Text(
             text = slot.dateLabel ?: slot.sectionLabel,
-            style = MaterialTheme.typography.titleMedium,
+            style = LocalArgosyType.current.row,
             color = theme.textPrimary
         )
         LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
@@ -882,13 +917,13 @@ private fun PlayTimeSlot(slot: PresentationSlot.PlayTime) {
                 Column {
                     Text(
                         text = game.title,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = LocalArgosyType.current.body,
                         color = theme.textPrimary
                     )
                     Text(
                         text = game.detail,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = theme.textDim
+                        style = LocalArgosyType.current.caption,
+                        color = theme.textSecondary
                     )
                 }
             }

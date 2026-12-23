@@ -5,14 +5,18 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Upsert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.nendo.argosy.data.local.entity.GameCategoryInfo
 import com.nendo.argosy.data.local.entity.GameEntity
 import com.nendo.argosy.data.local.entity.GameGroupMemberRow
 import com.nendo.argosy.data.local.entity.GameListItem
 import com.nendo.argosy.data.local.entity.GameSiblingRow
+import com.nendo.argosy.data.local.entity.LocalFileRow
+import com.nendo.argosy.data.local.entity.MissingLocalGame
 import com.nendo.argosy.data.model.FileOrigin
 import com.nendo.argosy.data.model.GameSource
+import com.nendo.argosy.data.model.LocalMetadataCodes
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
@@ -21,8 +25,13 @@ const val SHOWCASE_COVER_LIMIT = 250
 internal const val INSTALLED_SQL =
     "(localPath IS NOT NULL OR (steamLauncher IS NOT NULL AND steamLauncher != '${GameEntity.LAUNCHER_UNSPECIFIED}'))"
 
+internal const val PLAYABLE_IN_PEANUTS_SQL = "playableInPeanuts = 1"
+
+internal const val INSTALLED_OR_BUILT_SQL = "($INSTALLED_SQL OR $PLAYABLE_IN_PEANUTS_SQL)"
+
 internal const val OWNERSHIP_TIER_SQL =
-    "CASE WHEN $INSTALLED_SQL AND isFavorite = 1 THEN 0 WHEN $INSTALLED_SQL THEN 1 WHEN isFavorite = 1 THEN 2 ELSE 3 END"
+    "CASE WHEN $INSTALLED_OR_BUILT_SQL AND isFavorite = 1 THEN 0 WHEN $INSTALLED_OR_BUILT_SQL THEN 1 " +
+        "WHEN isFavorite = 1 THEN 2 ELSE 3 END"
 
 internal const val ENABLED_PLATFORM_SQL =
     "EXISTS (SELECT 1 FROM platforms WHERE platforms.id = games.platformId AND $PLATFORM_ENABLED_SQL)"
@@ -31,34 +40,135 @@ internal const val HIDDEN_FOR_OWNER_SQL =
     "EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id " +
         "AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))"
 
+internal const val LOCAL_FILE_MISSING_SQL = "(source = 'LOCAL_ONLY' AND hasFileOnDisk = 0)"
+
 internal const val NOT_HIDDEN_SQL = "NOT $HIDDEN_FOR_OWNER_SQL"
 
+internal const val LISTED_SQL = "$NOT_HIDDEN_SQL AND NOT $LOCAL_FILE_MISSING_SQL"
+
+internal const val LOCAL_METADATA_CHAIN_WRITABLE_SQL =
+    "source = 'LOCAL_ONLY' AND (metadataState IS NULL OR metadataState != ${LocalMetadataCodes.MANUAL})"
+
+private const val LOCAL_METADATA_FIELD_SQL =
+    "title = COALESCE(:title, title), " +
+        "sortTitle = COALESCE(:sortTitle, sortTitle), searchTitle = COALESCE(:searchTitle, searchTitle), " +
+        "igdbId = CASE WHEN :replace THEN :igdbId ELSE COALESCE(:igdbId, igdbId) END, " +
+        "raId = CASE WHEN :replace THEN :raId ELSE COALESCE(:raId, raId) END, " +
+        "hasheousId = CASE WHEN :replace THEN :hasheousId ELSE COALESCE(:hasheousId, hasheousId) END, " +
+        "description = CASE WHEN :replace THEN :description ELSE COALESCE(:description, description) END, " +
+        "developer = CASE WHEN :replace THEN :developer ELSE COALESCE(:developer, developer) END, " +
+        "publisher = CASE WHEN :replace THEN :publisher ELSE COALESCE(:publisher, publisher) END, " +
+        "releaseYear = CASE WHEN :replace THEN :releaseYear ELSE COALESCE(:releaseYear, releaseYear) END, " +
+        "genre = CASE WHEN :replace THEN :genre ELSE COALESCE(:genre, genre) END, " +
+        "genres = CASE WHEN :replace THEN :genres ELSE COALESCE(:genres, genres) END, " +
+        "franchises = CASE WHEN :replace THEN :franchises ELSE COALESCE(:franchises, franchises) END, " +
+        "gameModes = CASE WHEN :replace THEN :gameModes ELSE COALESCE(:gameModes, gameModes) END, " +
+        "alternativeNames = CASE WHEN :replace THEN :alternativeNames " +
+        "ELSE COALESCE(:alternativeNames, alternativeNames) END, " +
+        "rating = CASE WHEN :replace THEN :rating ELSE COALESCE(:rating, rating) END, " +
+        "isIdentified = 1"
+
+private const val TWIN_GAME_SQL = "FROM games f WHERE f.id = :fromGameId"
+
+private const val TWIN_OVERLAY_SQL =
+    "FROM game_user_overlay f WHERE f.gameId = :fromGameId AND f.ownerUserId = game_user_overlay.ownerUserId"
+
+private const val TWIN_ACHIEVEMENT_SQL =
+    "FROM achievements f WHERE f.gameId = :fromGameId " +
+        "AND f.raId = achievements.raId AND f.ownerUserId = achievements.ownerUserId"
+
+private const val TWIN_USER_COLUMNS_MERGE_SQL =
+    "isFavorite = MAX(isFavorite, (SELECT f.isFavorite $TWIN_GAME_SQL)), " +
+        "backlogged = MAX(backlogged, (SELECT f.backlogged $TWIN_GAME_SQL)), " +
+        "nowPlaying = MAX(nowPlaying, (SELECT f.nowPlaying $TWIN_GAME_SQL)), " +
+        "perGameSettingsEnabled = MAX(perGameSettingsEnabled, (SELECT f.perGameSettingsEnabled $TWIN_GAME_SQL)), " +
+        "perGameControlsEnabled = MAX(perGameControlsEnabled, (SELECT f.perGameControlsEnabled $TWIN_GAME_SQL)), " +
+        "userRating = CASE WHEN userRating > 0 THEN userRating ELSE (SELECT f.userRating $TWIN_GAME_SQL) END, " +
+        "userDifficulty = CASE WHEN userDifficulty > 0 THEN userDifficulty " +
+        "ELSE (SELECT f.userDifficulty $TWIN_GAME_SQL) END, " +
+        "completion = CASE WHEN completion > 0 THEN completion ELSE (SELECT f.completion $TWIN_GAME_SQL) END, " +
+        "status = COALESCE(status, (SELECT f.status $TWIN_GAME_SQL)), " +
+        "playCount = MAX(playCount, (SELECT f.playCount $TWIN_GAME_SQL)), " +
+        "playTimeMinutes = MAX(playTimeMinutes, (SELECT f.playTimeMinutes $TWIN_GAME_SQL)), " +
+        "earnedAchievementCount = MAX(earnedAchievementCount, (SELECT f.earnedAchievementCount $TWIN_GAME_SQL)), " +
+        "lastPlayed = MAX(COALESCE(lastPlayed, (SELECT f.lastPlayed $TWIN_GAME_SQL)), " +
+        "COALESCE((SELECT f.lastPlayed $TWIN_GAME_SQL), lastPlayed))"
+
+private const val TWIN_OVERLAY_MERGE_SQL =
+    "isFavorite = MAX(isFavorite, (SELECT f.isFavorite $TWIN_OVERLAY_SQL)), " +
+        "backlogged = MAX(backlogged, (SELECT f.backlogged $TWIN_OVERLAY_SQL)), " +
+        "nowPlaying = MAX(nowPlaying, (SELECT f.nowPlaying $TWIN_OVERLAY_SQL)), " +
+        "userRating = CASE WHEN userRating > 0 THEN userRating ELSE (SELECT f.userRating $TWIN_OVERLAY_SQL) END, " +
+        "userDifficulty = CASE WHEN userDifficulty > 0 THEN userDifficulty " +
+        "ELSE (SELECT f.userDifficulty $TWIN_OVERLAY_SQL) END, " +
+        "completion = CASE WHEN completion > 0 THEN completion ELSE (SELECT f.completion $TWIN_OVERLAY_SQL) END, " +
+        "status = COALESCE(status, (SELECT f.status $TWIN_OVERLAY_SQL)), " +
+        "playCount = MAX(playCount, (SELECT f.playCount $TWIN_OVERLAY_SQL)), " +
+        "playTimeMinutes = MAX(playTimeMinutes, (SELECT f.playTimeMinutes $TWIN_OVERLAY_SQL)), " +
+        "earnedAchievementCount = MAX(earnedAchievementCount, (SELECT f.earnedAchievementCount $TWIN_OVERLAY_SQL)), " +
+        "lastPlayed = MAX(COALESCE(lastPlayed, (SELECT f.lastPlayed $TWIN_OVERLAY_SQL)), " +
+        "COALESCE((SELECT f.lastPlayed $TWIN_OVERLAY_SQL), lastPlayed))"
+
+private const val TWIN_ACHIEVEMENT_MERGE_SQL =
+    "unlockedAt = MIN(COALESCE(unlockedAt, (SELECT f.unlockedAt $TWIN_ACHIEVEMENT_SQL)), " +
+        "COALESCE((SELECT f.unlockedAt $TWIN_ACHIEVEMENT_SQL), unlockedAt)), " +
+        "unlockedHardcoreAt = MIN(COALESCE(unlockedHardcoreAt, (SELECT f.unlockedHardcoreAt $TWIN_ACHIEVEMENT_SQL)), " +
+        "COALESCE((SELECT f.unlockedHardcoreAt $TWIN_ACHIEVEMENT_SQL), unlockedHardcoreAt)), " +
+        "socialSharedAt = MIN(COALESCE(socialSharedAt, (SELECT f.socialSharedAt $TWIN_ACHIEVEMENT_SQL)), " +
+        "COALESCE((SELECT f.socialSharedAt $TWIN_ACHIEVEMENT_SQL), socialSharedAt))"
+
+private const val HOLDS_UNMOVED_ROWS_SQL =
+    "SELECT EXISTS(SELECT 1 FROM download_queue WHERE gameId = :gameId " +
+        "AND state NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')) " +
+        "OR EXISTS(SELECT 1 FROM pending_sync_queue WHERE gameId = :gameId " +
+        "AND syncType IN ('SAVE_FILE', 'SAVE_STATE')) " +
+        "OR EXISTS(SELECT 1 FROM save_cache WHERE gameId = :gameId) " +
+        "OR EXISTS(SELECT 1 FROM save_sync WHERE gameId = :gameId) " +
+        "OR EXISTS(SELECT 1 FROM save_channels WHERE gameId = :gameId) " +
+        "OR EXISTS(SELECT 1 FROM snapshot_channels WHERE gameId = :gameId) " +
+        "OR EXISTS(SELECT 1 FROM pending_conflicts WHERE gameId = :gameId) " +
+        "OR EXISTS(SELECT 1 FROM save_ownership WHERE gameId = :gameId) " +
+        "OR EXISTS(SELECT 1 FROM state_cache WHERE gameId = :gameId) " +
+        "OR EXISTS(SELECT 1 FROM state_ownership WHERE gameId = :gameId) " +
+        "OR EXISTS(SELECT 1 FROM state_tombstones WHERE gameId = :gameId)"
+
 internal const val PLAYABLE_SOURCE_SQL =
-    "(source = 'LOCAL_ONLY' OR source = 'ROMM_SYNCED' OR source = 'STEAM' OR source = 'ANDROID_APP') " +
-        "AND (source != 'STEAM' OR localPath IS NOT NULL OR (steamLauncher IS NOT NULL AND steamLauncher != 'native'))"
+    "(((source = 'LOCAL_ONLY' OR source = 'ROMM_SYNCED' OR source = 'STEAM' OR source = 'ANDROID_APP') " +
+        "AND (source != 'STEAM' OR localPath IS NOT NULL OR (steamLauncher IS NOT NULL AND steamLauncher != 'native'))) " +
+        "OR $PLAYABLE_IN_PEANUTS_SQL)"
+
+internal const val LIBRARY_LINK_CANDIDATE_SCOPE_SQL =
+    "FROM games WHERE ((:source = 'HIDDEN') = $HIDDEN_FOR_OWNER_SQL) " +
+        "AND (:platformCount = 0 OR $LISTED_SYSTEM_PLATFORMS_SQL) " +
+        "AND (:source != 'FAVORITES' OR isFavorite = 1) " +
+        "AND (:source != 'PLAYABLE' OR $PLAYABLE_SOURCE_SQL) " +
+        "AND NOT $LOCAL_FILE_MISSING_SQL " +
+        "AND $ENABLED_PLATFORM_SQL " +
+        "ORDER BY sortTitle ASC"
 
 internal const val GAME_LIST_COLUMNS =
     "id, platformId, platformSlug, title, sortTitle, localPath, source, isFavorite, " +
         "$HIDDEN_FOR_OWNER_SQL AS isHidden, " +
         "isMultiDisc, rommId, steamAppId, packageName, steamLauncher, playCount, playTimeMinutes, " +
         "lastPlayed, genre, players, rating, userRating, userDifficulty, releaseYear, addedAt, " +
-        "achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec"
+        "achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec, " +
+        "playableInPeanuts"
 
-internal const val ALL_LIST_SCOPE_SQL = "isGroupVisible = 1 AND $NOT_HIDDEN_SQL AND $ENABLED_PLATFORM_SQL"
+internal const val ALL_LIST_SCOPE_SQL = "isGroupVisible = 1 AND $LISTED_SQL AND $ENABLED_PLATFORM_SQL"
 
 internal const val PLAYABLE_LIST_SCOPE_SQL =
-    "isGroupVisible = 1 AND $NOT_HIDDEN_SQL AND $PLAYABLE_SOURCE_SQL AND $ENABLED_PLATFORM_SQL"
+    "isGroupVisible = 1 AND $LISTED_SQL AND $PLAYABLE_SOURCE_SQL AND $ENABLED_PLATFORM_SQL"
 
-internal const val FAVORITES_LIST_SCOPE_SQL = "isFavorite = 1 AND $NOT_HIDDEN_SQL AND $ENABLED_PLATFORM_SQL"
+internal const val FAVORITES_LIST_SCOPE_SQL = "isFavorite = 1 AND $LISTED_SQL AND $ENABLED_PLATFORM_SQL"
 
-internal const val PLATFORM_LIST_SCOPE_SQL = "platformId = :platformId AND isGroupVisible = 1 AND $NOT_HIDDEN_SQL"
+internal const val PLATFORM_LIST_SCOPE_SQL = "$LISTED_SYSTEM_PLATFORM_SQL AND isGroupVisible = 1 AND $LISTED_SQL"
 
 internal const val PLATFORM_PLAYABLE_LIST_SCOPE_SQL =
-    "platformId = :platformId AND isGroupVisible = 1 AND $NOT_HIDDEN_SQL AND $PLAYABLE_SOURCE_SQL"
+    "$LISTED_SYSTEM_PLATFORM_SQL AND isGroupVisible = 1 AND $LISTED_SQL AND $PLAYABLE_SOURCE_SQL"
 
-internal const val PLATFORM_FAVORITES_LIST_SCOPE_SQL = "platformId = :platformId AND isFavorite = 1 AND $NOT_HIDDEN_SQL"
+internal const val PLATFORM_FAVORITES_LIST_SCOPE_SQL = "$LISTED_SYSTEM_PLATFORM_SQL AND isFavorite = 1 AND $LISTED_SQL"
 
-internal const val CATEGORY_SCOPE_SQL = "$NOT_HIDDEN_SQL AND $ENABLED_PLATFORM_SQL"
+internal const val CATEGORY_SCOPE_SQL = "$LISTED_SQL AND $ENABLED_PLATFORM_SQL"
 
 internal const val REGION_SCOPE_SQL = "regions IS NOT NULL AND regions != ''"
 
@@ -101,7 +211,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE platformId = :platformId
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY sortTitle ASC
     """)
     fun observeByPlatform(platformId: Long, ownerUserId: Long?): Flow<List<GameEntity>>
@@ -109,7 +219,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE platformId = :platformId
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY
             CASE
                 WHEN $INSTALLED_SQL AND isFavorite = 1 THEN 0
@@ -128,16 +238,11 @@ interface GameDao {
 
     @Query("""
         SELECT * FROM games
-        WHERE platformId = :platformId
+        WHERE $LISTED_SYSTEM_PLATFORM_SQL
         AND isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY
-            CASE
-                WHEN $INSTALLED_SQL AND isFavorite = 1 THEN 0
-                WHEN $INSTALLED_SQL THEN 1
-                WHEN isFavorite = 1 THEN 2
-                ELSE 3
-            END,
+            $OWNERSHIP_TIER_SQL,
             CASE WHEN lastPlayed IS NULL THEN 1 ELSE 0 END,
             lastPlayed DESC,
             CASE WHEN rating IS NULL THEN 1 ELSE 0 END,
@@ -145,20 +250,19 @@ interface GameDao {
             sortTitle ASC
         LIMIT :limit
     """)
-    suspend fun getByPlatformSorted(platformId: Long, ownerUserId: Long?, limit: Int = 20): List<GameEntity>
+    suspend fun getByPlatformSorted(
+        platformId: Long,
+        ownerUserId: Long?,
+        limit: Int = 20
+    ): List<GameEntity>
 
     @Query("""
         SELECT * FROM games
-        WHERE platformId = :platformId
+        WHERE $LISTED_SYSTEM_PLATFORM_SQL
         AND isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY
-            CASE
-                WHEN $INSTALLED_SQL AND isFavorite = 1 THEN 0
-                WHEN $INSTALLED_SQL THEN 1
-                WHEN isFavorite = 1 THEN 2
-                ELSE 3
-            END,
+            $OWNERSHIP_TIER_SQL,
             CASE WHEN upper(substr(sortTitle, 1, 1)) BETWEEN 'A' AND 'Z' THEN 1 ELSE 0 END,
             sortTitle COLLATE NOCASE ASC,
             id ASC
@@ -173,35 +277,35 @@ interface GameDao {
 
     @Query("""
         SELECT * FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         ORDER BY sortTitle ASC
     """)
     fun observeAll(ownerUserId: Long?): Flow<List<GameEntity>>
 
     @Query("""
         SELECT * FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         ORDER BY sortTitle ASC
     """)
     suspend fun getAllSortedByTitle(ownerUserId: Long?): List<GameEntity>
 
     @Query("""
         SELECT id FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         ORDER BY sortTitle ASC
     """)
     suspend fun getAllSortedByTitleIds(ownerUserId: Long?): List<Long>
 
     @Query("""
         SELECT * FROM games
-        WHERE EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $HIDDEN_FOR_OWNER_SQL AND NOT $LOCAL_FILE_MISSING_SQL
         ORDER BY sortTitle ASC
     """)
     suspend fun getHiddenSortedByTitle(ownerUserId: Long?): List<GameEntity>
 
     @Query("""
         SELECT id FROM games
-        WHERE EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $HIDDEN_FOR_OWNER_SQL AND NOT $LOCAL_FILE_MISSING_SQL
         ORDER BY sortTitle ASC
     """)
     suspend fun getHiddenSortedByTitleIds(ownerUserId: Long?): List<Long>
@@ -209,7 +313,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE source = :source
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY sortTitle ASC
     """)
     fun observeBySource(source: GameSource, ownerUserId: Long?): Flow<List<GameEntity>>
@@ -217,7 +321,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE isFavorite = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY (source = 'ROMM_REMOTE') ASC, sortTitle ASC
     """)
     fun observeFavorites(ownerUserId: Long?): Flow<List<GameEntity>>
@@ -233,10 +337,11 @@ interface GameDao {
                EXISTS(SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId)) AS isHidden,
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher, playCount, playTimeMinutes,
                lastPlayed, genre, players, rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
         WHERE source = :source
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY sortTitle ASC
     """)
     fun observeBySourceList(source: GameSource, ownerUserId: Long?): Flow<List<GameListItem>>
@@ -252,8 +357,10 @@ interface GameDao {
                EXISTS(SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId)) AS isHidden,
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher, playCount, playTimeMinutes,
                lastPlayed, genre, players, rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
+        WHERE NOT $LOCAL_FILE_MISSING_SQL
         ORDER BY sortTitle ASC
     """)
     fun observeAllListIncludingHidden(ownerUserId: Long?): Flow<List<GameListItem>>
@@ -263,11 +370,13 @@ interface GameDao {
                EXISTS(SELECT 1 FROM user_roms_hidden h WHERE h.gameId = g.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId)) AS isHidden,
                g.isMultiDisc, g.rommId, g.steamAppId, g.packageName, g.steamLauncher, g.playCount, g.playTimeMinutes,
                g.lastPlayed, g.genre, g.players, g.rating, g.userRating, g.userDifficulty, g.releaseYear, g.addedAt,
-               g.achievementCount, g.earnedAchievementCount, g.completion, g.status, g.developer, g.igdbId, g.timeToBeatMainSec
+               g.achievementCount, g.earnedAchievementCount, g.completion, g.status, g.developer, g.igdbId, g.timeToBeatMainSec,
+               g.playableInPeanuts
         FROM games g
         INNER JOIN platforms p ON g.platformId = p.id
         WHERE p.syncEnabled = 1
         AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = g.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND NOT $LOCAL_FILE_MISSING_SQL
         ORDER BY g.sortTitle ASC
     """)
     fun observeSyncEnabledGames(ownerUserId: Long?): Flow<List<GameListItem>>
@@ -278,6 +387,7 @@ interface GameDao {
         INNER JOIN platforms p ON g.platformId = p.id
         WHERE p.syncEnabled = 1
         AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = g.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND NOT $LOCAL_FILE_MISSING_SQL
         ORDER BY g.sortTitle ASC
     """)
     fun observeSyncEnabledGamesFull(ownerUserId: Long?): Flow<List<GameEntity>>
@@ -288,15 +398,28 @@ interface GameDao {
         INNER JOIN platforms p ON g.platformId = p.id
         WHERE p.syncEnabled = 1
         AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = g.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND NOT $LOCAL_FILE_MISSING_SQL
     """)
     suspend fun getSyncEnabledGamesForCategories(ownerUserId: Long?): List<GameCategoryInfo>
 
     @Query("SELECT id, platformId, platformSlug, source, fileOrigin, localPath FROM games WHERE localPath IS NOT NULL")
     suspend fun getGamesWithLocalPathInfo(): List<GameLocalPathInfo>
 
+    @Query("SELECT id FROM games WHERE localPath IS NOT NULL AND fileOrigin = 'ROMM_DOWNLOAD' AND source != 'LOCAL_ONLY' ORDER BY id")
+    suspend fun getRommDownloadedGameIds(): List<Long>
+
+    @Query("""
+        SELECT id AS gameId, localPath AS path FROM games WHERE localPath IS NOT NULL
+        UNION ALL SELECT id AS gameId, m3uPath AS path FROM games WHERE m3uPath IS NOT NULL
+        UNION ALL SELECT gameId, localPath AS path FROM game_files WHERE localPath IS NOT NULL
+        UNION ALL SELECT gameId, m3uPath AS path FROM game_files WHERE m3uPath IS NOT NULL
+        UNION ALL SELECT gameId, localPath AS path FROM game_discs WHERE localPath IS NOT NULL
+    """)
+    suspend fun getAllRomPathOwners(): List<com.nendo.argosy.data.local.entity.RomPathOwnerRow>
+
     @Query("""
         SELECT id, platformId, localPath FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
     """)
     suspend fun getAllStorageInfo(ownerUserId: Long?): List<GameStorageInfo>
 
@@ -305,9 +428,11 @@ interface GameDao {
                EXISTS(SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId)) AS isHidden,
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher, playCount, playTimeMinutes,
                lastPlayed, genre, players, rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
         WHERE platformId = :platformId
+        AND NOT $LOCAL_FILE_MISSING_SQL
         ORDER BY sortTitle ASC
     """)
     fun observeByPlatformListIncludingHidden(platformId: Long, ownerUserId: Long?): Flow<List<GameListItem>>
@@ -317,9 +442,11 @@ interface GameDao {
                EXISTS(SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId)) AS isHidden,
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher, playCount, playTimeMinutes,
                lastPlayed, genre, players, rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
         WHERE isFavorite = 1
+        AND NOT $LOCAL_FILE_MISSING_SQL
         ORDER BY (source = 'ROMM_REMOTE') ASC, sortTitle ASC
     """)
     fun observeFavoritesListIncludingHidden(ownerUserId: Long?): Flow<List<GameListItem>>
@@ -329,9 +456,10 @@ interface GameDao {
                EXISTS(SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId)) AS isHidden,
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher, playCount, playTimeMinutes,
                lastPlayed, genre, players, rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
-        WHERE EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $HIDDEN_FOR_OWNER_SQL AND NOT $LOCAL_FILE_MISSING_SQL
         AND $ENABLED_PLATFORM_SQL
         ORDER BY sortTitle ASC
     """)
@@ -342,10 +470,11 @@ interface GameDao {
                EXISTS(SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId)) AS isHidden,
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher, playCount, playTimeMinutes,
                lastPlayed, genre, players, rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
-        WHERE platformId = :platformId
-        AND EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SYSTEM_PLATFORM_SQL
+        AND $HIDDEN_FOR_OWNER_SQL AND NOT $LOCAL_FILE_MISSING_SQL
         ORDER BY sortTitle ASC
     """)
     fun observeHiddenByPlatformList(platformId: Long, ownerUserId: Long?): Flow<List<GameListItem>>
@@ -359,7 +488,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE isFavorite = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND $ENABLED_PLATFORM_SQL
         ORDER BY (source = 'ROMM_REMOTE') ASC, sortTitle ASC
     """)
@@ -368,7 +497,7 @@ interface GameDao {
     @Query("""
         SELECT id FROM games
         WHERE isFavorite = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND $ENABLED_PLATFORM_SQL
         ORDER BY (source = 'ROMM_REMOTE') ASC, sortTitle ASC
     """)
@@ -380,7 +509,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE lastPlayed IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND $ENABLED_PLATFORM_SQL
         ORDER BY lastPlayed DESC LIMIT :limit
     """)
@@ -389,7 +518,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE lastPlayed IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND $ENABLED_PLATFORM_SQL
         ORDER BY lastPlayed DESC LIMIT :limit
     """)
@@ -399,7 +528,7 @@ interface GameDao {
         SELECT * FROM games
         WHERE playTimeMinutes > 0
         AND lastPlayed IS NOT NULL AND lastPlayed < :cutoff
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND $ENABLED_PLATFORM_SQL
         ORDER BY lastPlayed DESC LIMIT :limit
     """)
@@ -412,7 +541,7 @@ interface GameDao {
         AND (timeToBeatMainSec - playTimeMinutes * 60) <= :maxRemainingSec
         AND completion < 100
         AND (status IS NULL OR status NOT IN ('finished', 'completed_100', 'retired'))
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND $ENABLED_PLATFORM_SQL
         ORDER BY (timeToBeatMainSec - playTimeMinutes * 60) ASC LIMIT :limit
     """)
@@ -421,16 +550,16 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE igdbId IN (:igdbIds)
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND $ENABLED_PLATFORM_SQL
     """)
     suspend fun getByIgdbIds(igdbIds: List<Long>, ownerUserId: Long?): List<GameEntity>
 
     @Query("""
         SELECT * FROM games
-        WHERE platformId = :platformId
+        WHERE $LISTED_SYSTEM_PLATFORM_SQL
         AND isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY
             $OWNERSHIP_TIER_SQL,
             CASE WHEN lastPlayed IS NULL THEN 1 ELSE 0 END,
@@ -440,7 +569,11 @@ interface GameDao {
             sortTitle ASC
         LIMIT :limit
     """)
-    suspend fun getPlatformLeadOrdered(platformId: Long, ownerUserId: Long?, limit: Int): List<GameEntity>
+    suspend fun getPlatformLeadOrdered(
+        platformId: Long,
+        ownerUserId: Long?,
+        limit: Int
+    ): List<GameEntity>
 
     /**
      * Newly added games, narrowed to what can be launched only when [installedOnly] asks for it.
@@ -449,13 +582,14 @@ interface GameDao {
      */
     @Query("""
         SELECT * FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         AND lastPlayed IS NULL
         AND addedAt > :threshold
         AND $ENABLED_PLATFORM_SQL
         AND (:installedOnly = 0
             OR localPath IS NOT NULL OR source = 'ANDROID_APP'
-            OR (source = 'STEAM' AND steamLauncher IS NOT NULL AND steamLauncher != 'native'))
+            OR (source = 'STEAM' AND steamLauncher IS NOT NULL AND steamLauncher != 'native')
+            OR $PLAYABLE_IN_PEANUTS_SQL)
         ORDER BY addedAt DESC
         LIMIT :limit
     """)
@@ -491,6 +625,9 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE steamAppId = :steamAppId")
     suspend fun getBySteamAppId(steamAppId: Long): GameEntity?
 
+    @Query("SELECT * FROM games WHERE source = 'STEAM' AND steamAppId = :steamAppId ORDER BY id LIMIT 1")
+    suspend fun getSteamGameByAppId(steamAppId: Long): GameEntity?
+
     @Query(
         """
         UPDATE games SET source = 'STEAM'
@@ -522,14 +659,24 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE localPath = :path")
     suspend fun getByPath(path: String): GameEntity?
 
-    @Query("SELECT * FROM games WHERE sortTitle = :sortTitle AND platformId = :platformId LIMIT 1")
-    suspend fun getBySortTitleAndPlatform(sortTitle: String, platformId: Long): GameEntity?
+    @Query("SELECT * FROM games WHERE sortTitle = :sortTitle AND platformId = :platformId")
+    suspend fun getAllBySortTitleAndPlatform(sortTitle: String, platformId: Long): List<GameEntity>
+
+    @Query(
+        "SELECT * FROM games WHERE sortTitle = :sortTitle AND platformId IN (:platformIds) " +
+            "AND localPath IS NULL AND source IN (:sources)"
+    )
+    suspend fun getFilelessBySortTitle(
+        sortTitle: String,
+        platformIds: List<Long>,
+        sources: List<GameSource>
+    ): List<GameEntity>
 
     @Query("""
         SELECT * FROM games
         WHERE searchTitle LIKE '%' || :query || '%'
         AND isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND $ENABLED_PLATFORM_SQL
         ORDER BY sortTitle ASC
     """)
@@ -628,8 +775,275 @@ interface GameDao {
     @Query("UPDATE games SET localPath = :path WHERE id = :gameId")
     suspend fun relocateLocalPath(gameId: Long, path: String)
 
+    @Query(
+        "SELECT id FROM games WHERE source = 'LOCAL_ONLY' " +
+            "AND metadataState = ${LocalMetadataCodes.PENDING} ORDER BY id"
+    )
+    suspend fun getPendingLocalMetadataIds(): List<Long>
+
+    @Query("SELECT id FROM games WHERE $LOCAL_METADATA_CHAIN_WRITABLE_SQL AND hasFileOnDisk = 1 ORDER BY id")
+    suspend fun getRematchLocalMetadataIds(): List<Long>
+
+    @Query(
+        "UPDATE games SET metadataState = ${LocalMetadataCodes.PENDING} " +
+            "WHERE source = 'LOCAL_ONLY' AND hasFileOnDisk = 1 AND metadataState IN (:codes)"
+    )
+    suspend fun requeueLocalMetadata(codes: List<Int>): Int
+
+    @Query("SELECT id, platformId, localPath, hasFileOnDisk FROM games WHERE source = 'LOCAL_ONLY'")
+    suspend fun getLocalFileRows(): List<LocalFileRow>
+
+    @Query("UPDATE games SET hasFileOnDisk = :present WHERE source = 'LOCAL_ONLY' AND id IN (:ids)")
+    suspend fun setLocalFilePresent(ids: List<Long>, present: Boolean): Int
+
+    @Query("""
+        SELECT g.id, g.title, g.platformId, g.platformSlug, p.name AS platformName, g.localPath,
+               g.crcHash, g.md5Hash, g.sha1Hash
+        FROM games g INNER JOIN platforms p ON p.id = g.platformId
+        WHERE $LOCAL_FILE_MISSING_SQL
+        ORDER BY g.sortTitle ASC
+    """)
+    fun observeMissingLocalGames(): Flow<List<MissingLocalGame>>
+
+    @Query("""
+        SELECT g.id, g.title, g.platformId, g.platformSlug, p.name AS platformName, g.localPath,
+               g.crcHash, g.md5Hash, g.sha1Hash
+        FROM games g INNER JOIN platforms p ON p.id = g.platformId
+        WHERE g.id = :gameId AND $LOCAL_FILE_MISSING_SQL
+    """)
+    suspend fun getMissingLocalGame(gameId: Long): MissingLocalGame?
+
+    @Query(
+        "SELECT * FROM games WHERE $LOCAL_FILE_MISSING_SQL AND platformSlug = :platformSlug " +
+            "AND (localPath = :fileName OR substr(localPath, -length(:pathSuffix)) = :pathSuffix)"
+    )
+    suspend fun getMissingLocalGamesNamed(platformSlug: String, fileName: String, pathSuffix: String): List<GameEntity>
+
+    @Query(
+        "UPDATE games SET localPath = :path, hasFileOnDisk = 1 " +
+            "WHERE id = :gameId AND $LOCAL_FILE_MISSING_SQL"
+    )
+    suspend fun relinkMissingLocalFile(gameId: Long, path: String): Int
+
+    @Query("DELETE FROM games WHERE id = :gameId AND $LOCAL_FILE_MISSING_SQL")
+    suspend fun deleteMissingLocalGame(gameId: Long): Int
+
+    @Query("DELETE FROM games WHERE id = :gameId AND source = 'LOCAL_ONLY'")
+    suspend fun deleteLocalOnlyGame(gameId: Long): Int
+
+    @Query("UPDATE games SET metadataState = :code WHERE id = :gameId AND $LOCAL_METADATA_CHAIN_WRITABLE_SQL")
+    suspend fun setLocalMetadataState(gameId: Long, code: Int): Int
+
+    @Query(
+        "UPDATE games SET metadataState = ${LocalMetadataCodes.MANUAL} " +
+            "WHERE id = :gameId AND source = 'LOCAL_ONLY'"
+    )
+    suspend fun markLocalMetadataManual(gameId: Long): Int
+
+    @Query(
+        "UPDATE games SET crcHash = COALESCE(:crc, crcHash), md5Hash = COALESCE(:md5, md5Hash), " +
+            "sha1Hash = COALESCE(:sha1, sha1Hash) WHERE id = :gameId AND $LOCAL_METADATA_CHAIN_WRITABLE_SQL"
+    )
+    suspend fun updateLocalHashes(gameId: Long, crc: String?, md5: String?, sha1: String?): Int
+
+    @Query(
+        "UPDATE games SET $LOCAL_METADATA_FIELD_SQL WHERE id = :gameId AND source = 'LOCAL_ONLY' " +
+            "AND (:replace OR metadataState IS NULL OR metadataState != ${LocalMetadataCodes.MANUAL})"
+    )
+    suspend fun applyLocalMetadata(
+        gameId: Long,
+        replace: Boolean,
+        title: String?,
+        sortTitle: String?,
+        searchTitle: String?,
+        igdbId: Long?,
+        raId: Long?,
+        hasheousId: Long?,
+        description: String?,
+        developer: String?,
+        publisher: String?,
+        releaseYear: Int?,
+        genre: String?,
+        genres: String?,
+        franchises: String?,
+        gameModes: String?,
+        alternativeNames: String?,
+        rating: Float?
+    ): Int
+
     @Query("DELETE FROM games WHERE id = :gameId")
     suspend fun delete(gameId: Long)
+
+    /**
+     * Moves [fromGameId]'s rows onto [toGameId]. Its games-row user columns, overlays and
+     * achievement unlocks merge into [toGameId]'s; in every other keyed table [toGameId]'s row
+     * wins. Finished downloads are dropped; discs, art, hidden flags and the rows
+     * [holdsUnmovedRows] reports are not moved.
+     */
+    @Transaction
+    suspend fun moveChildRows(fromGameId: Long, toGameId: Long) {
+        mergeUserColumns(fromGameId, toGameId)
+        mergeUserOverlays(fromGameId, toGameId)
+        mergeAchievementUnlocks(fromGameId, toGameId)
+        moveCollectionGames(fromGameId, toGameId)
+        movePlaySessions(fromGameId, toGameId)
+        movePlayRecordDeletions(fromGameId, toGameId)
+        dropMovedPlayRecordDeletions(fromGameId)
+        moveMusicGameContexts(fromGameId, toGameId)
+        movePendingSyncRows(fromGameId, toGameId)
+        dropFinishedDownloads(fromGameId)
+        moveUserOverlays(fromGameId, toGameId)
+        moveEmulatorConfig(fromGameId, toGameId)
+        moveCoreOptionOverrides(fromGameId, toGameId)
+        moveControllerMappings(fromGameId, toGameId)
+        moveGroupPicks(fromGameId, toGameId)
+        moveSpeedrunCategories(fromGameId, toGameId)
+        moveAchievements(fromGameId, toGameId)
+        moveScreenshots(fromGameId, toGameId)
+        moveGameFiles(fromGameId, toGameId)
+        moveUserCheats(fromGameId, toGameId)
+        if (countServerCheats(toGameId) == 0) moveServerCheats(fromGameId, toGameId)
+        moveHomeTiles(fromGameId, toGameId)
+        movePageBackgrounds(fromGameId, toGameId)
+        moveProfileAssignment(fromGameId, toGameId)
+    }
+
+    @Query(
+        "UPDATE games SET $TWIN_USER_COLUMNS_MERGE_SQL " +
+            "WHERE id = :toGameId AND EXISTS(SELECT 1 FROM games WHERE id = :fromGameId)"
+    )
+    suspend fun mergeUserColumns(fromGameId: Long, toGameId: Long)
+
+    @Query(
+        "UPDATE game_user_overlay SET $TWIN_OVERLAY_MERGE_SQL " +
+            "WHERE gameId = :toGameId AND EXISTS(SELECT 1 $TWIN_OVERLAY_SQL)"
+    )
+    suspend fun mergeUserOverlays(fromGameId: Long, toGameId: Long)
+
+    @Query(
+        "UPDATE achievements SET $TWIN_ACHIEVEMENT_MERGE_SQL " +
+            "WHERE gameId = :toGameId AND EXISTS(SELECT 1 $TWIN_ACHIEVEMENT_SQL)"
+    )
+    suspend fun mergeAchievementUnlocks(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE home_tiles SET gameId = :toGameId WHERE targetType = 'GAME' AND gameId = :fromGameId")
+    suspend fun moveHomeTiles(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE home_grid_pages SET backgroundGameId = :toGameId WHERE backgroundGameId = :fromGameId")
+    suspend fun movePageBackgrounds(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE play_sessions SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun movePlaySessions(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE OR IGNORE play_record_deletions SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun movePlayRecordDeletions(fromGameId: Long, toGameId: Long)
+
+    @Query("DELETE FROM play_record_deletions WHERE gameId = :fromGameId")
+    suspend fun dropMovedPlayRecordDeletions(fromGameId: Long)
+
+    @Query("UPDATE music_game_contexts SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveMusicGameContexts(fromGameId: Long, toGameId: Long)
+
+    @Query(
+        "UPDATE pending_sync_queue SET gameId = :toGameId " +
+            "WHERE gameId = :fromGameId AND syncType NOT IN ('SAVE_FILE', 'SAVE_STATE')"
+    )
+    suspend fun movePendingSyncRows(fromGameId: Long, toGameId: Long)
+
+    @Query(
+        "DELETE FROM download_queue WHERE gameId = :fromGameId " +
+            "AND state IN ('COMPLETED', 'FAILED', 'CANCELLED')"
+    )
+    suspend fun dropFinishedDownloads(fromGameId: Long)
+
+    @Query(
+        "UPDATE OR IGNORE performance_profile_assignments SET scopeKey = CAST(:toGameId AS TEXT) " +
+            "WHERE tier = 'game' AND scopeKey = CAST(:fromGameId AS TEXT)"
+    )
+    suspend fun moveProfileAssignment(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE OR IGNORE collection_games SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveCollectionGames(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE OR IGNORE game_user_overlay SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveUserOverlays(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE OR IGNORE emulator_configs SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveEmulatorConfig(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE OR IGNORE game_core_option_overrides SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveCoreOptionOverrides(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE OR IGNORE game_controller_mappings SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveControllerMappings(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE OR IGNORE game_group_picks SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveGroupPicks(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE speedrun_categories SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveSpeedrunCategories(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE OR IGNORE achievements SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveAchievements(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE OR IGNORE game_screenshots SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveScreenshots(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE game_files SET gameId = :toGameId WHERE gameId = :fromGameId")
+    suspend fun moveGameFiles(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE cheats SET gameId = :toGameId WHERE gameId = :fromGameId AND isUserCreated = 1")
+    suspend fun moveUserCheats(fromGameId: Long, toGameId: Long)
+
+    @Query("UPDATE cheats SET gameId = :toGameId WHERE gameId = :fromGameId AND isUserCreated = 0")
+    suspend fun moveServerCheats(fromGameId: Long, toGameId: Long)
+
+    @Query("SELECT COUNT(*) FROM cheats WHERE gameId = :gameId AND isUserCreated = 0")
+    suspend fun countServerCheats(gameId: Long): Int
+
+    @Query(
+        """
+        SELECT EXISTS(
+            SELECT 1 FROM games WHERE id = :gameId AND (
+                isFavorite = 1 OR userRating > 0 OR userDifficulty > 0 OR completion > 0
+                OR status IS NOT NULL OR backlogged = 1 OR nowPlaying = 1
+                OR playCount > 0 OR playTimeMinutes > 0 OR lastPlayed IS NOT NULL
+            )
+        ) OR EXISTS(
+            SELECT 1 FROM game_user_overlay WHERE gameId = :gameId AND (
+                isFavorite = 1 OR userRating > 0 OR userDifficulty > 0 OR completion > 0
+                OR status IS NOT NULL OR backlogged = 1 OR nowPlaying = 1
+                OR playCount > 0 OR playTimeMinutes > 0 OR lastPlayed IS NOT NULL
+            )
+        ) OR EXISTS(
+            SELECT 1 FROM collection_games cg JOIN collections c ON c.id = cg.collectionId
+            WHERE cg.gameId = :gameId AND c.type = 'REGULAR'
+        ) OR EXISTS(
+            SELECT 1 FROM achievements
+            WHERE gameId = :gameId AND (unlockedAt IS NOT NULL OR unlockedHardcoreAt IS NOT NULL)
+        )
+        OR EXISTS(SELECT 1 FROM game_controller_mappings WHERE gameId = :gameId)
+        OR EXISTS(SELECT 1 FROM game_core_option_overrides WHERE gameId = :gameId)
+        OR EXISTS(SELECT 1 FROM emulator_configs WHERE gameId = :gameId)
+        OR EXISTS(SELECT 1 FROM game_group_picks WHERE gameId = :gameId)
+        OR EXISTS(SELECT 1 FROM game_art WHERE gameId = :gameId AND overridePath IS NOT NULL)
+        OR EXISTS(SELECT 1 FROM cheats WHERE gameId = :gameId AND isUserCreated = 1)
+        OR EXISTS(SELECT 1 FROM home_tiles WHERE targetType = 'GAME' AND gameId = :gameId)
+        OR EXISTS(SELECT 1 FROM home_grid_pages WHERE backgroundGameId = :gameId)
+        OR EXISTS(
+            SELECT 1 FROM performance_profile_assignments
+            WHERE tier = 'game' AND scopeKey = CAST(:gameId AS TEXT)
+        )
+        """
+    )
+    suspend fun ownsUserRows(gameId: Long): Boolean
+
+    /**
+     * Whether [gameId] holds rows [moveChildRows] never carries: an unfinished download, a queued
+     * save or state sync, or any save, state, channel, conflict, ownership or tombstone row.
+     */
+    @Query(HOLDS_UNMOVED_ROWS_SQL)
+    suspend fun holdsUnmovedRows(gameId: Long): Boolean
 
     @Query("DELETE FROM games WHERE platformId = :platformId")
     suspend fun deleteByPlatform(platformId: Long)
@@ -641,7 +1055,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE platformId = :platformId AND localPath IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY sortTitle ASC
     """)
     suspend fun getDownloadedGamesByPlatform(platformId: Long, ownerUserId: Long?): List<GameEntity>
@@ -649,7 +1063,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE source = :source AND localPath IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY sortTitle ASC
     """)
     suspend fun getDownloadedGamesBySource(source: GameSource, ownerUserId: Long?): List<GameEntity>
@@ -664,7 +1078,7 @@ interface GameDao {
         SELECT COUNT(*) FROM games
         WHERE platformId = :platformId
         AND isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
     """)
     suspend fun countByPlatform(platformId: Long, ownerUserId: Long?): Int
 
@@ -676,7 +1090,7 @@ interface GameDao {
     @Query("""
         SELECT platformId, COUNT(*) AS gameCount FROM games
         WHERE isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         GROUP BY platformId
     """)
     suspend fun countsByPlatform(ownerUserId: Long?): List<PlatformGameCount>
@@ -684,7 +1098,7 @@ interface GameDao {
     @Query("""
         SELECT platformId, COUNT(*) AS gameCount FROM games
         WHERE isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         GROUP BY platformId
     """)
     fun observeCountsByPlatform(ownerUserId: Long?): Flow<List<PlatformGameCount>>
@@ -699,7 +1113,7 @@ interface GameDao {
                MIN(releaseYear) AS earliestYear,
                MAX(releaseYear) AS latestYear
         FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         GROUP BY platformId
     """)
     suspend fun statsByPlatform(ownerUserId: Long?): List<PlatformShowcaseStats>
@@ -715,7 +1129,7 @@ interface GameDao {
                MAX(releaseYear) AS latestYear
         FROM games
         WHERE id IN (:gameIds)
-          AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+          AND $LISTED_SQL
     """)
     suspend fun statsForGames(gameIds: List<Long>, ownerUserId: Long?): PlatformShowcaseStats?
 
@@ -724,7 +1138,7 @@ interface GameDao {
         $COVER_ART_JOIN
         WHERE games.id IN (:gameIds)
           AND $RESOLVED_ART_SQL IS NOT NULL AND $RESOLVED_ART_SQL != ''
-          AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+          AND $LISTED_SQL
         ORDER BY (localPath IS NOT NULL) DESC, isFavorite DESC, rating DESC, sortTitle ASC
         LIMIT :limit
     """)
@@ -737,10 +1151,10 @@ interface GameDao {
     @Query("""
         SELECT $RESOLVED_ART_SQL FROM games
         $COVER_ART_JOIN
-        WHERE (:platformId IS NULL OR platformId = :platformId)
+        WHERE (:platformId IS NULL OR $LISTED_SYSTEM_PLATFORM_SQL)
           AND (:oneEntryPerGroup = 0 OR isGroupVisible = 1)
           AND $RESOLVED_ART_SQL IS NOT NULL AND $RESOLVED_ART_SQL != ''
-          AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+          AND $LISTED_SQL
         ORDER BY (localPath IS NOT NULL) DESC, isFavorite DESC, rating DESC, sortTitle ASC
         LIMIT :limit
     """)
@@ -756,7 +1170,7 @@ interface GameDao {
         $COVER_ART_JOIN
         WHERE isGroupVisible = 1
           AND $RESOLVED_ART_SQL IS NOT NULL AND $RESOLVED_ART_SQL != ''
-          AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+          AND $LISTED_SQL
         ORDER BY (localPath IS NOT NULL) DESC, isFavorite DESC, rating DESC, sortTitle ASC
         LIMIT :limit
     """)
@@ -769,7 +1183,7 @@ interface GameDao {
           AND isGroupVisible = 1
           AND $RESOLVED_ART_SQL IS NOT NULL AND $RESOLVED_ART_SQL != ''
           AND $ENABLED_PLATFORM_SQL
-          AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+          AND $LISTED_SQL
     """)
     suspend fun libraryWallCovers(gameIds: List<Long>, ownerUserId: Long?): List<LibraryWallCover>
 
@@ -781,7 +1195,7 @@ interface GameDao {
         SELECT platformId, COUNT(*) AS gameCount FROM games
         WHERE localPath IS NOT NULL
           AND isGroupVisible = 1
-          AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+          AND $LISTED_SQL
         GROUP BY platformId
     """)
     fun observeDownloadedCountsByPlatform(ownerUserId: Long?): Flow<List<PlatformGameCount>>
@@ -792,7 +1206,7 @@ interface GameDao {
     @Query("""
         SELECT COUNT(*) FROM games
         WHERE platformId = :platformId AND isFavorite = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
     """)
     suspend fun countFavoritesByPlatform(platformId: Long, ownerUserId: Long?): Int
 
@@ -803,7 +1217,7 @@ interface GameDao {
         SELECT * FROM games
         WHERE platformId = :platformId
         AND isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY sortTitle ASC
     """)
     suspend fun getByPlatform(platformId: Long, ownerUserId: Long?): List<GameEntity>
@@ -811,7 +1225,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE platformId = :platformId
-        AND EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $HIDDEN_FOR_OWNER_SQL AND NOT $LOCAL_FILE_MISSING_SQL
         ORDER BY sortTitle ASC
     """)
     suspend fun getHiddenByPlatform(platformId: Long, ownerUserId: Long?): List<GameEntity>
@@ -825,7 +1239,10 @@ interface GameDao {
     @Query("SELECT id FROM games WHERE localPath IS NOT NULL")
     suspend fun getGamesWithLocalPathIds(): List<Long>
 
-    @Query("SELECT id FROM games WHERE localPath IS NOT NULL AND rommId IS NOT NULL")
+    /**
+     * The server-backed games [GameEntity.runsOnThisDevice] holds for.
+     */
+    @Query("SELECT id FROM games WHERE (localPath IS NOT NULL OR $PLAYABLE_IN_PEANUTS_SQL) AND rommId IS NOT NULL")
     suspend fun getDownloadedRommGameIds(): List<Long>
 
     @Query("SELECT id FROM games")
@@ -926,7 +1343,7 @@ interface GameDao {
     @Query(
         """
         SELECT COUNT(*) FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
           AND EXISTS (
             SELECT 1 FROM game_art box WHERE box.gameId = games.id AND box.slot = 'BOX_3D'
               AND COALESCE(box.overridePath, box.cachedPath) LIKE '/%'
@@ -962,7 +1379,7 @@ interface GameDao {
                isGroupVisible
         FROM games
         WHERE siblingGroupKey = :groupKey AND platformId = :platformId
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY id
         """
     )
@@ -981,7 +1398,7 @@ interface GameDao {
         SELECT DISTINCT regions FROM games
         WHERE regions IS NOT NULL
         AND isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
     """)
     suspend fun getDistinctRegions(ownerUserId: Long?): List<String>
 
@@ -989,7 +1406,7 @@ interface GameDao {
         SELECT DISTINCT genre FROM games
         WHERE genre IS NOT NULL
         AND (:oneEntryPerGroup = 0 OR isGroupVisible = 1)
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
     """)
     suspend fun getDistinctGenres(ownerUserId: Long?, oneEntryPerGroup: Boolean): List<String>
 
@@ -997,7 +1414,7 @@ interface GameDao {
         SELECT DISTINCT developer FROM games
         WHERE developer IS NOT NULL AND developer != ''
         AND isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY developer COLLATE NOCASE ASC
     """)
     suspend fun getDistinctDevelopers(ownerUserId: Long?): List<String>
@@ -1005,20 +1422,20 @@ interface GameDao {
     @Query("""
         SELECT DISTINCT franchises FROM games
         WHERE franchises IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
     """)
     suspend fun getDistinctFranchises(ownerUserId: Long?): List<String>
 
     @Query("""
         SELECT DISTINCT gameModes FROM games
         WHERE gameModes IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
     """)
     suspend fun getDistinctGameModes(ownerUserId: Long?): List<String>
 
     @Query("""
         SELECT * FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         AND regions LIKE '%' || :region || '%'
         ORDER BY sortTitle ASC
     """)
@@ -1026,7 +1443,7 @@ interface GameDao {
 
     @Query("""
         SELECT * FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         AND genre = :genre
         ORDER BY sortTitle ASC
     """)
@@ -1034,7 +1451,7 @@ interface GameDao {
 
     @Query("""
         SELECT * FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         AND franchises LIKE '%' || :franchise || '%'
         ORDER BY sortTitle ASC
     """)
@@ -1042,7 +1459,7 @@ interface GameDao {
 
     @Query("""
         SELECT * FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         AND gameModes LIKE '%' || :gameMode || '%'
         ORDER BY sortTitle ASC
     """)
@@ -1053,9 +1470,10 @@ interface GameDao {
                EXISTS(SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId)) AS isHidden,
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher, playCount, playTimeMinutes,
                lastPlayed, genre, players, rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         AND id != :excludeGameId
         AND NOT (:excludeIgdbId IS NOT NULL AND igdbId IS :excludeIgdbId AND platformId = :excludePlatformId)
         AND collections LIKE '%' || :token || '%'
@@ -1076,9 +1494,10 @@ interface GameDao {
                EXISTS(SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId)) AS isHidden,
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher, playCount, playTimeMinutes,
                lastPlayed, genre, players, rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         AND id != :excludeGameId
         AND NOT (:excludeIgdbId IS NOT NULL AND igdbId IS :excludeIgdbId AND platformId = :excludePlatformId)
         AND franchises LIKE '%' || :token || '%'
@@ -1099,9 +1518,10 @@ interface GameDao {
                EXISTS(SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId)) AS isHidden,
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher, playCount, playTimeMinutes,
                lastPlayed, genre, players, rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         AND id != :excludeGameId
         AND NOT (:excludeIgdbId IS NOT NULL AND igdbId IS :excludeIgdbId AND platformId = :excludePlatformId)
         AND releaseYear BETWEEN :yearLo AND :yearHi
@@ -1222,7 +1642,7 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE playCount > 0
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY playTimeMinutes DESC
     """)
     suspend fun getPlayedGames(ownerUserId: Long?): List<GameEntity>
@@ -1232,7 +1652,7 @@ interface GameDao {
         WHERE (playCount = 0 OR playCount IS NULL)
         AND (completion = 0 OR completion IS NULL)
         AND localPath IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
     """)
     suspend fun getUnplayedInstalledGames(ownerUserId: Long?): List<GameEntity>
 
@@ -1241,12 +1661,30 @@ interface GameDao {
         WHERE (playCount = 0 OR playCount IS NULL)
         AND (completion = 0 OR completion IS NULL)
         AND localPath IS NULL
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
     """)
     suspend fun getUnplayedUndownloadedGames(ownerUserId: Long?): List<GameEntity>
 
     @Query("SELECT * FROM games WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<Long>): List<GameEntity>
+
+    @Query("SELECT * FROM games WHERE id IN (:ids) AND NOT $LOCAL_FILE_MISSING_SQL")
+    suspend fun getListedByIds(ids: List<Long>): List<GameEntity>
+
+    @Query("SELECT * FROM games WHERE titleId IS NOT NULL AND platformId IN (:platformIds)")
+    suspend fun getWithTitleIdOnPlatforms(platformIds: List<Long>): List<GameEntity>
+
+    @Query(
+        "SELECT * FROM games WHERE source = 'LOCAL_ONLY' AND titleId IS NULL AND localPath IS NOT NULL " +
+            "AND platformId IN (:platformIds)"
+    )
+    suspend fun getLocalWithoutTitleIdOnPlatforms(platformIds: List<Long>): List<GameEntity>
+
+    @Query("SELECT id FROM games WHERE $PLAYABLE_IN_PEANUTS_SQL")
+    suspend fun getPlayableInPeanutsIds(): List<Long>
+
+    @Query("UPDATE games SET playableInPeanuts = :playable WHERE id IN (:ids) AND playableInPeanuts != :playable")
+    suspend fun setPlayableInPeanuts(ids: List<Long>, playable: Boolean)
 
     @Query("UPDATE games SET platformId = :newPlatformId, platformSlug = :newPlatformSlug WHERE platformId = :oldPlatformId")
     suspend fun migratePlatform(oldPlatformId: Long, newPlatformId: Long, newPlatformSlug: String)
@@ -1259,7 +1697,7 @@ interface GameDao {
 
     @Query("""
         SELECT * FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         AND (status IS NULL OR status NOT IN ('retired', 'never_playing'))
         AND $ENABLED_PLATFORM_SQL
         ORDER BY RANDOM()
@@ -1269,11 +1707,11 @@ interface GameDao {
 
     @Query("""
         SELECT id, genres FROM games
-        WHERE NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        WHERE $LISTED_SQL
         AND (status IS NULL OR status NOT IN ('retired', 'never_playing'))
-        AND (:downloadedOnly = 0 OR localPath IS NOT NULL)
+        AND (:downloadedOnly = 0 OR localPath IS NOT NULL OR $PLAYABLE_IN_PEANUTS_SQL)
         AND (:neverPlayed = 0 OR (playCount = 0 AND lastPlayed IS NULL))
-        AND (:platformCount = 0 OR platformId IN (:platformIds))
+        AND (:platformCount = 0 OR $LISTED_SYSTEM_PLATFORMS_SQL)
         AND $ENABLED_PLATFORM_SQL
     """)
     suspend fun getRandomCandidates(
@@ -1285,36 +1723,33 @@ interface GameDao {
     ): List<RandomCandidate>
 
     @Query("""
-        SELECT games.id, genre, players, developer, releaseYear, status, addedAt, achievementCount,
-            earnedAchievementCount, $RESOLVED_ART_SQL AS coverPath FROM games
-        $COVER_ART_JOIN
-        WHERE (
-            (:source = 'HIDDEN') = EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
-        )
-        AND (:collapseSiblings = 0 OR isGroupVisible = 1)
-        AND (:platformCount = 0 OR platformId IN (:platformIds))
-        AND (:source != 'FAVORITES' OR isFavorite = 1)
-        AND (
-            :source != 'PLAYABLE' OR (
-                source IN ('LOCAL_ONLY', 'ROMM_SYNCED', 'STEAM', 'ANDROID_APP')
-                AND (source != 'STEAM' OR localPath IS NOT NULL OR (steamLauncher IS NOT NULL AND steamLauncher != 'native'))
-            )
-        )
-        AND $ENABLED_PLATFORM_SQL
-        ORDER BY sortTitle ASC
+        SELECT id, genre, players, developer, releaseYear, status, addedAt, achievementCount,
+            earnedAchievementCount, isGroupVisible, sortTitle, localPath IS NOT NULL AS isInstalled,
+            isFavorite, rating, userRating, userDifficulty, playCount, playTimeMinutes, lastPlayed
+        $LIBRARY_LINK_CANDIDATE_SCOPE_SQL
     """)
     suspend fun getLibraryLinkCandidates(
         ownerUserId: Long?,
         platformCount: Int,
         platformIds: List<Long>,
-        source: String,
-        collapseSiblings: Boolean = false
+        source: String
     ): List<LibraryLinkCandidate>
+
+    @Query("""
+        SELECT id, sortTitle, isGroupVisible
+        $LIBRARY_LINK_CANDIDATE_SCOPE_SQL
+    """)
+    suspend fun getLibraryLinkTitleRows(
+        ownerUserId: Long?,
+        platformCount: Int,
+        platformIds: List<Long>,
+        source: String
+    ): List<LibraryLinkTitleRow>
 
     @Query("""
         SELECT * FROM games
         WHERE searchTitle LIKE '%' || :query || '%'
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND $ENABLED_PLATFORM_SQL
         ORDER BY
             CASE WHEN searchTitle LIKE :query || '%' THEN 0 ELSE 1 END,
@@ -1333,11 +1768,12 @@ interface GameDao {
     @Query("""
         SELECT * FROM games
         WHERE searchTitle LIKE '%' || :query || '%'
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND (
             source = 'ANDROID_APP'
             OR localPath IS NOT NULL
             OR (steamLauncher IS NOT NULL AND steamLauncher != 'native')
+            OR $PLAYABLE_IN_PEANUTS_SQL
         )
         AND $ENABLED_PLATFORM_SQL
         ORDER BY
@@ -1358,7 +1794,7 @@ interface GameDao {
         SELECT * FROM games
         WHERE (raId IS NOT NULL OR verifiedRaId IS NOT NULL)
         AND searchTitle LIKE '%' || :query || '%'
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND $ENABLED_PLATFORM_SQL
         ORDER BY
             CASE WHEN source = 'ANDROID_APP'
@@ -1389,7 +1825,7 @@ interface GameDao {
     @Query("""
         SELECT id, title, rating FROM games
         WHERE isGroupVisible = 1
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         AND (status IS NULL OR status NOT IN ('retired', 'never_playing'))
         AND $ENABLED_PLATFORM_SQL
     """)
@@ -1401,11 +1837,12 @@ interface GameDao {
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher,
                playCount, playTimeMinutes, lastPlayed, genre, players,
                rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
         $COVER_ART_JOIN
         WHERE $RESOLVED_ART_SQL LIKE '/%'
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         LIMIT 1
     """)
     suspend fun getFirstGameWithCover(ownerUserId: Long?): GameListItem?
@@ -1416,11 +1853,12 @@ interface GameDao {
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher,
                playCount, playTimeMinutes, lastPlayed, genre, players,
                rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
         $COVER_ART_JOIN
         WHERE $RESOLVED_ART_SQL LIKE '/%' AND lastPlayed IS NOT NULL AND localPath IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY lastPlayed DESC
         LIMIT :limit
     """)
@@ -1432,12 +1870,13 @@ interface GameDao {
                isMultiDisc, rommId, steamAppId, packageName, steamLauncher,
                playCount, playTimeMinutes, lastPlayed, genre, players,
                rating, userRating, userDifficulty, releaseYear, addedAt,
-               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec
+               achievementCount, earnedAchievementCount, completion, status, developer, igdbId, timeToBeatMainSec,
+               playableInPeanuts
         FROM games
         $COVER_ART_JOIN
         WHERE $RESOLVED_ART_SQL LIKE '/%' AND lastPlayed IS NOT NULL
               AND localPath IS NOT NULL AND platformSlug IN (:platformSlugs)
-        AND NOT EXISTS (SELECT 1 FROM user_roms_hidden h WHERE h.gameId = games.id AND (h.ownerUserId IS NULL OR h.ownerUserId IS :ownerUserId))
+        AND $LISTED_SQL
         ORDER BY lastPlayed DESC
         LIMIT :limit
     """)
@@ -1545,18 +1984,39 @@ data class RandomCandidate(
     val genres: String?
 )
 
+interface LibraryLinkRow {
+    val id: Long
+    val sortTitle: String
+    val isGroupVisible: Boolean
+}
+
+data class LibraryLinkTitleRow(
+    override val id: Long,
+    override val sortTitle: String,
+    override val isGroupVisible: Boolean
+) : LibraryLinkRow
+
 data class LibraryLinkCandidate(
-    val id: Long,
+    override val id: Long,
     val genre: String?,
     val players: String?,
-    val coverPath: String?,
     val developer: String? = null,
     val releaseYear: Int? = null,
     val status: String? = null,
     val addedAt: Long = 0L,
     val achievementCount: Int = 0,
-    val earnedAchievementCount: Int = 0
-)
+    val earnedAchievementCount: Int = 0,
+    override val isGroupVisible: Boolean = true,
+    override val sortTitle: String = "",
+    val isInstalled: Boolean = false,
+    val isFavorite: Boolean = false,
+    val rating: Float? = null,
+    val userRating: Int = 0,
+    val userDifficulty: Int = 0,
+    val playCount: Int = 0,
+    val playTimeMinutes: Int = 0,
+    val lastPlayed: Long? = null
+) : LibraryLinkRow
 
 data class GameStorageInfo(
     val id: Long,
@@ -1580,6 +2040,11 @@ private const val ID_FETCH_BATCH_SIZE = 100
 suspend fun GameDao.getByIdsChunked(ids: List<Long>): List<GameEntity> {
     if (ids.isEmpty()) return emptyList()
     return ids.chunked(ID_FETCH_BATCH_SIZE).flatMap { getByIds(it) }
+}
+
+suspend fun GameDao.getListedByIdsChunked(ids: List<Long>): List<GameEntity> {
+    if (ids.isEmpty()) return emptyList()
+    return ids.chunked(ID_FETCH_BATCH_SIZE).flatMap { getListedByIds(it) }
 }
 
 suspend fun GameDao.getByIgdbIdsChunked(igdbIds: List<Long>, ownerUserId: Long?): List<GameEntity> {

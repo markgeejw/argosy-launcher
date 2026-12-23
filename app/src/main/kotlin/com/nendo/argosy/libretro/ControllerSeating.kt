@@ -47,12 +47,20 @@ object ControllerSeating {
             .mapIndexed { seat, order -> order.copy(port = seat) }
 
     /**
-     * Whether a session should ask every pad for a seat before play starts: more than two pads, or
-     * two with neither built in, and at least one of them without a saved seat.
+     * Whether a session should ask every pad for a seat before play starts: two or more pads are
+     * connected, built-in pads included, and they are not exactly the [roster] present when seats
+     * were last chosen, or seats are [stale] because Argosy restarted or the device slept since.
+     * A pad added, removed or swapped for another since then asks again; a pad that was present
+     * and left unseated does not.
      */
-    fun shouldPromptForSeats(connected: List<SeatedPad>, savedSeatIds: Set<String>): Boolean {
-        val crowded = connected.size > 2 || (connected.size == 2 && connected.none { it.isBuiltIn })
-        if (!crowded) return false
-        return connected.any { it.controllerId !in savedSeatIds }
-    }
+    fun shouldPromptForSeats(connected: List<SeatedPad>, roster: Set<String>, stale: Boolean = false): Boolean =
+        connected.size >= 2 && (stale || connected.mapTo(mutableSetOf()) { it.controllerId } != roster)
+
+    /**
+     * The pad a session seats alone as player one, so the saved order and roster shrink to it: the
+     * only connected pad, when the pads [known] from the saved order and roster are anything else.
+     * Null when no rewrite is due.
+     */
+    fun soloSeat(connected: List<SeatedPad>, known: Set<String>): SeatedPad? =
+        connected.singleOrNull()?.takeIf { known != setOf(it.controllerId) }
 }

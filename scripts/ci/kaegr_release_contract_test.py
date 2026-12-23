@@ -89,15 +89,15 @@ class ForkReleaseContractTest(unittest.TestCase):
 
     def test_version_guard_accepts_the_current_fork_version(self):
         self.assertEqual(
-            3_039_001,
-            version_guard.validate("3.1.2-kaegr.1", 39_001, "v3.1.2-kaegr.1", 3_039_001),
+            3_041_001,
+            version_guard.validate("3.11.0-kaegr.1", 41_001, "v3.11.0-kaegr.1", 3_041_001),
         )
 
     def test_version_guard_keeps_the_fork_suffix_range(self):
-        self.assertEqual(3_039_099, version_guard.validate("3.1.2-kaegr.99", 39_099, "v3.1.2-kaegr.99"))
+        self.assertEqual(3_041_099, version_guard.validate("3.11.0-kaegr.99", 41_099, "v3.11.0-kaegr.99"))
         for suffix in ("0", "01", "100"):
             with self.subTest(suffix=suffix), self.assertRaises(ValueError):
-                version_guard.validate(f"3.1.2-kaegr.{suffix}", 39_001, f"v3.1.2-kaegr.{suffix}")
+                version_guard.validate(f"3.11.0-kaegr.{suffix}", 41_001, f"v3.11.0-kaegr.{suffix}")
 
     def test_native_patch_tests_are_required_before_signing(self):
         source = WORKFLOW.read_text()
@@ -119,9 +119,9 @@ class ForkReleaseContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             apk = pathlib.Path(directory) / "app-release.apk"
             for payloads, expected in [
-                ({"arm64-v8a": b"00040000/0008d300\x000000055d", "x86_64": b"0000055d 00040000/0008d300"}, 0),
-                ({"arm64-v8a": b"00040000/0008d300 0000055d", "x86_64": b"unpatched"}, 1),
-                ({"arm64-v8a": b"0000055d"}, 1),
+                ({"arm64-v8a": b"00040000/0008d300\x000000055D", "x86_64": b"0000055D 00040000/0008d300"}, 0),
+                ({"arm64-v8a": b"00040000/0008d300 0000055D", "x86_64": b"unpatched"}, 1),
+                ({"arm64-v8a": b"0000055D"}, 1),
                 ({}, 1),
             ]:
                 with self.subTest(payloads=payloads):
@@ -132,17 +132,17 @@ class ForkReleaseContractTest(unittest.TestCase):
                     self.assertEqual(expected, result.returncode, result.stderr)
 
     def test_version_guard_rejects_a_tag_suffix_and_source_code_mismatch(self):
-        with self.assertRaisesRegex(ValueError, "versionCode 39001 does not match expected 39002"):
-            version_guard.validate("3.1.2-kaegr.2", 39_001, "v3.1.2-kaegr.2")
+        with self.assertRaisesRegex(ValueError, "versionCode 41001 does not match expected 41002"):
+            version_guard.validate("3.11.0-kaegr.2", 41_001, "v3.11.0-kaegr.2")
 
     def test_version_guard_rejects_an_unmapped_upstream_version(self):
         for upstream in ("2.24.0", "2.24.1", "2.25.0", "2.27.2", "2.28.1", "3.0.0", "3.0.0-beta.6", "3.0.0-beta.7", "3.0.0-beta.8", "3.0.1-beta.7", "3.1.1", "3.1.3", "3.2.0"):
             with self.subTest(upstream=upstream), self.assertRaises(ValueError):
-                version_guard.validate(f"{upstream}-kaegr.1", 39_001, f"v{upstream}-kaegr.1")
+                version_guard.validate(f"{upstream}-kaegr.1", 41_001, f"v{upstream}-kaegr.1")
 
     def test_version_guard_rejects_the_wrong_universal_apk_code(self):
-        with self.assertRaisesRegex(ValueError, "APK versionCode 3039002 does not match expected 3039001"):
-            version_guard.validate("3.1.2-kaegr.1", 39_001, "v3.1.2-kaegr.1", 3_039_002)
+        with self.assertRaisesRegex(ValueError, "APK versionCode 3041002 does not match expected 3041001"):
+            version_guard.validate("3.11.0-kaegr.1", 41_001, "v3.11.0-kaegr.1", 3_041_002)
 
     def identity_guard_result(self, *, expected="0" * 64, actual="0" * 64, apksigner_mode="ok", report_prefix="", report_decoy="", package="com.nendo.argosy.kaegr", version=None, code=None, tag=None):
         version_name, version_code = version_guard.source_version(ROOT / "app/build.gradle.kts")

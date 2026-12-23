@@ -109,8 +109,13 @@ BRANCH - not yet on `ui-redesign-beta`; the port is part of the migration):
   movement anywhere. See open items.
 - Focus tint resolves: explicit -> user focus-halo override -> user primary -> per-game art
   palette[0] -> theme focus accent. Focus inherits the game's color when nothing overrides.
-- `active/selected` = the persistent fill (0.108) / stripe marking the current value or page, shown
-  even when focus is elsewhere. Distinct from `focused`.
+- `active/selected` = a persistent non-fill marker for the current value or page, shown even when
+  focus is elsewhere. Distinct from `focused`, which is the only state that fills. Choosers
+  (single-choice pickers) mark the current choice with a trailing check and an accent label;
+  navigation lists and tab rows use an accent label or icon plus the stripe (or the underline on a
+  horizontal tab row); multi-select lists show the check state only. A chooser opens with the
+  cursor on its current choice. SegmentedControl's selected pill is a control, not a list row, and
+  keeps its fill.
 - `disabled` = reduced content alpha + no focus treatment, skipped in d-pad traversal. (Not yet in
   `Focus.kt`; define as a token.)
 - Focus signals WHERE you are; the always-visible inline affordance signals WHAT the control does.
@@ -195,8 +200,10 @@ object either way.
 
 ## Interaction principles
 
-- A/Confirm means enter / commit / toggle - NEVER adjust. Sliders, steppers, and inline enums
-  adjust on Left/Right only, so A's meaning stays constant everywhere.
+- A/Confirm means enter / commit / toggle, and on a value row it enters edit mode. Sliders,
+  steppers and inline enums adjust on Left/Right only while in edit mode; B, A, Up and Down
+  leave it. A never changes a value by itself. Superseded 2026-12-22 by the owner's edit-mode
+  ruling in `.claude/skills/ui-overhaul/input.md`.
 - The input axis is shown by the control itself (triangles, knob, plus/minus), not by words.
 
 ## Footer philosophy: the control is the guide

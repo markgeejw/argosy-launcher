@@ -53,6 +53,14 @@
     <string name="dual_dashboard_rail_manual">Manual</string>
     <!-- Rail entry that opens the game's walkthrough. Noun. Keep very short. -->
     <string name="dual_dashboard_rail_guide">Guide</string>
+    <!-- Rail entry and page title for per-screen brightness and volume. Noun. Keep very short. -->
+    <string name="dual_dashboard_rail_device">Device</string>
+    <!-- Header of one screen's card on that page. %1$d is the screen's number, as on the Screen Layout map. -->
+    <string name="dual_dashboard_device_screen">Screen %1$d</string>
+    <string name="dual_dashboard_device_brightness">Brightness</string>
+    <!-- Speaker loudness of one screen. Noun. -->
+    <string name="dual_dashboard_device_volume">Volume</string>
+    <!-- A brightness or volume level as a percent. -->
     <!-- Rail entry that opens the cheat list on the game's screen. Noun, plural. Keep very short. -->
     <string name="dual_dashboard_rail_cheats">Cheats</string>
     <!-- Rail entry that opens the running game's settings on the game's screen. Noun, plural.
@@ -63,7 +71,9 @@
     <string name="dual_dashboard_exit_return">Return to Argosy</string>
     <string name="dual_dashboard_exit_title">Leave the game?</string>
     <string name="dual_dashboard_exit_message">Return to Argosy leaves the game running in the background. Close game stops it, and anything not saved in the game is lost.</string>
-    <string name="dual_dashboard_exit_message_return_only">The game keeps running in the background while you are in Argosy.</string>
+    <string name="dual_dashboard_exit_message_return_only">Returning to Argosy ends this session. Save in the game first.</string>
+    <!-- Notice when Return to Argosy cannot find a screen to show Argosy on. -->
+    <string name="dual_dashboard_return_failed">Argosy could not find the game\'s screen. Use Home to return.</string>
     <string name="dual_dashboard_exit_close">Close game</string>
     <!-- What the quit entry reads after the first tap, while it waits for a second. Instruction
          addressed to the user. Keep very short. -->
@@ -270,18 +280,12 @@
 
     <!-- ===== Footer hints on the screen that only describes what the other one has focused ===== -->
 
-    <!-- Footer hint while the showcase describes a focused game. Noun: the triggers move
-         between the home screen's rows. -->
-    <string name="dual_detail_hint_game_section">Section</string>
     <!-- Footer hint while the showcase describes a focused game. Verb: opens the game's page on
          the other screen. -->
     <string name="dual_detail_hint_game_open">Open</string>
     <!-- Footer hint while the showcase describes a focused game. Verb: leaves that screen. -->
     <string name="dual_detail_hint_game_back">Back</string>
 
-    <!-- Footer hint while the showcase describes a title in the media grid. Noun: the triggers
-         move between the media server's libraries. -->
-    <string name="dual_detail_hint_media_grid_library">Library</string>
     <!-- Footer hint while the showcase describes a title in the media grid. Verb: starts playing
          again from where the title was left. -->
     <string name="dual_detail_hint_media_grid_resume">Resume</string>
@@ -294,9 +298,6 @@
     <!-- Footer hint while the showcase describes a title in the media grid. Verb: leaves it. -->
     <string name="dual_detail_hint_media_grid_back">Back</string>
 
-    <!-- Footer hint while the showcase describes one open film or series. Noun phrase: the
-         shoulder buttons move to the title before or after this one. -->
-    <string name="dual_detail_hint_media_info_title">Prev/Next Title</string>
     <!-- Footer hint while the showcase describes one open series. Noun: left and right change
          which season's episodes are listed. -->
     <string name="dual_detail_hint_media_info_season">Season</string>
@@ -306,9 +307,6 @@
     <!-- Footer hint while the showcase describes one open film or series. Verb: leaves it. -->
     <string name="dual_detail_hint_media_info_back">Back</string>
 
-    <!-- Footer hint while the showcase describes whatever else the other screen has focused.
-         Noun: the triggers move between that screen's sections. -->
-    <string name="dual_detail_hint_default_section">Section</string>
     <!-- Footer hint in that state. Verb: marks the focused thing as a favourite. -->
     <string name="dual_detail_hint_default_favorite">Favorite</string>
     <!-- Footer hint in that state. Noun, plural: opens the menu of actions for it. -->
@@ -571,9 +569,6 @@
     <string name="dual_library_grid_active_filters_label">Filters:</string>
     <!-- Heading in place of the library grid when it holds nothing. -->
     <string name="dual_library_grid_empty_title">No games yet</string>
-    <!-- Body under that heading when no filter is on. "Rom Manager" is the name of the server
-         product and stays untranslated; "Settings" names Argosy's own settings screen. -->
-    <string name="dual_library_grid_empty_body">Sync your library from Rom Manager in Settings</string>
     <!-- Body under that heading when filters emptied the grid. %1$s names the filters: one
          filter's own value such as "Playable" or a search term in quotes, or a count such as
          "3 filters", assembled elsewhere and not translated here. -->
@@ -1008,9 +1003,5 @@
     <string name="dual_showcase_saving">Saving</string>
     <!-- Same line with this run's play time. %1$s is a duration such as "1h 12m". -->
     <string name="dual_showcase_running_with_time">Running %1$s</string>
-    <!-- Header of the progress card on the presentation screen's journal layout. -->
-    <string name="dual_showcase_journey_header">Your journey</string>
-    <!-- Right side of that card: how long the main story takes, e.g. "Main story 13h". -->
-    <string name="dual_showcase_journey_main">Main story %1$s</string>
     <string name="dual_showcase_completionist">Completionist %1$s</string>
 </resources>

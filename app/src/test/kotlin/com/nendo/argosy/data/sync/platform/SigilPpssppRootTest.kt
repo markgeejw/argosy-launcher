@@ -2,7 +2,9 @@ package com.nendo.argosy.data.sync.platform
 
 import android.content.Context
 import android.os.Environment
+import com.nendo.argosy.data.emulator.CustomEmulatorOverlays
 import com.nendo.argosy.data.emulator.EmulatorResolver
+import com.nendo.argosy.data.emulator.definitions.BundledEmulatorDefinitions
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.entity.GameEntity
 import com.nendo.argosy.data.model.GameSource
@@ -45,11 +47,13 @@ class SigilPpssppRootTest {
         sigilSyncStateDao = mockk(relaxed = true),
         syncPreferencesRepository = mockk(relaxed = true),
         cartFeatureScanner = mockk(relaxed = true),
-        saveLocator = mockk(relaxed = true)
+        saveLocator = mockk(relaxed = true),
+        titleIdReader = mockk(relaxed = true)
     )
 
     @Before
     fun setUp() {
+        BundledEmulatorDefinitions.publish()
         mockkStatic(Environment::class)
         every { Environment.getExternalStorageDirectory() } returns File(INTERNAL)
         every { context.filesDir } returns File(FILES_DIR)
@@ -72,12 +76,14 @@ class SigilPpssppRootTest {
 
     @After
     fun tearDown() {
+        CustomEmulatorOverlays.clear()
         unmockkStatic(Environment::class)
     }
 
     private fun stored(user: String?, evaluated: String?) {
         coEvery { saveConfigRepo.resolveUserSavePath("ppsspp", "psp", any()) } returns user
         coEvery { saveConfigRepo.resolveEvaluatedSavePath("ppsspp", any()) } returns evaluated
+        coEvery { saveConfigRepo.resolveConfigSavePath("ppsspp", any()) } returns null
         coEvery { saveConfigRepo.resolveEffectiveSavePath("ppsspp", "psp", any()) } returns (user ?: evaluated)
     }
 

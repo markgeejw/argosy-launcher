@@ -16,12 +16,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nendo.argosy.R
 import com.nendo.argosy.ui.primitives.ArgosyProgressBar
+import com.nendo.argosy.ui.primitives.OptionItem
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.util.clickableNoFocus
@@ -106,43 +106,12 @@ fun CoreCrashModal(
 
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
             prompt.options.forEachIndexed { index, option ->
-                CoreCrashOptionRow(
+                OptionItem(
                     label = option.label,
-                    focused = index == focusedIndex,
+                    isFocused = index == focusedIndex,
                     onClick = { onSelect(index) }
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun CoreCrashOptionRow(
-    label: String,
-    focused: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(Dimens.radiusMd))
-            .background(
-                if (focused) LocalArgosyTheme.current.focusAccent.copy(alpha = 0.15f) else Color.Transparent
-            )
-            .clickableNoFocus { onClick() }
-            .padding(horizontal = Dimens.spacingMd),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
-            color = if (focused) {
-                lerp(LocalArgosyTheme.current.focusAccent, Color.White, 0.45f)
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            }
-        )
     }
 }

@@ -8,40 +8,36 @@ import javax.inject.Singleton
 
 @Singleton
 class TriggerAxisKeyEmitter @Inject constructor() {
-    private val pressedState = mutableMapOf<Pair<Int, Int>, Boolean>()
 
-    fun emit(event: MotionEvent): List<KeyEvent> = emitByAxis(event).map { it.second }
+    private val pressedAxes = mutableMapOf<Pair<Int, Int>, Boolean>()
 
-    fun emitByAxis(event: MotionEvent): List<Pair<Int, KeyEvent>> {
-        val device = event.device ?: return emptyList()
-        val deviceId = device.id
-        val results = mutableListOf<Pair<Int, KeyEvent>>()
-        for ((axis, keyCode) in TRIGGER_AXES) {
-            val isPressed = event.getAxisValue(axis) > THRESHOLD
+    internal data class AxisEdge(val deviceId: Int, val axis: Int, val keyCode: Int, val pressed: Boolean)
+
+    fun emitByAxis(event: MotionEvent): List<Pair<Int, KeyEvent>> =
+        axisEdges(event).map { edge -> edge.axis to buildKeyEvent(event, edge) }
+
+    internal fun axisEdges(event: MotionEvent): List<AxisEdge> {
+        val deviceId = event.device?.id ?: return emptyList()
+        return TRIGGER_AXES.mapNotNull { (axis, keyCode) ->
             val key = deviceId to axis
-            val wasPressed = pressedState[key] ?: false
-            if (isPressed != wasPressed) {
-                pressedState[key] = isPressed
-                val action = if (isPressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
-                results.add(axis to buildKeyEvent(event, deviceId, action, keyCode))
-            }
+            val wasPressed = pressedAxes[key] ?: false
+            val value = event.getAxisValue(axis)
+            val isPressed = if (wasPressed) value > RELEASE_THRESHOLD else value > PRESS_THRESHOLD
+            if (isPressed == wasPressed) return@mapNotNull null
+            pressedAxes[key] = isPressed
+            AxisEdge(deviceId, axis, keyCode, isPressed)
         }
-        return results
     }
 
-    fun forget(deviceId: Int) {
-        pressedState.keys.removeAll { it.first == deviceId }
-    }
-
-    private fun buildKeyEvent(source: MotionEvent, deviceId: Int, action: Int, keyCode: Int): KeyEvent {
+    private fun buildKeyEvent(source: MotionEvent, edge: AxisEdge): KeyEvent {
         return KeyEvent(
             source.downTime,
             source.eventTime,
-            action,
-            keyCode,
+            if (edge.pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
+            edge.keyCode,
             0,
             0,
-            deviceId,
+            edge.deviceId,
             0,
             KeyEvent.FLAG_FROM_SYSTEM,
             InputDevice.SOURCE_GAMEPAD
@@ -49,8 +45,9 @@ class TriggerAxisKeyEmitter @Inject constructor() {
     }
 
     companion object {
-        private const val THRESHOLD = 0.5f
-        private val TRIGGER_AXES = listOf(
+        internal const val PRESS_THRESHOLD = 0.6f
+        internal const val RELEASE_THRESHOLD = 0.3f
+        internal val TRIGGER_AXES = listOf(
             MotionEvent.AXIS_LTRIGGER to KeyEvent.KEYCODE_BUTTON_L2,
             MotionEvent.AXIS_BRAKE to KeyEvent.KEYCODE_BUTTON_L2,
             MotionEvent.AXIS_RTRIGGER to KeyEvent.KEYCODE_BUTTON_R2,

@@ -5,7 +5,6 @@ import android.content.Intent
 import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.EmulatorResolver
 import com.nendo.argosy.data.preferences.AppPreferencesRepository
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.util.Logger
 import com.nendo.argosy.util.PermissionHelper
 import com.nendo.argosy.util.RootShell
@@ -21,7 +20,6 @@ import javax.inject.Singleton
 @Singleton
 class KeepAlivePolicy @Inject constructor(
     private val application: Application,
-    private val preferencesRepository: UserPreferencesRepository,
     private val emulatorResolver: EmulatorResolver,
     private val permissionHelper: PermissionHelper,
     private val appPreferences: AppPreferencesRepository
@@ -29,16 +27,20 @@ class KeepAlivePolicy @Inject constructor(
     val isSupported: Boolean get() = RootShell.isAvailable
 
     private suspend fun keepsGamesAlive(): Boolean =
-        !preferencesRepository.preferences.first().closeEmulatorOnSessionEnd
+        !appPreferences.preferences.first().closeEmulatorOnSessionEnd
 
     /**
-     * Never true for Argosy itself or an emulator that has to be stopped before every launch.
+     * Never true for Argosy itself, an emulator that has to be stopped before every launch, or one
+     * that cannot stay open in the background.
      */
     suspend fun keepsAlive(emulatorPackage: String): Boolean {
         if (emulatorPackage == application.packageName) return false
         if (emulatorPackage == EmulatorRegistry.BUILTIN_PACKAGE) return keepsGamesAlive()
         val emulator = emulatorResolver.resolveEmulatorId(emulatorPackage)?.let { EmulatorRegistry.getById(it) }
-        if (emulator?.launchConfig?.requiresEmulatorKill == true) return false
+        val launchConfig = emulator?.launchConfig
+        if (launchConfig != null && (launchConfig.requiresEmulatorKill || !launchConfig.staysOpenInBackground)) {
+            return false
+        }
         return isSupported && keepsGamesAlive()
     }
 

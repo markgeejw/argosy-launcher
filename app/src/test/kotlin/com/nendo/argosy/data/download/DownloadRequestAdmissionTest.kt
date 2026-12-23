@@ -5,8 +5,10 @@ import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.dao.PlatformDao
 import com.nendo.argosy.data.local.entity.DownloadQueueEntity
 import com.nendo.argosy.data.platform.PlatformFolderResolver
-import com.nendo.argosy.data.preferences.UserPreferences
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.DisplayPreferences
+import com.nendo.argosy.data.preferences.DisplayPreferencesRepository
+import com.nendo.argosy.data.preferences.StoragePreferences
+import com.nendo.argosy.data.preferences.StoragePreferencesRepository
 import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.remote.romm.ConnectionState
 import com.nendo.argosy.data.remote.romm.RomMRepository
@@ -74,22 +76,25 @@ class DownloadRequestAdmissionTest {
     @After fun teardown() = Dispatchers.resetMain()
 
     private fun TestScope.manager(ownerUserId: Long? = null, autoStart: Boolean = false): DownloadManager {
-        val preferences = mockk<UserPreferencesRepository>()
-        every { preferences.userPreferences } returns flowOf(UserPreferences(
-            autoStartDownloads = autoStart, romStoragePath = storage.root.absolutePath
-        ))
+        val preferences = mockk<StoragePreferencesRepository>()
+        every { preferences.preferences } returns flowOf(
+            StoragePreferences(autoStartDownloads = autoStart, romStoragePath = storage.root.absolutePath)
+        )
+        val displayPreferences = mockk<DisplayPreferencesRepository>()
+        every { displayPreferences.preferences } returns flowOf(DisplayPreferences())
         val games = mockk<GameDao>(relaxed = true)
         coEvery { games.getById(any()) } returns null
         val platforms = mockk<PlatformDao>(relaxed = true)
         val staging = mockk<RomStagingManager>(relaxed = true)
-        every { staging.stagingRoot } returns File(storage.root, "staging")
+        every { staging.stagingRoots() } returns listOf(File(storage.root, "staging"))
         every { staging.list() } returns emptyList()
         val syncPreferences = mockk<SyncPreferencesRepository>(relaxed = true)
         coEvery { syncPreferences.getRommUserId() } returns ownerUserId
         return DownloadManager(
             gameDao = games, gameDiscDao = mockk(relaxed = true), gameFileDao = mockk(relaxed = true),
             downloadQueueDao = dao, platformDao = platforms, romMRepository = repository,
-            preferencesRepository = preferences, soundManager = mockk(relaxed = true),
+            storagePreferencesRepository = preferences, displayPreferencesRepository = displayPreferences,
+            soundManager = mockk(relaxed = true),
             m3uManager = mockk(relaxed = true), thermalManager = dagger.Lazy { mockk(relaxed = true) },
             mediaDownloadManager = dagger.Lazy { mockk(relaxed = true) },
             musicDirectoryManager = mockk(relaxed = true), attributionRepository = mockk(relaxed = true),
@@ -199,11 +204,13 @@ class DownloadRequestAdmissionTest {
         enqueue(firstOwner)
         firstOwner.state.first { it.queue.size == 1 }
         val allocated = rows.values.single()
-        val part = File(allocated.tempFilePath!!)
+        assertNull(allocated.tempFilePath)
+        val part = File(storage.root, "staging/${allocated.id}/archive/${allocated.fileName}.tmp")
         part.parentFile!!.mkdirs()
         val originalBytes = ByteArray(2048) { 17 }
         part.writeBytes(originalBytes)
         val retained = allocated.copy(
+            tempFilePath = part.absolutePath,
             state = DownloadState.FAILED.name, bytesDownloaded = part.length(), totalBytes = 8192,
             resumeValidator = "etag", validatedBytes = part.length(), requestKey = "original/${allocated.fileName}"
         )

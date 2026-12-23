@@ -29,20 +29,18 @@ data class TitleIdResult(
     val rawSerial: String = titleId,
     val saveId: String = titleId,
     val usage: SaveUsage = SaveUsage.FOLDER_EXACT,
-    val features: Int = 0
+    val features: Int = 0,
+    val switchContent: SwitchContent = SwitchContent.UNKNOWN
 ) {
     enum class SaveUsage { FOLDER_EXACT, FOLDER_PREFIX, FILE_EXACT, FILE_PREFIX, FOLDER_SPLIT }
+
+    enum class SwitchContent { UNKNOWN, APPLICATION, PATCH, ADD_ON }
 }
 
 /**
- * Title ID extraction facade. All work delegates to the native sigil
- * library (com.nendo.sigil.Sigil); this class exists only to:
- *   - expose the legacy Kotlin API surface used by SavePathResolver,
- *     TitleIdDownloadObserver, and SaveDownloader, and
- *   - resolve the Switch prod.keys path (Android-specific filesystem
- *     discovery - sigil knows about ROMs, not about Android storage), and
- *   - map a Switch patch or add-on content id to its application id
- *     ([SwitchTitleIds.baseApplicationId]), the id saves are keyed by.
+ * A game file's title id and save id, read by Sigil. Finds the Switch prod.keys Sigil needs on this
+ * device, and maps a Switch patch or add-on content id to the application id its saves are keyed
+ * by ([SwitchTitleIds.baseApplicationId]).
  */
 @Singleton
 class TitleIdExtractor @Inject constructor(
@@ -60,7 +58,7 @@ class TitleIdExtractor @Inject constructor(
     ): TitleIdResult? {
         val isSwitch = platformId == "switch" || platformId == "nsw"
         val prodKeys = if (isSwitch) {
-            emulatorPackage?.let { switchKeyManager.findProdKeysPath(it) }
+            emulatorPackage?.let { switchKeyManager.findProdKeysPath(it) } ?: switchKeyManager.findAnyProdKeysPath()
         } else null
 
         val r = Sigil.extract(
@@ -93,7 +91,13 @@ class TitleIdExtractor @Inject constructor(
                 SigilResult.Usage.FilePrefix   -> TitleIdResult.SaveUsage.FILE_PREFIX
                 SigilResult.Usage.FolderSplit  -> TitleIdResult.SaveUsage.FOLDER_SPLIT
             },
-            features = r.features
+            features = r.features,
+            switchContent = when (r.switchContentType) {
+                SigilResult.SwitchContentType.Application -> TitleIdResult.SwitchContent.APPLICATION
+                SigilResult.SwitchContentType.Patch -> TitleIdResult.SwitchContent.PATCH
+                SigilResult.SwitchContentType.Addon -> TitleIdResult.SwitchContent.ADD_ON
+                SigilResult.SwitchContentType.Unknown -> TitleIdResult.SwitchContent.UNKNOWN
+            }
         )
     }
 }

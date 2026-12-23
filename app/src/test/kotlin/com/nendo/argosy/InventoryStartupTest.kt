@@ -10,12 +10,14 @@ import com.nendo.argosy.libretro.slot.GameSlots
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.spyk
 import io.mockk.unmockkAll
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -51,7 +53,8 @@ class InventoryStartupTest {
         val reached = AtomicInteger()
         every { UpdateCheckWorker.schedule(any()) } answers { reached.incrementAndGet(); throw StopStartup() }
         fun start() {
-            val app = ArgosyApp()
+            val app = spyk(ArgosyApp())
+            every { app.getSharedPreferences(any(), any()) } returns mockk(relaxed = true)
             app.javaClass.superclass!!.getDeclaredField("injected").apply { isAccessible = true }.setBoolean(app, true)
             app.sunshineInventoryRefresh = refresh
             app.userCertStore = mockk(relaxed = true)
@@ -61,6 +64,15 @@ class InventoryStartupTest {
             app.homeAppAvailability = mockk(relaxed = true)
             app.privilegedAccess = mockk(relaxed = true)
             app.performanceModeStore = mockk(relaxed = true)
+            app.customEmulatorRepository = mockk(relaxed = true)
+            app.processUptime = mockk(relaxed = true)
+            app.trustedDefinitionUpdater = mockk(relaxed = true)
+            app.playSessionTracker = mockk(relaxed = true) { every { hasActiveSession } returns MutableStateFlow(false) }
+            app.performanceProfileSession = mockk(relaxed = true)
+            app.emulatorDetector = mockk(relaxed = true)
+            app.appsRepository = mockk(relaxed = true)
+            app.emulatorChoiceIdBackfill = mockk(relaxed = true)
+            app.virtualControllersSwitch = dagger.Lazy { mockk(relaxed = true) }
             try { app.onCreate() } catch (_: StopStartup) { }
         }
         start()

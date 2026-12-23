@@ -6,8 +6,8 @@ import com.nendo.argosy.data.emulator.TitleIdDownloadObserver
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.entity.GameEntity
 import com.nendo.argosy.data.model.GameSource
-import com.nendo.argosy.data.preferences.UserPreferences
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferences
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.remote.romm.RomMRepository
 import com.nendo.argosy.data.repository.PreLaunchSyncResult
 import com.nendo.argosy.data.repository.SaveSyncRepository
@@ -40,7 +40,7 @@ class LaunchWithSyncUseCaseTest {
     private val gameDao = mockk<GameDao>(relaxed = true)
     private val siblingGroupRepository = mockk<SiblingGroupRepository>(relaxed = true)
     private val emulatorResolver = mockk<EmulatorResolver>(relaxed = true)
-    private val preferencesRepository = mockk<UserPreferencesRepository>(relaxed = true)
+    private val preferencesRepository = mockk<SyncPreferencesRepository>(relaxed = true)
     private val romMRepository = mockk<RomMRepository>(relaxed = true)
     private val saveSyncRepository = mockk<SaveSyncRepository>(relaxed = true)
     private val titleIdDownloadObserver = mockk<TitleIdDownloadObserver>(relaxed = true)
@@ -72,7 +72,7 @@ class LaunchWithSyncUseCaseTest {
     @Before
     fun setUp() {
         mockkObject(SavePathRegistry)
-        every { SavePathRegistry.canSyncWithSettings(emulatorId, any()) } returns true
+        every { SavePathRegistry.canSyncWithSettings(emulatorId, any(), any()) } returns true
 
         useCase = LaunchWithSyncUseCase(
             gameDao,
@@ -89,7 +89,7 @@ class LaunchWithSyncUseCaseTest {
             migrator
         )
 
-        every { preferencesRepository.userPreferences } returns MutableStateFlow(UserPreferences(saveSyncEnabled = true))
+        every { preferencesRepository.preferences } returns MutableStateFlow(SyncPreferences(saveSyncEnabled = true))
         coEvery { gameDao.getById(gameId) } returns game
         coEvery {
             emulatorResolver.getEmulatorPackageForGame(gameId, game.platformId, game.platformSlug)
@@ -193,11 +193,22 @@ class LaunchWithSyncUseCaseTest {
         assertTrue("Expected Launching, got $progress", progress.any { it is SyncProgress.PreLaunch.Launching })
     }
 
+    @Test
+    fun `a settled snapshot sync emits Launching`() = runTest {
+        coEvery {
+            saveSyncRepository.preLaunchSyncForGame(gameId, rommId, emulatorId, channelName = null, secureSaves = true)
+        } returns PreLaunchSyncResult.SnapshotSettled
+
+        val progress = useCase.invokeWithProgress(gameId).toList()
+
+        assertTrue("Expected Launching, got $progress", progress.any { it is SyncProgress.PreLaunch.Launching })
+    }
+
     private val serverSaveTime = Instant.parse("2025-01-15T12:00:00Z")
 
     private fun builtinDownloads(result: SaveSyncResult) {
         every { emulatorResolver.resolveEmulatorId(emulatorPackage) } returns builtinId
-        every { SavePathRegistry.canSyncWithSettings(builtinId, any()) } returns true
+        every { SavePathRegistry.canSyncWithSettings(builtinId, any(), any()) } returns true
         coEvery {
             saveSyncRepository.preLaunchSyncForGame(gameId, rommId, builtinId, channelName = null, secureSaves = true)
         } returns PreLaunchSyncResult.ServerIsNewer(serverSaveTime, "autosave", 42L)
@@ -410,8 +421,8 @@ class LaunchWithSyncUseCaseTest {
 
     @Test
     fun `saveSync disabled in prefs emits Skipped before any API call`() = runTest {
-        every { preferencesRepository.userPreferences } returns MutableStateFlow(
-            UserPreferences(saveSyncEnabled = false)
+        every { preferencesRepository.preferences } returns MutableStateFlow(
+            SyncPreferences(saveSyncEnabled = false)
         )
 
         val progress = useCase.invokeWithProgress(gameId).toList()
@@ -420,6 +431,43 @@ class LaunchWithSyncUseCaseTest {
         io.mockk.coVerify(exactly = 0) {
             saveSyncRepository.preLaunchSyncForGame(any(), any(), any(), any(), any())
         }
+    }
+
+    @Test
+    fun `a local game gets the disk check and no server step at all`() = runTest {
+        coEvery { gameDao.getById(gameId) } returns game.copy(rommId = null, source = GameSource.LOCAL_ONLY)
+
+        val progress = useCase.invokeWithProgress(gameId).toList()
+
+        assertEquals(listOf(SyncProgress.Skipped), progress)
+        io.mockk.coVerify(exactly = 1) { saveSyncRepository.checkDiskBeforeLaunch(gameId, emulatorId, null, true) }
+        io.mockk.coVerify(exactly = 0) { romMRepository.awaitReachable(any()) }
+        io.mockk.coVerify(exactly = 0) { saveSyncRepository.preLaunchSyncForGame(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `the disk check runs with save sync off and before the server sync with it on`() = runTest {
+        every { preferencesRepository.preferences } returns MutableStateFlow(SyncPreferences(saveSyncEnabled = false))
+        useCase.invokeWithProgress(gameId).toList()
+        io.mockk.coVerify(exactly = 1) { saveSyncRepository.checkDiskBeforeLaunch(gameId, emulatorId, null, true) }
+
+        every { preferencesRepository.preferences } returns MutableStateFlow(SyncPreferences(saveSyncEnabled = true))
+        coEvery {
+            saveSyncRepository.preLaunchSyncForGame(gameId, rommId, emulatorId, channelName = null, secureSaves = true)
+        } returns PreLaunchSyncResult.LocalIsNewer
+        useCase.invokeWithProgress(gameId).toList()
+
+        io.mockk.coVerifyOrder {
+            saveSyncRepository.checkDiskBeforeLaunch(gameId, emulatorId, null, true)
+            saveSyncRepository.preLaunchSyncForGame(gameId, rommId, emulatorId, null, true)
+        }
+    }
+
+    @Test
+    fun `skipping the pre-launch sync skips the disk check too`() = runTest {
+        useCase.invokeWithProgress(gameId, skipPreLaunchSync = true).toList()
+
+        io.mockk.coVerify(exactly = 0) { saveSyncRepository.checkDiskBeforeLaunch(any(), any(), any(), any()) }
     }
 
     @Test
@@ -444,7 +492,7 @@ class LaunchWithSyncUseCaseTest {
         useCase.invokeWithProgress(gameId).toList()
         coEvery { gameDao.getById(gameId) } returns game
         useCase.invokeWithProgress(gameId).toList()
-        every { preferencesRepository.userPreferences } returns MutableStateFlow(UserPreferences(saveSyncEnabled = false))
+        every { preferencesRepository.preferences } returns MutableStateFlow(SyncPreferences(saveSyncEnabled = false))
         useCase.invokeWithProgress(gameId).toList()
         useCase.invokeWithProgress(gameId, skipPreLaunchSync = true).toList()
 

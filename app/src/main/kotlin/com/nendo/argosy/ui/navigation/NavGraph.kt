@@ -14,11 +14,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.nendo.argosy.ui.ArgosyViewModel
 import com.nendo.argosy.ui.common.settingsSection
+import com.nendo.argosy.ui.components.OwnFrostedBackdrop
 import com.nendo.argosy.ui.screens.apps.AppsScreen
 import com.nendo.argosy.ui.screens.collections.CollectionDetailScreen
 import com.nendo.argosy.ui.screens.collections.CollectionsScreen
 import com.nendo.argosy.ui.screens.collections.VirtualBrowserScreen
 import com.nendo.argosy.ui.screens.collections.VirtualCategoryScreen
+import com.nendo.argosy.ui.screens.common.PlayGameRoute
 import com.nendo.argosy.ui.screens.downloads.DownloadsScreen
 import com.nendo.argosy.ui.screens.gamedetail.GameDetailScreen
 import com.nendo.argosy.ui.screens.home.HomeScreen
@@ -34,7 +36,6 @@ import com.nendo.argosy.ui.screens.musicstats.MusicStatsScreen
 import com.nendo.argosy.ui.screens.nowplaying.NowPlayingScreen
 import com.nendo.argosy.ui.screens.savetimeline.SaveTimelineScreen
 import com.nendo.argosy.ui.screens.search.SearchScreen
-import com.nendo.argosy.ui.screens.settings.ManagePinsScreen
 import com.nendo.argosy.ui.screens.settings.SettingsScreen
 import com.nendo.argosy.ui.screens.settings.SettingsSection
 import com.nendo.argosy.ui.screens.setup.SetupScreen
@@ -51,12 +52,22 @@ fun NavGraph(
     argosyViewModel: ArgosyViewModel,
     modifier: Modifier = Modifier,
     videoPreviewBlocked: Boolean = false,
+    videoPreviewMenuOpen: Boolean = false,
+    videoPreviewMuted: Boolean = false,
     onPlayMedia: (itemId: String, startOver: Boolean) -> Unit = { _, _ -> }
 ) {
     val navigateToDefault = remember {
         {
             navController.navigate(Screen.Home.route) {
                 popUpTo(0) { inclusive = true }
+            }
+        }
+    }
+    val playThroughDetails = remember(navController, argosyViewModel) {
+        PlayGameRoute { gameId, displayId ->
+            argosyViewModel.initiateGameLaunch(gameId, displayId = displayId)
+            navController.navigate(Screen.GameDetail.createRoute(gameId)) {
+                launchSingleTop = true
             }
         }
     }
@@ -82,10 +93,12 @@ fun NavGraph(
             )
         }
 
-        composable(Screen.Home.route) {
+        composable(Screen.Home.route) { OwnFrostedBackdrop {
             HomeScreen(
                 isDefaultView = true,
                 videoPreviewBlocked = videoPreviewBlocked,
+                videoPreviewMenuOpen = videoPreviewMenuOpen,
+                videoPreviewMuted = videoPreviewMuted,
                 onNavigateToCollections = { collectionId ->
                     navController.navigate(
                         if (collectionId > 0) {
@@ -97,6 +110,9 @@ fun NavGraph(
                 },
                 onGameSelect = { gameId ->
                     navController.navigate(Screen.GameDetail.createRoute(gameId))
+                },
+                onOpenGameAchievements = { gameId, achievementRaId ->
+                    navController.navigate(Screen.GameDetail.achievementsRoute(gameId, achievementRaId))
                 },
                 onNavigateToLibrary = { platformId, sourceFilter, filters ->
                     navController.navigate(
@@ -120,7 +136,7 @@ fun NavGraph(
                     navController.navigate(Screen.MediaDetail.createRoute(itemId))
                 }
             )
-        }
+        } }
 
         composable(
             route = Screen.Library.route,
@@ -167,9 +183,13 @@ fun NavGraph(
                 onCollectionClick = { collectionId ->
                     navController.navigate(Screen.CollectionDetail.createRoute(collectionId))
                 },
-                onVirtualBrowseClick = { type ->
-                    navController.navigate(Screen.VirtualBrowser.createRoute(type))
-                }
+                onVirtualCategoryClick = { type, category ->
+                    navController.navigate(Screen.VirtualCategory.createRoute(type, category))
+                },
+                onGameSelect = { gameId ->
+                    navController.navigate(Screen.GameDetail.createRoute(gameId))
+                },
+                onGamePlay = playThroughDetails
             )
         }
 
@@ -181,7 +201,8 @@ fun NavGraph(
                 onBack = { navController.popBackStack() },
                 onGameClick = { gameId ->
                     navController.navigate(Screen.GameDetail.createRoute(gameId))
-                }
+                },
+                onGamePlay = playThroughDetails
             )
         }
 
@@ -209,7 +230,8 @@ fun NavGraph(
                 onBack = { navController.popBackStack() },
                 onGameClick = { gameId ->
                     navController.navigate(Screen.GameDetail.createRoute(gameId))
-                }
+                },
+                onGamePlay = playThroughDetails
             )
         }
 
@@ -219,6 +241,11 @@ fun NavGraph(
                 onDrawerToggle = onDrawerToggle,
                 onNavigateToGame = { gameId ->
                     navController.navigate(Screen.GameDetail.createRoute(gameId))
+                },
+                onFreeSpace = {
+                    navController.navigate(
+                        Screen.Settings.createRoute(section = SettingsSection.STORAGE_GAMES.name)
+                    )
                 }
             )
         }
@@ -285,7 +312,7 @@ fun NavGraph(
             val section = backStackEntry.arguments?.getString("section")
             val action = backStackEntry.arguments?.getString("action")
             val platformId = backStackEntry.arguments?.getLong("platformId")?.takeIf { it >= 0 }
-            SettingsScreen(
+            OwnFrostedBackdrop { SettingsScreen(
                 onBack = {
                     if (platformId != null) navController.popBackStack() else navigateToDefault()
                 },
@@ -295,17 +322,30 @@ fun NavGraph(
                 onNavigateToAvatarEditor = {
                     navController.navigate(Screen.AvatarDoodle.route)
                 },
-                onNavigate = { route -> navController.navigate(route) }
-            )
+                onNavigate = { route -> navController.navigate(route) },
+                onOpenHome = {
+                    if (!navController.popBackStack(Screen.Home.route, inclusive = false)) navigateToDefault()
+                }
+            ) }
         }
 
         composable(
-            route = Screen.GameDetail.route,
-            arguments = listOf(navArgument("gameId") { type = NavType.LongType })
+            route = Screen.GameDetail.ROUTE_WITH_ARGS,
+            arguments = listOf(
+                navArgument("gameId") { type = NavType.LongType },
+                navArgument(Screen.GameDetail.ARG_ACHIEVEMENT) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
         ) { backStackEntry ->
             val gameId = backStackEntry.arguments?.getLong("gameId") ?: return@composable
             GameDetailScreen(
                 gameId = gameId,
+                initialAchievementRaId = backStackEntry.arguments
+                    ?.getString(Screen.GameDetail.ARG_ACHIEVEMENT)
+                    ?.toLongOrNull(),
                 argosyViewModel = argosyViewModel,
                 onBack = { navController.popBackStack() },
                 onNavigateToPlatformSettings = { platformId ->
@@ -353,7 +393,8 @@ fun NavGraph(
                 onItemSelect = { itemId ->
                     navController.navigate(Screen.MediaDetail.createRoute(itemId))
                 },
-                onPlay = onPlayMedia
+                onPlay = onPlayMedia,
+                onOpenSearch = { navController.navigate(Screen.Search.route) }
             )
         }
 
@@ -372,7 +413,7 @@ fun NavGraph(
             )
         }
 
-        composable(Screen.Music.route) {
+        composable(Screen.Music.route) { OwnFrostedBackdrop {
             MusicScreen(
                 onBack = navigateToDefault,
                 onOpenNowPlaying = { navController.navigate(Screen.NowPlaying.route) },
@@ -384,14 +425,14 @@ fun NavGraph(
                     navController.navigate(Screen.Settings.createRoute(section = SettingsSection.ROMM.name))
                 }
             )
-        }
+        } }
 
-        composable(Screen.MusicStats.route) {
+        composable(Screen.MusicStats.route) { OwnFrostedBackdrop {
             MusicStatsScreen(
                 onBack = { if (!navController.popBackStack()) navigateToDefault() },
                 onOpenNowPlaying = { navController.navigate(Screen.NowPlaying.route) }
             )
-        }
+        } }
 
         composable(
             route = Screen.Search.ROUTE_WITH_ARGS,
@@ -408,15 +449,7 @@ fun NavGraph(
                 onGameSelect = { gameId ->
                     navController.navigate(Screen.GameDetail.createRoute(gameId))
                 },
-                onMediaSelect = { itemId ->
-                    navController.navigate(Screen.MediaDetail.createRoute(itemId))
-                },
-                onBack = { navController.popBackStack() }
-            )
-        }
-
-        composable(Screen.ManagePins.route) {
-            ManagePinsScreen(
+                onGamePlay = playThroughDetails,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -456,6 +489,9 @@ fun NavGraph(
                 onBack = { navController.popBackStack() },
                 onNavigateToGameDetail = { gameId ->
                     navController.navigate(Screen.GameDetail.createRoute(gameId.toLong()))
+                },
+                onOpenPost = { eventId ->
+                    navController.navigate(Screen.SocialEventDetail.createRoute(eventId))
                 }
             )
         }
@@ -482,7 +518,9 @@ fun NavGraph(
             val initialGameId = prevHandle?.get<Int>("doodle_initial_game_id")
             val initialGameTitle = prevHandle?.get<String>("doodle_initial_game_title")
             val initialGameCoverPath = prevHandle?.get<String>("doodle_initial_game_cover_path")
+            val initialDoodleData = prevHandle?.get<String>("doodle_initial_data")
             DoodleScreen(
+                initialDoodleData = initialDoodleData,
                 onBack = { navController.popBackStack() },
                 onDone = { data, size, gameId, gameTitle, gameCoverPath ->
                     navController.previousBackStackEntry
@@ -526,10 +564,11 @@ fun NavGraph(
             PostEditorScreen(
                 onBack = { navController.popBackStack() },
                 onPosted = { navController.popBackStack() },
-                onNavigateToDoodle = { gameId, gameTitle, gameCoverPath ->
+                onNavigateToDoodle = { gameId, gameTitle, gameCoverPath, currentDoodle ->
                     backStackEntry.savedStateHandle["doodle_initial_game_id"] = gameId
                     backStackEntry.savedStateHandle["doodle_initial_game_title"] = gameTitle
                     backStackEntry.savedStateHandle["doodle_initial_game_cover_path"] = gameCoverPath
+                    backStackEntry.savedStateHandle["doodle_initial_data"] = currentDoodle
                     navController.navigate(Screen.Doodle.route)
                 },
                 initialDoodleData = doodleData,
@@ -544,14 +583,14 @@ fun NavGraph(
             QuayPassCheckInScreen(onBack = navigateToDefault)
         }
 
-        composable(Screen.NowPlaying.route) {
+        composable(Screen.NowPlaying.route) { OwnFrostedBackdrop {
             NowPlayingScreen(
                 onBack = { if (!navController.popBackStack()) navigateToDefault() },
                 onOpenRommSettings = {
                     navController.navigate(Screen.Settings.createRoute(section = SettingsSection.ROMM.name))
                 }
             )
-        }
+        } }
     }
     }
 }

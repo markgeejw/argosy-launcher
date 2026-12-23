@@ -1,17 +1,19 @@
 package com.nendo.argosy.domain.usecase.game
 
+import com.nendo.argosy.data.emulator.CustomEmulatorOverlays
 import com.nendo.argosy.data.emulator.EmulatorDetector
 import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.EmulatorResolver
 import com.nendo.argosy.data.emulator.InstalledEmulator
 import com.nendo.argosy.data.emulator.SavePathRegistry
+import com.nendo.argosy.data.emulator.definitions.BundledEmulatorDefinitions
 import com.nendo.argosy.data.local.dao.EmulatorConfigDao
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.entity.EmulatorConfigEntity
 import com.nendo.argosy.data.local.entity.GameEntity
 import com.nendo.argosy.data.model.GameSource
-import com.nendo.argosy.data.preferences.UserPreferences
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferences
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.remote.romm.RomMRepository
 import com.nendo.argosy.data.repository.PreLaunchSyncResult
 import com.nendo.argosy.data.repository.SaveSyncRepository
@@ -22,6 +24,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -36,11 +39,11 @@ class LaunchWithSyncResolverAgreementTest {
     private val emulatorDetector = mockk<EmulatorDetector>(relaxed = true) {
         every { getByPackage(any()) } answers { EmulatorRegistry.getByPackage(firstArg()) }
     }
-    private val preferencesRepository = mockk<UserPreferencesRepository>(relaxed = true)
+    private val preferencesRepository = mockk<SyncPreferencesRepository>(relaxed = true)
     private val romMRepository = mockk<RomMRepository>(relaxed = true)
     private val saveSyncRepository = mockk<SaveSyncRepository>(relaxed = true)
 
-    private val duckstation = EmulatorRegistry.getById("duckstation")!!
+    private val duckstation by lazy { EmulatorRegistry.getById("duckstation")!! }
     private val retroarch = EmulatorRegistry.getById("retroarch")!!
 
     private val game = GameEntity(
@@ -60,10 +63,11 @@ class LaunchWithSyncResolverAgreementTest {
 
     @Before
     fun setUp() {
+        BundledEmulatorDefinitions.publish()
         mockkObject(SavePathRegistry)
-        every { SavePathRegistry.canSyncWithSettings(any(), any()) } returns true
+        every { SavePathRegistry.canSyncWithSettings(any(), any(), any()) } returns true
 
-        every { preferencesRepository.userPreferences } returns MutableStateFlow(UserPreferences(saveSyncEnabled = true))
+        every { preferencesRepository.preferences } returns MutableStateFlow(SyncPreferences(saveSyncEnabled = true))
         coEvery { gameDao.getById(GAME_ID) } returns game
         coEvery { romMRepository.isConnected() } returns true
         coEvery { romMRepository.isReachable() } returns true
@@ -85,7 +89,7 @@ class LaunchWithSyncResolverAgreementTest {
         resolver = EmulatorResolver(
             emulatorDetector = emulatorDetector,
             emulatorConfigDao = emulatorConfigDao,
-            userPreferencesRepository = preferencesRepository,
+            builtinPreferences = mockk(relaxed = true) { every { isBuiltinLibretroEnabled() } returns flowOf(true) },
             libretroCoreMgr = mockk(relaxed = true),
             installedAppResolver = mockk(relaxed = true) { every { isAppInstalled(any()) } returns false }
         )
@@ -111,6 +115,7 @@ class LaunchWithSyncResolverAgreementTest {
     @After
     fun tearDown() {
         unmockkObject(SavePathRegistry)
+        CustomEmulatorOverlays.clear()
     }
 
     @Test

@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.width
 import com.nendo.argosy.ui.screens.settings.components.SectionPaneLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Share
@@ -27,7 +29,6 @@ import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +60,7 @@ import com.nendo.argosy.ui.screens.settings.SettingsViewModel
 import com.nendo.argosy.ui.screens.settings.UpdateCheckState
 import com.nendo.argosy.ui.screens.settings.AboutUpdateAction
 import com.nendo.argosy.data.update.BuildChannel
-import com.nendo.argosy.ui.screens.settings.components.SectionHeader
+import com.nendo.argosy.ui.primitives.GroupHeader
 import com.nendo.argosy.ui.screens.settings.dialogs.LicensesDialog
 import com.nendo.argosy.ui.screens.settings.menu.SettingsLayout
 import com.nendo.argosy.ui.screens.settings.search.SearchableSetting
@@ -206,28 +207,14 @@ internal val aboutLayout = SettingsLayout<AboutItem, AboutLayoutState>(
 
 private fun isSystemizeAvailable() = com.nendo.argosy.data.model.RootScript.SYSTEMIZE
     .isAvailableForPackage(com.nendo.argosy.BuildConfig.APPLICATION_ID)
+internal fun aboutSections(state: SettingsUiState) =
+    aboutLayout.buildSections(AboutLayoutState.from(state))
 
-internal fun aboutSections(
-    hasLogPath: Boolean,
-    hasChangelog: Boolean,
-    systemizeAvailable: Boolean = isSystemizeAvailable()
-) = aboutLayout.buildSections(AboutLayoutState(hasLogPath, hasChangelog, systemizeAvailable))
+internal fun aboutMaxFocusIndex(state: SettingsUiState): Int =
+    aboutLayout.maxFocusIndex(AboutLayoutState.from(state))
 
-internal fun aboutMaxFocusIndex(
-    hasLogPath: Boolean,
-    hasChangelog: Boolean,
-    systemizeAvailable: Boolean = isSystemizeAvailable()
-): Int = aboutLayout.maxFocusIndex(AboutLayoutState(hasLogPath, hasChangelog, systemizeAvailable))
-
-internal fun aboutItemAtFocusIndex(
-    focusIndex: Int,
-    hasLogPath: Boolean,
-    hasChangelog: Boolean,
-    systemizeAvailable: Boolean = isSystemizeAvailable()
-): AboutItem? = aboutLayout.itemAtFocusIndex(
-    focusIndex,
-    AboutLayoutState(hasLogPath, hasChangelog, systemizeAvailable)
-)
+internal fun aboutItemAtFocusIndex(focusIndex: Int, state: SettingsUiState): AboutItem? =
+    aboutLayout.itemAtFocusIndex(focusIndex, AboutLayoutState.from(state))
 
 internal fun aboutHasChangelog(updateCheck: UpdateCheckState): Boolean =
     updateCheck.latest?.notes != null
@@ -247,16 +234,11 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
     val isOnBetaVersion = BuildChannel.isPrereleaseBuild
     val tools by viewModel.aboutTools.state.collectAsState()
     val context = LocalContext.current
-    val hasLogPath = uiState.fileLoggingPath != null
-    val hasChangelog = aboutHasChangelog(updateCheck)
-    val systemizeAvailable = isSystemizeAvailable()
     var showLicensesDialog by remember { mutableStateOf(false) }
 
-    val layoutState = remember(hasLogPath, hasChangelog, systemizeAvailable) {
-        AboutLayoutState(hasLogPath, hasChangelog, systemizeAvailable)
-    }
-    val visibleItems = remember(hasLogPath, hasChangelog, systemizeAvailable) { aboutLayout.visibleItems(layoutState) }
-    val sections = remember(hasLogPath, hasChangelog, systemizeAvailable, context) {
+    val layoutState = AboutLayoutState.from(uiState)
+    val visibleItems = remember(layoutState) { aboutLayout.visibleItems(layoutState) }
+    val sections = remember(layoutState, context) {
         aboutLayout.buildSections(layoutState, context)
     }
 
@@ -288,7 +270,7 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
     ) { item ->
             when (item) {
-                is AboutItem.Header -> SectionHeader(stringResource(item.titleRes))
+                is AboutItem.Header -> GroupHeader(stringResource(item.titleRes))
 
                 is AboutItem.VersionInfo -> VersionInfoRow(
                     argosyVersion = uiState.appVersion,
@@ -310,6 +292,9 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                                 )
                         updateCheck.isChecking -> checkTitle to
                             stringResource(R.string.settings_about_update_subtitle_checking)
+                        updateCheck.awaitingRestart ->
+                            stringResource(R.string.settings_about_update_title_available) to
+                                stringResource(R.string.settings_about_update_subtitle_restart, latestVersion)
                         updateCheck.error != null -> checkTitle to
                             stringResource(R.string.settings_about_update_subtitle_error, updateCheck.error)
                         updateCheck.updateAvailable && updateCheck.isSkipped ->
@@ -327,13 +312,12 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                             stringResource(R.string.settings_about_update_subtitle_current)
                         isOnBetaVersion -> checkTitle to
                             stringResource(R.string.settings_about_update_subtitle_on_prerelease)
-                        else -> checkTitle to
-                            stringResource(R.string.settings_about_update_subtitle_idle)
+                        else -> checkTitle to null
                     }
-                    val primaryLabel = if (updateCheck.updateAvailable) {
-                        stringResource(R.string.settings_about_update_action_install)
-                    } else {
-                        stringResource(R.string.settings_about_update_action_check)
+                    val primaryLabel = when {
+                        updateCheck.awaitingRestart -> stringResource(R.string.settings_about_update_action_restart)
+                        updateCheck.updateAvailable -> stringResource(R.string.settings_about_update_action_install)
+                        else -> stringResource(R.string.settings_about_update_action_check)
                     }
                     val redownloadLabel = stringResource(R.string.settings_about_update_action_redownload)
                     val changelogLabel = stringResource(R.string.settings_about_update_action_changelog)
@@ -371,11 +355,6 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
 
                 is AboutItem.BetaUpdates -> SwitchPreference(
                     title = stringResource(item.labelRes),
-                    subtitle = if (uiState.betaUpdatesEnabled) {
-                        stringResource(R.string.settings_about_beta_updates_subtitle_on)
-                    } else {
-                        stringResource(R.string.settings_about_beta_updates_subtitle_off)
-                    },
                     isEnabled = uiState.betaUpdatesEnabled,
                     isFocused = isFocused(item),
                     onToggle = { viewModel.setBetaUpdatesEnabled(it) }
@@ -397,7 +376,6 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                 is AboutItem.ImportSettings -> ActionPreference(
                     icon = Icons.Outlined.Download,
                     title = stringResource(item.labelRes),
-                    subtitle = stringResource(R.string.settings_about_import_subtitle),
                     isFocused = isFocused(item),
                     onClick = { viewModel.requestImportSettings() }
                 )
@@ -441,7 +419,6 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                 is AboutItem.RestartApp -> ActionPreference(
                     icon = Icons.Outlined.RestartAlt,
                     title = stringResource(item.labelRes),
-                    subtitle = stringResource(R.string.settings_about_restart_subtitle),
                     isFocused = isFocused(item),
                     onClick = { viewModel.restartApp() }
                 )
@@ -531,7 +508,6 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                         ActionPreference(
                             icon = Icons.Default.Description,
                             title = stringResource(R.string.settings_about_file_logging_enable_title),
-                            subtitle = stringResource(R.string.settings_about_file_logging_enable_subtitle),
                             isFocused = isFocused(item),
                             onClick = { viewModel.openLogFolderPicker() }
                         )
@@ -548,11 +524,6 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
 
                 is AboutItem.SaveDebugLogging -> SwitchPreference(
                     title = stringResource(item.labelRes),
-                    subtitle = if (uiState.saveDebugLoggingEnabled) {
-                        stringResource(R.string.settings_about_save_debug_subtitle_on)
-                    } else {
-                        stringResource(R.string.settings_about_save_debug_subtitle_off)
-                    },
                     isEnabled = uiState.saveDebugLoggingEnabled,
                     isFocused = isFocused(item),
                     onToggle = { viewModel.setSaveDebugLoggingEnabled(it) }
@@ -564,7 +535,7 @@ fun AboutSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
 @Composable
 private fun UpdateActionsRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     actions: List<AboutUpdateAction>,
     labelFor: (AboutUpdateAction) -> String,
     enabledFor: (AboutUpdateAction) -> Boolean,
@@ -591,17 +562,24 @@ private fun UpdateActionsRow(
                 style = MaterialTheme.typography.titleMedium,
                 color = preferenceContentColor(isFocused)
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = preferenceSecondaryColor(isFocused)
-            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = preferenceSecondaryColor(isFocused)
+                )
+            }
         }
         Spacer(modifier = Modifier.width(Dimens.spacingMd))
         actions.forEachIndexed { index, action ->
             if (index > 0) Spacer(modifier = Modifier.width(Dimens.spacingSm))
             ActionButton(
                 label = labelFor(action),
+                icon = when (action) {
+                    AboutUpdateAction.PRIMARY -> Icons.Default.SystemUpdate
+                    AboutUpdateAction.REDOWNLOAD -> Icons.Default.Download
+                    AboutUpdateAction.CHANGELOG -> Icons.Default.NewReleases
+                },
                 onClick = { onAction(action) },
                 focused = isFocused && focusedAction == index,
                 primary = action == AboutUpdateAction.PRIMARY,
@@ -628,7 +606,7 @@ private fun ChangelogPreviewRow(
         Text(
             text = body,
             style = MaterialTheme.typography.bodySmall,
-            color = if (isFocused) preferenceSecondaryColor(true) else theme.textDim,
+            color = if (isFocused) preferenceSecondaryColor(true) else theme.textSecondary,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )

@@ -21,17 +21,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -41,8 +53,10 @@ import com.nendo.argosy.R
 import com.nendo.argosy.ui.common.LocalRunningGames
 import com.nendo.argosy.ui.components.InputButton
 import com.nendo.argosy.ui.primitives.ActionButton
+import com.nendo.argosy.ui.primitives.IconActionButton
+import com.nendo.argosy.ui.primitives.actionButtonLabelColor
 import com.nendo.argosy.ui.primitives.ArgosyToggle
-import com.nendo.argosy.ui.primitives.EnumValueControl
+import com.nendo.argosy.ui.primitives.RowValue
 import com.nendo.argosy.ui.primitives.FocusIndicators
 import com.nendo.argosy.ui.primitives.argosyFocusIndicators
 import com.nendo.argosy.ui.quickmenu.QuickMenuFormFactor
@@ -50,8 +64,10 @@ import com.nendo.argosy.ui.quickmenu.QuickMenuGameUi
 import com.nendo.argosy.ui.quickmenu.RANDOM_HISTORY_LIMIT
 import com.nendo.argosy.ui.quickmenu.RandomState
 import com.nendo.argosy.ui.quickmenu.RandomStop
+import com.nendo.argosy.ui.screens.home.BAND_FACT_SEPARATOR
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
+import com.nendo.argosy.ui.theme.LocalArgosyType
 import com.nendo.argosy.ui.theme.Motion
 import com.nendo.argosy.ui.theme.reducedMotion
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
@@ -60,10 +76,43 @@ import java.text.NumberFormat
 
 private val RandomTokens = ComponentDefaults.QuickMenuRandom
 
+enum class RandomPrimaryAction { RESUME, INSTALL, PLAY, DOWNLOAD }
+
+fun randomPrimaryAction(game: QuickMenuGameUi?, isRunning: Boolean): RandomPrimaryAction = when {
+    isRunning -> RandomPrimaryAction.RESUME
+    game?.needsInstall == true -> RandomPrimaryAction.INSTALL
+    game == null || game.isDownloaded -> RandomPrimaryAction.PLAY
+    else -> RandomPrimaryAction.DOWNLOAD
+}
+
+private val RandomPrimaryAction.buttonLabelRes: Int
+    get() = when (this) {
+        RandomPrimaryAction.RESUME -> R.string.ui_quick_menu_random_action_resume_game
+        RandomPrimaryAction.INSTALL -> R.string.ui_quick_menu_random_action_install
+        RandomPrimaryAction.PLAY -> R.string.ui_quick_menu_random_action_play
+        RandomPrimaryAction.DOWNLOAD -> R.string.ui_quick_menu_random_action_download
+    }
+
+private val RandomPrimaryAction.icon: ImageVector
+    get() = when (this) {
+        RandomPrimaryAction.RESUME, RandomPrimaryAction.PLAY -> Icons.Default.PlayArrow
+        RandomPrimaryAction.INSTALL -> Icons.Default.InstallMobile
+        RandomPrimaryAction.DOWNLOAD -> Icons.Default.Download
+    }
+
+val RandomPrimaryAction.hintLabelRes: Int
+    get() = when (this) {
+        RandomPrimaryAction.RESUME -> R.string.ui_quick_menu_random_hint_resume_game
+        RandomPrimaryAction.INSTALL -> R.string.ui_quick_menu_random_hint_install
+        RandomPrimaryAction.PLAY -> R.string.ui_quick_menu_random_hint_play
+        RandomPrimaryAction.DOWNLOAD -> R.string.ui_quick_menu_random_hint_download
+    }
+
 /**
- * The Random section. On [QuickMenuFormFactor.DUAL_SCREEN] the presentation screen carries the
- * cover, so the panel holds the controls alone. [showCursor] draws focus and [showGlyphs] the
- * button glyphs; both are off in touch mode.
+ * The Random section. On [QuickMenuFormFactor.DUAL_SCREEN] the panel holds the controls alone and
+ * the presentation screen carries the cover. [showCursor] draws focus and [showGlyphs] the button
+ * glyphs; both are off in touch mode. With [RandomState.mini] set it drops the history strip and the
+ * roll counts and draws the buttons in [RandomState.miniRow], Roll keeping its label when alone.
  */
 @Composable
 fun QuickMenuRandomContent(
@@ -73,11 +122,10 @@ fun QuickMenuRandomContent(
     showGlyphs: Boolean,
     onStop: (RandomStop) -> Unit,
     onHistoryTap: (Int) -> Unit,
-    onCyclePlatform: (Int) -> Unit,
     onCoverTap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val controls = RandomControls(random, showCursor, showGlyphs, onStop, onHistoryTap, onCyclePlatform)
+    val controls = RandomControls(random, showCursor, showGlyphs, onStop, onHistoryTap)
     when (formFactor) {
         QuickMenuFormFactor.DUAL_SCREEN -> Column(
             modifier = modifier
@@ -87,7 +135,7 @@ fun QuickMenuRandomContent(
         ) {
             RandomHeading(random = random, showDetails = false)
             controls.Actions(stacked = false)
-            controls.History(eyebrow = true)
+            if (!random.mini) controls.History(eyebrow = true)
             controls.Pool(sideBySide = false)
         }
         QuickMenuFormFactor.LANDSCAPE -> BoxWithConstraints(
@@ -105,17 +153,19 @@ fun QuickMenuRandomContent(
                     onTap = onCoverTap,
                     modifier = Modifier
                         .widthIn(max = coverMaxWidth)
-                        .fillMaxHeight()
                         .aspectRatio(RandomTokens.coverAspectRatio, matchHeightConstraintsFirst = true)
                 )
                 Column(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacingMd)
                 ) {
-                    RandomHeading(random = random, showDetails = true)
+                    RandomHeading(random = random, showDetails = true, showRoll = random.mini)
                     controls.Actions(stacked = false)
-                    controls.History(eyebrow = false)
-                    controls.Pool(sideBySide = true)
+                    if (!random.mini) {
+                        controls.History(eyebrow = false)
+                        PoolHeader(random)
+                    }
+                    controls.Pool(sideBySide = false)
                 }
             }
         }
@@ -136,7 +186,7 @@ fun QuickMenuRandomContent(
             )
             RandomHeading(random = random, showDetails = true, centered = true)
             controls.Actions(stacked = true)
-            controls.History(eyebrow = true)
+            if (!random.mini) controls.History(eyebrow = true)
             controls.Pool(sideBySide = false)
         }
     }
@@ -147,80 +197,83 @@ private class RandomControls(
     val showCursor: Boolean,
     val showGlyphs: Boolean,
     val onStop: (RandomStop) -> Unit,
-    val onHistoryTap: (Int) -> Unit,
-    val onCyclePlatform: (Int) -> Unit
+    val onHistoryTap: (Int) -> Unit
 ) {
     fun focused(stop: RandomStop): Boolean = showCursor && random.focus == stop
 
     @Composable
     fun Actions(stacked: Boolean) {
+        if (random.mini) MiniActions() else FullActions(stacked)
+    }
+
+    private fun glyph(stop: RandomStop, button: InputButton): InputButton? =
+        button.takeIf { showGlyphs && random.isEnabled(stop) }
+
+    @Composable
+    private fun RollButton(modifier: Modifier = Modifier) {
+        ActionButton(
+            label = stringResource(R.string.ui_quick_menu_random_action_reroll),
+            icon = Icons.Default.Shuffle,
+            onClick = { onStop(RandomStop.ROLL) },
+            focused = focused(RandomStop.ROLL),
+            enabled = random.isEnabled(RandomStop.ROLL),
+            glyph = glyph(RandomStop.ROLL, InputButton.X),
+            modifier = modifier
+        )
+    }
+
+    @Composable
+    private fun MiniActions() {
+        val stops = random.miniRow(touchMode = !showGlyphs)
+        if (stops.singleOrNull() == RandomStop.ROLL) {
+            RollButton()
+            return
+        }
         val game = random.current
         val isRunning = game != null && LocalRunningGames.current.isRunning(game.id)
-        val playLabel = stringResource(
-            when {
-                isRunning -> R.string.ui_quick_menu_random_action_resume_game
-                game?.needsInstall == true -> R.string.ui_quick_menu_random_action_install
-                game == null || game.isDownloaded -> R.string.ui_quick_menu_random_action_play
-                else -> R.string.ui_quick_menu_random_action_download
+        val primaryAction = randomPrimaryAction(game, isRunning)
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm)) {
+            stops.forEach { stop ->
+                val (icon, labelRes) = when (stop) {
+                    RandomStop.PLAY -> primaryAction.icon to primaryAction.buttonLabelRes
+                    RandomStop.ROLL -> Icons.Default.Shuffle to R.string.ui_quick_menu_random_action_reroll
+                    RandomStop.HISTORY, RandomStop.PLATFORM, RandomStop.INSTALLED -> return@forEach
+                }
+                key(stop) {
+                    IconActionButton(
+                        icon = icon,
+                        contentDescription = stringResource(labelRes),
+                        onClick = { onStop(stop) },
+                        focused = focused(stop),
+                        primary = stop == RandomStop.PLAY,
+                        enabled = random.isEnabled(stop)
+                    )
+                }
             }
-        )
-        val favoriteLabel = stringResource(
-            if (game?.isFavorite == true) R.string.ui_quick_menu_random_action_favorited
-            else R.string.ui_quick_menu_random_action_favorite
-        )
-        val play: @Composable (Modifier) -> Unit = { modifier ->
+        }
+    }
+
+    @Composable
+    private fun FullActions(stacked: Boolean) {
+        val game = random.current
+        val isRunning = game != null && LocalRunningGames.current.isRunning(game.id)
+        val primaryAction = randomPrimaryAction(game, isRunning)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm, Alignment.End)
+        ) {
+            val fill = if (stacked) Modifier.weight(1f) else Modifier
+            RollButton(modifier = fill)
             ActionButton(
-                label = playLabel,
+                label = stringResource(primaryAction.buttonLabelRes),
+                icon = primaryAction.icon,
                 onClick = { onStop(RandomStop.PLAY) },
                 focused = focused(RandomStop.PLAY),
                 primary = true,
                 enabled = random.isEnabled(RandomStop.PLAY),
-                modifier = modifier
+                glyph = glyph(RandomStop.PLAY, InputButton.START),
+                modifier = fill
             )
-        }
-        val secondary: @Composable (Modifier) -> Unit = { modifier ->
-            ActionButton(
-                label = stringResource(R.string.ui_quick_menu_random_action_reroll),
-                onClick = { onStop(RandomStop.ROLL) },
-                focused = focused(RandomStop.ROLL),
-                enabled = random.isEnabled(RandomStop.ROLL),
-                modifier = modifier
-            )
-        }
-        val details: @Composable (Modifier) -> Unit = { modifier ->
-            ActionButton(
-                label = stringResource(R.string.ui_quick_menu_random_action_details),
-                onClick = { onStop(RandomStop.DETAILS) },
-                focused = focused(RandomStop.DETAILS),
-                enabled = random.isEnabled(RandomStop.DETAILS),
-                glyph = InputButton.X.takeIf { showGlyphs },
-                modifier = modifier
-            )
-        }
-        val favorite: @Composable (Modifier) -> Unit = { modifier ->
-            ActionButton(
-                label = favoriteLabel,
-                onClick = { onStop(RandomStop.FAVORITE) },
-                focused = focused(RandomStop.FAVORITE),
-                enabled = random.isEnabled(RandomStop.FAVORITE),
-                glyph = InputButton.Y.takeIf { showGlyphs },
-                modifier = modifier
-            )
-        }
-        if (stacked) {
-            play(Modifier.fillMaxWidth())
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm)) {
-                secondary(Modifier.weight(1f))
-                details(Modifier.weight(1f))
-                favorite(Modifier.weight(1f))
-            }
-        } else {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm)) {
-                play(Modifier.weight(1f))
-                secondary(Modifier.weight(1f))
-                details(Modifier.weight(1f))
-                favorite(Modifier.weight(1f))
-            }
         }
     }
 
@@ -234,7 +287,7 @@ private class RandomControls(
                 Text(
                     text = stringResource(R.string.ui_quick_menu_random_history).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = theme.textDim
+                    color = theme.textSecondary
                 )
             }
             Row(
@@ -244,10 +297,10 @@ private class RandomControls(
                 repeat(RANDOM_HISTORY_LIMIT) { slot ->
                     val index = slot - blanks
                     val roll = random.rolls.getOrNull(index)
-                    val shape = RoundedCornerShape(Dimens.radiusMd)
+                    val shape = RoundedCornerShape(Dimens.radiusControl)
                     val tileModifier = Modifier.weight(1f).aspectRatio(RandomTokens.coverAspectRatio)
                     if (roll == null) {
-                        Box(modifier = tileModifier.clip(shape).background(theme.surfaceElevated))
+                        Box(modifier = tileModifier.clip(shape).background(theme.surfaceOverlay))
                         return@repeat
                     }
                     val ringed = onHistoryRow && index == random.historyFocus
@@ -269,19 +322,15 @@ private class RandomControls(
     fun Pool(sideBySide: Boolean) {
         val platform: @Composable (Modifier) -> Unit = { modifier ->
             PoolRow(
-                label = stringResource(R.string.ui_quick_menu_random_platform_label),
+                label = if (random.mini) null else stringResource(R.string.ui_quick_menu_random_platform_label),
                 focused = focused(RandomStop.PLATFORM),
                 onTap = { onStop(RandomStop.PLATFORM) },
                 modifier = modifier
             ) {
-                EnumValueControl(
-                    value = random.platformName ?: stringResource(R.string.ui_quick_menu_random_platform_all),
+                RowValue(
+                    text = random.platformName ?: stringResource(R.string.ui_quick_menu_random_platform_all),
                     focused = focused(RandomStop.PLATFORM),
-                    onPrev = { onCyclePlatform(-1) },
-                    onNext = { onCyclePlatform(1) },
-                    onOpen = { onStop(RandomStop.PLATFORM) },
-                    selectedIndex = random.platformIndex,
-                    optionCount = random.platforms.size + 1
+                    onOpen = { onStop(RandomStop.PLATFORM) }
                 )
             }
         }
@@ -315,7 +364,7 @@ private class RandomControls(
 
 @Composable
 private fun PoolRow(
-    label: String,
+    label: String?,
     focused: Boolean,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
@@ -326,20 +375,22 @@ private fun PoolRow(
     Row(
         modifier = modifier
             .height(Dimens.menuRowHeightLg)
-            .argosyFocusIndicators(focused = focused, indicators = FocusIndicators(fill = true, ring = true), shape = shape)
+            .argosyFocusIndicators(focused = focused, indicators = FocusIndicators.ListRow, shape = shape)
             .clickableNoFocus(onClick = onTap)
             .padding(horizontal = Dimens.spacingMd),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
+        horizontalArrangement = if (label == null) Arrangement.Center else Arrangement.spacedBy(Dimens.spacingSm)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (focused) theme.focusAccent else theme.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        if (label != null) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (focused) theme.accentInk else theme.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
         control()
     }
 }
@@ -360,11 +411,11 @@ private fun RollCover(game: QuickMenuGameUi?, onTap: () -> Unit, modifier: Modif
                     (slideOutVertically(slide) { -it } + fadeOut(fade))
             }
         },
-        modifier = modifier.clip(RoundedCornerShape(Dimens.radiusMd)),
+        modifier = modifier.clip(RoundedCornerShape(Dimens.radiusControl)),
         label = "randomRollCover"
     ) { shown ->
         if (shown == null) {
-            Box(modifier = Modifier.fillMaxSize().background(LocalArgosyTheme.current.surfaceElevated))
+            Box(modifier = Modifier.fillMaxSize().background(LocalArgosyTheme.current.surfaceOverlay))
             return@AnimatedContent
         }
         QuickMenuCover(
@@ -379,7 +430,31 @@ private fun RollCover(game: QuickMenuGameUi?, onTap: () -> Unit, modifier: Modif
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RandomHeading(random: RandomState, showDetails: Boolean, centered: Boolean = false) {
+private fun PoolHeader(random: RandomState) {
+    val theme = LocalArgosyTheme.current
+    val meta = rollMeta(random, null) ?: return
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingMd)
+    ) {
+        Text(text = meta, style = LocalArgosyType.current.fact, color = theme.textSecondary, maxLines = 1)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(Dimens.borderThin)
+                .background(theme.hairlineHigh)
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RandomHeading(
+    random: RandomState,
+    showDetails: Boolean,
+    centered: Boolean = false,
+    showRoll: Boolean = true
+) {
     val theme = LocalArgosyTheme.current
     val game = random.current
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
@@ -397,12 +472,12 @@ private fun RandomHeading(random: RandomState, showDetails: Boolean, centered: B
         Text(
             text = emptyMessage ?: game?.title.orEmpty(),
             style = if (emptyMessage != null) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge,
-            color = if (emptyMessage != null) theme.textDim else theme.textPrimary,
+            color = if (emptyMessage != null) theme.textSecondary else theme.textPrimary,
             textAlign = textAlign,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        if (showDetails && game != null && emptyMessage == null) {
+        if (showDetails && !random.mini && game != null && emptyMessage == null) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm, align),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)
@@ -416,12 +491,12 @@ private fun RandomHeading(random: RandomState, showDetails: Boolean, centered: B
                 }
             }
         }
-        val meta = rollMeta(random, if (showDetails && emptyMessage == null) game else null)
+        val meta = rollMeta(random, if (showDetails && emptyMessage == null) game else null, showRoll)
         if (meta != null) {
             Text(
                 text = meta,
                 style = MaterialTheme.typography.bodySmall,
-                color = theme.textDim,
+                color = theme.textSecondary,
                 textAlign = textAlign,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -431,8 +506,14 @@ private fun RandomHeading(random: RandomState, showDetails: Boolean, centered: B
 }
 
 @Composable
-private fun rollMeta(random: RandomState, game: QuickMenuGameUi?): String? {
-    val facts = game?.let { listOfNotNull(it.year?.toString(), it.genre).joinToString(" | ") }?.takeIf { it.isNotEmpty() }
+private fun rollMeta(random: RandomState, game: QuickMenuGameUi?, showRoll: Boolean = true): String? {
+    if (random.mini) {
+        return game?.let { listOfNotNull(it.platformName, it.year?.toString(), it.genre).joinToString(BAND_FACT_SEPARATOR) }
+            ?.takeIf { it.isNotEmpty() }
+    }
+    val facts = game?.let { listOfNotNull(it.year?.toString(), it.genre).joinToString(BAND_FACT_SEPARATOR) }
+        ?.takeIf { it.isNotEmpty() }
+    if (!showRoll) return facts
     val roll = if (random.rollCount > 0) stringResource(R.string.ui_quick_menu_random_roll, random.rollNumber) else null
     val pool = random.poolSize?.takeIf { it > 0 }?.let { size ->
         pluralStringResource(R.plurals.ui_quick_menu_random_pool_count, size, NumberFormat.getIntegerInstance().format(size))

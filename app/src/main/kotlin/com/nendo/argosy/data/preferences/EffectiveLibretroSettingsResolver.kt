@@ -10,7 +10,7 @@ import javax.inject.Singleton
 
 @Singleton
 class EffectiveLibretroSettingsResolver @Inject constructor(
-    private val preferencesRepository: UserPreferencesRepository,
+    private val builtinPreferences: BuiltinEmulatorPreferencesRepository,
     private val platformLibretroSettingsDao: PlatformLibretroSettingsDao,
     private val frameRegistry: FrameRegistry
 ) {
@@ -18,7 +18,7 @@ class EffectiveLibretroSettingsResolver @Inject constructor(
         platformId: Long,
         platformSlug: String
     ): BuiltinEmulatorSettings =
-        getEffectiveSettings(platformId, platformSlug, preferencesRepository.getBuiltinEmulatorSettings().first())
+        getEffectiveSettings(platformId, platformSlug, builtinPreferences.getBuiltinEmulatorSettings().first())
 
     /**
      * The effective settings over an already-read [global], so a caller holding the global
@@ -51,7 +51,8 @@ class EffectiveLibretroSettingsResolver @Inject constructor(
                 ?: global.audioLatencyMs,
             blackFrameInsertion = perPlatform?.blackFrameInsertion ?: global.blackFrameInsertion,
             framesEnabled = global.framesEnabled,
-            frame = resolveEffectiveFrame(global.framesEnabled, platformSlug, perPlatform?.frame),
+            frame = frameRegistry.effectiveFrameId(global.framesEnabled, platformSlug, perPlatform?.frame),
+            blurredFill = perPlatform?.blurredFill ?: global.blurredFill,
             fastForwardEnabled = perPlatform?.fastForwardEnabled ?: global.fastForwardEnabled,
             fastForwardSpeed = perPlatform?.fastForwardSpeed ?: global.fastForwardSpeed,
             fastForwardMode = global.fastForwardMode,
@@ -76,18 +77,5 @@ class EffectiveLibretroSettingsResolver @Inject constructor(
             preferNewerServerSave = perPlatform?.preferNewerServerSave ?: global.preferNewerServerSave,
             hwCoreSaveStatesEnabled = perPlatform?.hwCoreSaveStates ?: global.hwCoreSaveStatesEnabled
         )
-    }
-
-    private fun resolveEffectiveFrame(
-        framesEnabled: Boolean,
-        platformSlug: String,
-        platformOverride: String?
-    ): String? {
-        if (!framesEnabled) return null
-        return when (platformOverride) {
-            null -> frameRegistry.getFramesForPlatform(platformSlug).firstOrNull()?.id
-            FrameRegistry.NO_FRAME_ID -> null
-            else -> platformOverride
-        }
     }
 }

@@ -16,6 +16,7 @@ import com.nendo.argosy.data.remote.romm.AccountApi
 import com.nendo.argosy.data.remote.romm.RomMSave
 import com.nendo.argosy.data.remote.romm.originDeviceName
 import com.nendo.argosy.data.storage.FileAccessLayer
+import com.nendo.argosy.data.storage.SAVE_ACCESS_NOT_PREPARED
 import com.nendo.argosy.data.sync.LiveSavePath
 import com.nendo.argosy.data.sync.SaveArchiver
 import com.nendo.argosy.data.sync.SavePathResolver
@@ -27,6 +28,7 @@ import com.nendo.argosy.data.titledb.TitleDbRepository
 import com.nendo.argosy.util.Logger
 import com.nendo.argosy.util.SaveDebugLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -53,7 +55,8 @@ class SaveUploader @Inject constructor(
     private val conflictDetector: ConflictDetector,
     private val saveCacheManager: dagger.Lazy<SaveCacheManager>,
     private val syncPreferencesRepository: SyncPreferencesRepository,
-    private val emulatorSaveConfigRepository: EmulatorSaveConfigRepository
+    private val emulatorSaveConfigRepository: EmulatorSaveConfigRepository,
+    private val saveOwnershipTracker: com.nendo.argosy.data.sync.SaveOwnershipTracker
 ) {
 
     suspend fun uploadSave(
@@ -121,6 +124,10 @@ class SaveUploader @Inject constructor(
 
         val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(gameId, game.platformId, game.platformSlug)
         val preferredCore = client.resolveCoreForGame(game, resolvedEmulatorId)
+        if (!com.nendo.argosy.data.emulator.RetroArchPathResolver.syncsSaves(resolvedEmulatorId, preferredCore, game.platformSlug)) {
+            Logger.info(TAG, "[SaveSync] UPLOAD gameId=$gameId | RetroArch core $preferredCore has no save sync; skipped")
+            return@withContext SaveSyncResult.NoSaveFound
+        }
         val serverEmulator = EmulatorRegistry.toServerEmulator(resolvedEmulatorId, preferredCore)
 
         val cachedPath = LiveSavePath.forPackage(syncEntity, emulatorPackage)?.takeIf { path ->
@@ -167,6 +174,11 @@ class SaveUploader @Inject constructor(
             return@withContext SaveSyncResult.NoSaveFound
         }
 
+        saveOwnershipTracker.otherGameAt(localPath, resolvedEmulatorId, gameId)?.let { owner ->
+            Logger.warn(TAG, "[SaveSync] UPLOAD gameId=$gameId | Save at $localPath was last written by game $owner, not uploading it for this game")
+            return@withContext SaveSyncResult.NoSaveFound
+        }
+
         val config = SavePathRegistry.getConfigForPlatform(resolvedEmulatorId, game.platformSlug)
         val isDirectory = fal.isDirectory(localPath)
         val isFolderBased = config?.usesFolderBasedSaves == true && isDirectory
@@ -195,7 +207,10 @@ class SaveUploader @Inject constructor(
         )
 
         val unitPaths = handler.sourcePathsFor(localPath, saveContext) + localPath
-        fal.prepareSaveAccess(*unitPaths.toTypedArray())
+        if (!fal.prepareSaveAccess(*unitPaths.toTypedArray())) {
+            Logger.warn(TAG, "[SaveSync] UPLOAD gameId=$gameId | Save folder access could not be prepared, not uploaded")
+            return@withContext SaveSyncResult.Error(SAVE_ACCESS_NOT_PREPARED)
+        }
         val localModified = if (isDirectory) {
             Instant.ofEpochMilli(unitPaths.maxOf { savePathResolver.findNewestFileTime(it) })
         } else {
@@ -452,6 +467,8 @@ class SaveUploader @Inject constructor(
                     SaveSyncResult.Error("Upload failed: ${response.code()}")
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.error(TAG, "[SaveSync] UPLOAD gameId=$gameId | Exception during upload", e)
 
@@ -601,6 +618,8 @@ class SaveUploader @Inject constructor(
                     SaveSyncResult.Error("Upload failed: ${response.code()}")
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.error(TAG, "[SaveSync] UPLOAD_CACHE gameId=$gameId | Exception during upload", e)
             SaveSyncResult.Error(e.message ?: "Upload failed")

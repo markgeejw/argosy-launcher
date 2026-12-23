@@ -4,18 +4,21 @@ import com.nendo.argosy.ui.input.InputHandler
 import com.nendo.argosy.ui.input.InputResult
 
 /**
- * Sends each button to the handler in [pageHandlers] for the page [activePage] reports and falls
- * back to [panelHandler] for anything that page leaves unhandled, such as page switching and
- * closing the panel. Pages without an entry go straight to [panelHandler].
+ * Sends each button to the handler in [pageHandlers] for [controller]'s active page and falls back
+ * to [panelHandler] for anything that page leaves unhandled, such as page switching and closing
+ * the panel. While the rail holds focus every button goes straight to [panelHandler].
  */
 class QuickSettingsInputRouter(
     private val panelHandler: InputHandler,
     private val pageHandlers: Map<QuickSettingsPage, InputHandler>,
-    private val activePage: () -> QuickSettingsPage
+    private val controller: QuickSettingsController
 ) : InputHandler {
 
+    private fun pageHandler(): InputHandler? =
+        if (controller.railFocused.value) null else pageHandlers[controller.activePage()]
+
     private inline fun route(press: (InputHandler) -> InputResult): InputResult {
-        val pageHandler = pageHandlers[activePage()]
+        val pageHandler = pageHandler()
         if (pageHandler != null) {
             val result = press(pageHandler)
             if (result.handled) return result
@@ -27,6 +30,7 @@ class QuickSettingsInputRouter(
     override fun onDown() = route { it.onDown() }
     override fun onLeft() = route { it.onLeft() }
     override fun onRight() = route { it.onRight() }
+
     override fun onConfirm() = route { it.onConfirm() }
     override fun onBack() = route { it.onBack() }
     override fun onMenu() = route { it.onMenu() }

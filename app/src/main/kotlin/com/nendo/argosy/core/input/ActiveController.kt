@@ -15,7 +15,7 @@ data class ActiveController(
     val controllerId: String
 )
 
-fun InputDevice.toActiveController(): ActiveController = ActiveController(id, controllerIdOf(this))
+fun InputDevice.toActiveController(): ActiveController = ActiveController(id, seatedControllerIdOf(this))
 
 private const val ACTIVATING_DEFLECTION = 0.5f
 
@@ -56,7 +56,7 @@ class ActiveControllerState {
         if (_active.value?.deviceId == deviceId) return
         if (event is MotionEvent && !event.isDeflected()) return
         val device = event.device ?: return
-        if (!device.actsAsGamepad()) return
+        if (!device.actsAsGamepad() || device.isArgosyKeys()) return
         _active.value = device.toActiveController()
     }
 

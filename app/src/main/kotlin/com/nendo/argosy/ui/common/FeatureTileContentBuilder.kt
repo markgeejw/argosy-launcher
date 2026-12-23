@@ -6,6 +6,7 @@ import com.nendo.argosy.domain.model.FeatureTileKind
 import com.nendo.argosy.domain.model.HomeTileTargetRef
 import com.nendo.argosy.domain.model.RaTileContent
 import com.nendo.argosy.ui.components.CustomGridTileContent
+import com.nendo.argosy.ui.components.LibraryStackContent
 import com.nendo.argosy.ui.components.RaTileLabels
 import com.nendo.argosy.ui.components.RaTileUi
 import com.nendo.argosy.ui.components.TilePickerEntry
@@ -62,7 +63,8 @@ private const val LIBRARY_LINK_MAX_PARTS = 3
 
 /**
  * What a feature tile draws, from what the surface has resolved: the games the page points at,
- * the game the continue tile resumes, and what the RetroAchievements tile shows.
+ * the game the continue tile resumes, and what the RetroAchievements tile shows. A library link
+ * given a [libraryStack] draws it.
  */
 fun featureTileContentFor(
     target: HomeTileTargetRef.Feature,
@@ -72,13 +74,14 @@ fun featureTileContentFor(
     context: Context,
     strings: FeatureTileStrings,
     libraryLink: com.nendo.argosy.ui.screens.home.LibraryLinkTileUi? = null,
+    libraryStack: LibraryStackContent? = null,
     now: Long = System.currentTimeMillis()
 ): CustomGridTileContent = when (target.kind) {
     FeatureTileKind.RANDOM_GAME -> {
         val game = target.pickedGameId?.let { tileGames[it] }
         CustomGridTileContent(
             game = game,
-            label = game?.title ?: context.getString(strings.randomEmpty),
+            label = game?.title ?: if (target.pickedGameId == null) context.getString(strings.randomEmpty) else "",
             subtitle = context.getString(strings.randomLabel),
             stats = game?.let { tileStatsFor(it, context) }.orEmpty(),
             isRandom = true
@@ -104,7 +107,8 @@ fun featureTileContentFor(
                 (libraryLink?.gameCount ?: 0).toString()
             )
         ),
-        isLibraryLink = true
+        isLibraryLink = true,
+        libraryStack = libraryStack
     )
     FeatureTileKind.RA_SUMMARY -> CustomGridTileContent(
         game = null,
@@ -113,7 +117,7 @@ fun featureTileContentFor(
             content = raSummary,
             groundGame = raSummary?.groundGameId?.let { tileGames[it] },
             labels = strings.ra,
-            entries = raSummary.browseEntries,
+            entries = raSummary.shelfEntries,
             newSince = now - RA_NEW_UNLOCK_WINDOW_MS
         )
     )

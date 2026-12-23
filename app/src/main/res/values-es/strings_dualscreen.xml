@@ -20,13 +20,18 @@
     <string name="dual_dashboard_rail_trophies">Trofeos</string>
     <string name="dual_dashboard_rail_manual">Manual</string>
     <string name="dual_dashboard_rail_guide">Guía</string>
+    <string name="dual_dashboard_rail_device">Device</string>
+    <string name="dual_dashboard_device_screen">Screen %1$d</string>
+    <string name="dual_dashboard_device_brightness">Brightness</string>
+    <string name="dual_dashboard_device_volume">Volume</string>
     <string name="dual_dashboard_rail_cheats">Trucos</string>
     <string name="dual_dashboard_rail_settings">Ajustes</string>
     <string name="dual_dashboard_rail_quit">Salir</string>
     <string name="dual_dashboard_exit_return">Volver a Argosy</string>
     <string name="dual_dashboard_exit_title">¿Salir del juego?</string>
     <string name="dual_dashboard_exit_message">Volver a Argosy deja el juego ejecutándose en segundo plano. Cerrar juego lo detiene, y se pierde todo lo que no esté guardado en el juego.</string>
-    <string name="dual_dashboard_exit_message_return_only">El juego sigue ejecutándose en segundo plano mientras estás en Argosy.</string>
+    <string name="dual_dashboard_exit_message_return_only">Volver a Argosy termina esta sesión. Guarda en el juego antes.</string>
+    <string name="dual_dashboard_return_failed">Argosy no encontró la pantalla del juego. Usa Inicio para volver.</string>
     <string name="dual_dashboard_exit_close">Cerrar juego</string>
     <string name="dual_dashboard_rail_page">pág. %1$d</string>
     <string name="dual_dashboard_rail_percent">%1$d%%</string>
@@ -125,24 +130,18 @@
     <string name="dual_home_hint_carousel_collections">Colecciones</string>
     <string name="dual_home_hint_carousel_library">Biblioteca</string>
 
-    <!-- ===== Footer hints on the screen that only describes what the other one has focused ===== -->
-
-    <string name="dual_detail_hint_game_section">Sección</string>
     <string name="dual_detail_hint_game_open">Abrir</string>
     <string name="dual_detail_hint_game_back">Atrás</string>
 
-    <string name="dual_detail_hint_media_grid_library">Biblioteca</string>
     <string name="dual_detail_hint_media_grid_resume">Reanudar</string>
     <string name="dual_detail_hint_media_grid_options">Opciones</string>
     <string name="dual_detail_hint_media_grid_play">Reproducir</string>
     <string name="dual_detail_hint_media_grid_back">Atrás</string>
 
-    <string name="dual_detail_hint_media_info_title">Título ant./sig.</string>
     <string name="dual_detail_hint_media_info_season">Temporada</string>
     <string name="dual_detail_hint_media_info_watch">Ver</string>
     <string name="dual_detail_hint_media_info_back">Atrás</string>
 
-    <string name="dual_detail_hint_default_section">Sección</string>
     <string name="dual_detail_hint_default_favorite">Favorito</string>
     <string name="dual_detail_hint_default_options">Opciones</string>
     <string name="dual_detail_hint_default_play">Jugar</string>
@@ -292,7 +291,6 @@
     <string name="dual_library_grid_header">%1$s (%2$d)</string>
     <string name="dual_library_grid_active_filters_label">Filtros:</string>
     <string name="dual_library_grid_empty_title">Aún no hay juegos</string>
-    <string name="dual_library_grid_empty_body">Sincroniza tu biblioteca desde Rom Manager en Ajustes</string>
     <string name="dual_library_grid_empty_filtered_body">Filtrado por %1$s</string>
     <string name="dual_library_grid_empty_filtered_hint">Cambiar filtros</string>
     <plurals name="dual_library_grid_filter_count">
@@ -503,7 +501,5 @@
     <string name="dual_showcase_running_in">En ejecución en %1$s</string>
     <string name="dual_showcase_saving">Guardando</string>
     <string name="dual_showcase_running_with_time">En ejecución desde hace %1$s</string>
-    <string name="dual_showcase_journey_header">Tu progreso</string>
-    <string name="dual_showcase_journey_main">Historia principal %1$s</string>
     <string name="dual_showcase_completionist">Completista %1$s</string>
 </resources>

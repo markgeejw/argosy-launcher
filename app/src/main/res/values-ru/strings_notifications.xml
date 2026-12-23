@@ -33,8 +33,31 @@
     <string name="notif_storage_hardreset_failed">Не удалось выполнить полный сброс - %1$s</string>
     <string name="notif_storage_hardreset_failed_default_detail">попробуйте снова</string>
 
-    <string name="notif_social_presence_playing_title">Играет</string>
-    <string name="notif_social_presence_online_title">В сети</string>
+    <string name="notif_social_presence_playing">%1$s играет</string>
+    <plurals name="notif_social_presence_playing_same_game">
+        <item quantity="one">%1$s и ещё %2$d играют</item>
+        <item quantity="few">%1$s и ещё %2$d играют</item>
+        <item quantity="many">%1$s и ещё %2$d играют</item>
+        <item quantity="other">%1$s и ещё %2$d играют</item>
+    </plurals>
+    <plurals name="notif_social_presence_playing_friends">
+        <item quantity="one">%1$d друг играет</item>
+        <item quantity="few">%1$d друга играют</item>
+        <item quantity="many">%1$d друзей играют</item>
+        <item quantity="other">%1$d друга играют</item>
+    </plurals>
+    <string name="notif_social_presence_game_with_platform">%1$s [%2$s]</string>
+    <string name="notif_social_presence_games_two">%1$s, %2$s</string>
+    <string name="notif_social_presence_games_more">%1$s, %2$s +%3$d</string>
+    <string name="notif_social_presence_is_online">%1$s в сети</string>
+    <plurals name="notif_social_presence_friends_online">
+        <item quantity="one">%1$d друг в сети</item>
+        <item quantity="few">%1$d друга в сети</item>
+        <item quantity="many">%1$d друзей в сети</item>
+        <item quantity="other">%1$d друга в сети</item>
+    </plurals>
+    <string name="notif_social_presence_friends_two">%1$s, %2$s</string>
+    <string name="notif_social_presence_friends_more">%1$s, %2$s +%3$d</string>
 
     <string name="notif_settings_cache_validate_title">Проверка кэша изображений</string>
     <string name="notif_settings_cache_validate_starting">Запуск…</string>
@@ -138,6 +161,7 @@
     <string name="notif_gamelaunch_busy_launching">Другая игра ещё запускается</string>
     <string name="notif_gamelaunch_running_copy_not_closed">Эта игра всё ещё открыта, и её не удалось закрыть</string>
     <string name="notif_gamelaunch_no_rom_file">Файл ROM не найден</string>
+    <string name="notif_gamelaunch_needs_original">Здесь есть только нативная сборка этой игры. Этому эмулятору нужен исходный файл.</string>
     <string name="notif_gamelaunch_no_steam_launcher">Лаунчер Steam не установлен</string>
     <string name="notif_gamelaunch_no_steam_launcher_installed">Лаунчер Steam не установлен. Установите его в разделе Настройки &gt; Steam.</string>
     <string name="notif_steam_link_no_launcher_installed">Лаунчер Steam не установлен. Установите его в разделе Настройки &gt; Steam.</string>
@@ -148,9 +172,10 @@
     <string name="notif_gamelaunch_missing_discs">Отсутствуют диски: %1$s. Откройте страницу игры, чтобы исправить.</string>
     <string name="notif_gamelaunch_missing_bios_files">%1$s не запустится без BIOS: %2$s. Argosy не нашёл ни одного из этих файлов в своей папке BIOS. Скачайте прошивку для %1$s с сервера RomM в разделе Настройки > Файлы BIOS и запустите снова.</string>
     <string name="notif_gamelaunch_missing_bios_folder">%1$s не запустится без дампа BIOS. Argosy не нашёл ни одного файла в папке BIOS %2$s. Скачайте прошивку для %1$s с сервера RomM в разделе Настройки > Файлы BIOS и запустите снова.</string>
+    <string name="notif_gamelaunch_missing_bios_files_local">%1$s не запустится без BIOS: %2$s. Положите файл в папку с именем bios внутри папки с играми, затем выберите Настройки > Файлы BIOS > Найти файлы BIOS на этом устройстве.</string>
+    <string name="notif_gamelaunch_missing_bios_folder_local">%1$s не запустится без дампа BIOS. Argosy не нашёл ни одного файла в папке BIOS %2$s. Положите дамп в папку с именем bios внутри папки платформы в папке с играми, затем выберите Настройки > Файлы BIOS > Найти файлы BIOS на этом устройстве.</string>
     <string name="notif_gamelaunch_no_scummvm_id">Отсутствует файл .scummvm для %1$s</string>
-    <string name="notif_gamelaunch_no_android_app">Приложение Android не установлено: %1$s</string>
-    <string name="notif_gamelaunch_disc_launch_failed">Не удалось запустить диск</string>
+    <string name="notif_gamelaunch_no_android_app">Приложение Android не установлено: %1$s</string>    <string name="notif_gamelaunch_disc_launch_failed">Не удалось запустить диск</string>
     <string name="notif_gamelaunch_launch_failed">Не удалось запустить</string>
 
     <string name="notif_social_share_screenshot_soon_quickaction">Общий доступ к скриншотам скоро появится</string>

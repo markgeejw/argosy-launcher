@@ -110,12 +110,28 @@
 
     <!-- Friend presence notifications (SocialRepository). -->
 
-    <!-- Title when a friend starts playing a game. The friend's name is the body and the
-         game's cover is the icon. Present participle, one word if possible. -->
-    <string name="notif_social_presence_playing_title">Jogando</string>
-    <!-- Title when a friend comes online. The friend's name is the body. Status adjective,
-         one word if possible. -->
-    <string name="notif_social_presence_online_title">Online</string>
+    <string name="notif_social_presence_playing">%1$s está jogando</string>
+    <plurals name="notif_social_presence_playing_same_game">
+        <item quantity="one">%1$s e mais %2$d jogando</item>
+        <item quantity="many">%1$s e mais %2$d jogando</item>
+        <item quantity="other">%1$s e mais %2$d jogando</item>
+    </plurals>
+    <plurals name="notif_social_presence_playing_friends">
+        <item quantity="one">%1$d amigo jogando</item>
+        <item quantity="many">%1$d amigos jogando</item>
+        <item quantity="other">%1$d amigos jogando</item>
+    </plurals>
+    <string name="notif_social_presence_game_with_platform">%1$s [%2$s]</string>
+    <string name="notif_social_presence_games_two">%1$s, %2$s</string>
+    <string name="notif_social_presence_games_more">%1$s, %2$s +%3$d</string>
+    <string name="notif_social_presence_is_online">%1$s está online</string>
+    <plurals name="notif_social_presence_friends_online">
+        <item quantity="one">%1$d amigo online</item>
+        <item quantity="many">%1$d amigos online</item>
+        <item quantity="other">%1$d amigos online</item>
+    </plurals>
+    <string name="notif_social_presence_friends_two">%1$s, %2$s</string>
+    <string name="notif_social_presence_friends_more">%1$s, %2$s +%3$d</string>
 
     <!-- Settings: image cache and download validation (SettingsGeneralRouter). -->
 
@@ -323,6 +339,7 @@
     <string name="notif_gamelaunch_busy_launching">Outro jogo ainda está iniciando</string>
     <string name="notif_gamelaunch_running_copy_not_closed">Este jogo ainda está aberto e não pôde ser fechado</string>
     <string name="notif_gamelaunch_no_rom_file">Arquivo ROM não encontrado</string>
+    <string name="notif_gamelaunch_needs_original">Só a compilação nativa deste jogo está aqui. Este emulador precisa do arquivo original.</string>
     <string name="notif_gamelaunch_no_steam_launcher">Launcher do Steam não instalado</string>
     <string name="notif_gamelaunch_no_steam_launcher_installed">Nenhum launcher do Steam instalado. Instale um em Configurações &gt; Steam.</string>
     <string name="notif_gamelaunch_steam_launcher_unavailable">Launcher do Steam indisponível. Escolha um launcher em detalhes do jogo &gt; Trocar launcher.</string>
@@ -337,11 +354,12 @@
     <!-- %1$s is the platform slug (untranslated, upstream identifier). -->
     <string name="notif_gamelaunch_missing_bios_files">%1$s não inicia sem a BIOS: %2$s. O Argosy não encontrou nenhum desses arquivos na pasta de BIOS. Baixe o firmware de %1$s do seu servidor RomM em Configurações > Arquivos de BIOS e inicie de novo.</string>
     <string name="notif_gamelaunch_missing_bios_folder">%1$s não inicia sem um dump de BIOS. O Argosy não encontrou nenhum arquivo na pasta de BIOS %2$s. Baixe o firmware de %1$s do seu servidor RomM em Configurações > Arquivos de BIOS e inicie de novo.</string>
+    <string name="notif_gamelaunch_missing_bios_files_local">%1$s não inicia sem a BIOS: %2$s. Coloque o arquivo em uma pasta chamada bios dentro da sua pasta de jogos e depois selecione Configurações > Arquivos de BIOS > Procurar arquivos de BIOS neste dispositivo.</string>
+    <string name="notif_gamelaunch_missing_bios_folder_local">%1$s não inicia sem um dump de BIOS. O Argosy não encontrou nenhum arquivo na pasta de BIOS %2$s. Coloque o dump em uma pasta chamada bios dentro da pasta da plataforma na sua pasta de jogos e depois selecione Configurações > Arquivos de BIOS > Procurar arquivos de BIOS neste dispositivo.</string>
     <!-- %1$s is the game's name (untranslated, user content). -->
     <string name="notif_gamelaunch_no_scummvm_id">Arquivo .scummvm ausente para %1$s</string>
     <!-- %1$s is the Android package name (untranslated, upstream identifier). -->
-    <string name="notif_gamelaunch_no_android_app">App do Android não instalado: %1$s</string>
-    <string name="notif_gamelaunch_disc_launch_failed">Falha ao iniciar o disco</string>
+    <string name="notif_gamelaunch_no_android_app">App do Android não instalado: %1$s</string>    <string name="notif_gamelaunch_disc_launch_failed">Falha ao iniciar o disco</string>
     <string name="notif_gamelaunch_launch_failed">Falha ao iniciar</string>
 
     <!-- Social feed (SocialScreen). -->

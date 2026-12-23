@@ -21,10 +21,14 @@ import com.nendo.argosy.ui.common.parseRomFileName
 import com.nendo.argosy.ui.components.FocusedScroll
 import com.nendo.argosy.ui.components.parseGameTitle
 import com.nendo.argosy.ui.components.Modal
-import com.nendo.argosy.ui.screens.gamedetail.components.OptionItem
+import com.nendo.argosy.ui.primitives.OptionItem
 import com.nendo.argosy.ui.theme.Dimens
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
 
 private const val VARIANT_TAG_SEPARATOR = " • "
+
+fun isActiveVariant(variant: VariantOption, activeFileId: Long?): Boolean =
+    variant.isDownloaded && variant.fileId == activeFileId
 
 @Composable
 fun VariantPickerModal(
@@ -58,7 +62,7 @@ fun VariantPickerModal(
                         Text(
                             text = stringResource(category.labelRes),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = LocalArgosyTheme.current.accentInk,
                             modifier = Modifier.padding(
                                 top = Dimens.spacingMd,
                                 bottom = Dimens.spacingXs,
@@ -76,7 +80,7 @@ fun VariantPickerModal(
                     val isOriginal = variant.fileId == null
                     val label = if (isOriginal) original else parsedTitle.gameName
                     val series = if (isOriginal) null else parsedTitle.seriesName
-                    val subtext = parts.tags
+                    val subtext = parts.formatAndTags
                         .takeIf { !isOriginal && it.isNotEmpty() }
                         ?.joinToString(VARIANT_TAG_SEPARATOR)
                     val downloaded = variant.isDownloaded
@@ -91,9 +95,9 @@ fun VariantPickerModal(
                             variant.isMultiDisc -> Icons.Default.Album
                             else -> null
                         },
-                        trailingTint = if (!downloaded && canDownload) MaterialTheme.colorScheme.primary else null,
+                        trailingTint = if (!downloaded && canDownload) LocalArgosyTheme.current.accentInk else null,
                         isFocused = focusIndex == index,
-                        isSelected = showActiveMarker && downloaded && variant.fileId == activeFileId,
+                        isSelected = showActiveMarker && isActiveVariant(variant, activeFileId),
                         isEnabled = downloaded || canDownload,
                         onClick = {
                             if (downloaded) {

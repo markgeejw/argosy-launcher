@@ -43,8 +43,19 @@ sealed class Screen(val route: String) {
             return if (params.isEmpty()) "settings" else "settings?${params.joinToString("&")}"
         }
     }
+    /**
+     * A game's details. [route] is the bare path that transitions and input subscriptions compare
+     * by; [ROUTE_WITH_ARGS] is what the graph declares. Its optional achievement argument opens the
+     * achievement list on arrival, focused on that achievement, or on the first row for
+     * [ACHIEVEMENTS_FIRST_ROW].
+     */
     data object GameDetail : Screen("game/{gameId}") {
+        const val ROUTE_WITH_ARGS = "game/{gameId}?achievement={achievement}"
+        const val ARG_ACHIEVEMENT = "achievement"
+        const val ACHIEVEMENTS_FIRST_ROW = 0L
         fun createRoute(gameId: Long) = "game/$gameId"
+        fun achievementsRoute(gameId: Long, achievementRaId: Long?) =
+            "game/$gameId?achievement=${achievementRaId ?: ACHIEVEMENTS_FIRST_ROW}"
     }
     data object SaveTimeline : Screen("save_timeline/{gameId}") {
         fun createRoute(gameId: Long) = "save_timeline/$gameId"
@@ -74,7 +85,6 @@ sealed class Screen(val route: String) {
         fun createRoute(query: String?): String =
             if (query.isNullOrEmpty()) route else "search?query=${android.net.Uri.encode(query)}"
     }
-    data object ManagePins : Screen("manage_pins")
     data object Social : Screen("social")
     data object SocialEventDetail : Screen("social/event/{eventId}") {
         fun createRoute(eventId: String) = "social/event/$eventId"
@@ -108,7 +118,6 @@ sealed class Screen(val route: String) {
         const val ROUTE_MUSIC = "music"
         const val ROUTE_MUSIC_STATS = "music_stats"
         const val ROUTE_SEARCH = "search"
-        const val ROUTE_MANAGE_PINS = "manage_pins"
         const val ROUTE_SOCIAL = "social"
         const val ROUTE_SOCIAL_EVENT_DETAIL = "social/event"
         const val ROUTE_USER_PROFILE = "social/profile"

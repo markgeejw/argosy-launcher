@@ -22,6 +22,7 @@ import org.junit.Test
 
 private const val LATEST_GAME_ID = 11L
 private const val TRACKED_GAME_ID = 22L
+private const val UNRESOLVED_GAME_ID = 33L
 private const val NOW = 1_700_000_000_000L
 
 class FeatureTileContentBuilderTest {
@@ -31,16 +32,17 @@ class FeatureTileContentBuilderTest {
     private val labels = RaTileLabels(
         signedOut = R.string.home_grid_tile_feature_ra_signed_out,
         empty = R.string.home_grid_tile_feature_ra_no_unlocks,
-        latestHeading = R.string.home_grid_tile_ra_latest_heading,
-        nextHeading = R.string.home_grid_tile_ra_next_heading,
+        modeHardcore = R.string.home_grid_tile_ra_mode_hardcore,
+        modeSoftcore = R.string.home_grid_tile_ra_mode_softcore,
         mastered = R.string.home_grid_tile_ra_mastered,
         locked = R.string.home_grid_tile_ra_locked,
         points = R.plurals.home_grid_tile_ra_points,
         unlocks = R.plurals.home_grid_tile_ra_unlocks,
+        tallyPoints = R.string.home_grid_tile_ra_tally_points,
+        tallyUnlocks = R.string.home_grid_tile_ra_tally_unlocks,
+        ofTotal = R.string.home_grid_tile_ra_of_total,
         unlockMeta = R.string.home_grid_tile_ra_unlock_meta,
-        accountTally = R.string.home_grid_tile_ra_account_tally,
-        progress = R.string.home_grid_tile_ra_progress,
-        gameProgress = R.string.home_grid_tile_ra_game_progress
+        lockedMeta = R.string.home_grid_tile_ra_locked_meta
     )
 
     private val strings = FeatureTileStrings(
@@ -64,6 +66,22 @@ class FeatureTileContentBuilderTest {
     @Before
     fun setUp() {
         every { context.getString(any<Int>()) } answers { "res:${firstArg<Int>()}" }
+    }
+
+    @Test
+    fun `a random pick still resolving draws blank, and only no pick says nothing matches`() {
+        fun random(picked: Long?) = featureTileContentFor(
+            target = HomeTileTargetRef.Feature(FeatureTileKind.RANDOM_GAME, pickedGameId = picked),
+            tileGames = tileGames,
+            continueGameId = null,
+            raSummary = null,
+            context = context,
+            strings = strings
+        )
+
+        assertEquals("", random(UNRESOLVED_GAME_ID).label)
+        assertEquals("res:${R.string.home_grid_tile_feature_random_empty}", random(null).label)
+        assertEquals("Sonic", random(LATEST_GAME_ID).label)
     }
 
     @Test
@@ -241,6 +259,51 @@ class FeatureTileContentBuilderTest {
 
         assertEquals("res:${R.string.home_grid_tile_feature_library_link_all}", content.label)
         assertNull(content.game)
+    }
+
+    @Test
+    fun `a library link with games draws them as a stack resting on the remembered card`() {
+        val built = com.nendo.argosy.ui.components.libraryStackContent(
+            kind = com.nendo.argosy.ui.components.LibraryStackKind.LIBRARY_LINK,
+            gameIds = listOf(TRACKED_GAME_ID, LATEST_GAME_ID),
+            games = tileGames,
+            position = 1
+        )
+        val content = com.nendo.argosy.ui.common.featureTileContentFor(
+            target = HomeTileTargetRef.Feature(FeatureTileKind.LIBRARY_LINK),
+            tileGames = tileGames,
+            continueGameId = null,
+            raSummary = null,
+            context = context,
+            strings = strings,
+            libraryLink = com.nendo.argosy.ui.screens.home.LibraryLinkTileUi(gameCount = 2),
+            libraryStack = built,
+            now = NOW
+        )
+
+        val stack = requireNotNull(content.libraryStack)
+        assertEquals(listOf(TRACKED_GAME_ID, LATEST_GAME_ID), stack.gameIds)
+        assertEquals(1, stack.position)
+        assertEquals(3, stack.cardCount)
+        assertEquals(setOf(TRACKED_GAME_ID, LATEST_GAME_ID), stack.games.keys)
+    }
+
+    @Test
+    fun `a library link matching nothing keeps its summary and draws no stack`() {
+        val content = com.nendo.argosy.ui.common.featureTileContentFor(
+            target = HomeTileTargetRef.Feature(FeatureTileKind.LIBRARY_LINK),
+            tileGames = tileGames,
+            continueGameId = null,
+            raSummary = null,
+            context = context,
+            strings = strings,
+            libraryLink = com.nendo.argosy.ui.screens.home.LibraryLinkTileUi(gameCount = 0),
+            now = NOW
+        )
+
+        assertNull(content.libraryStack)
+        assertTrue(content.isLibraryLink)
+        assertEquals("0", content.stats.single().value)
     }
 
     private fun game(id: Long, title: String) = HomeGameUi(

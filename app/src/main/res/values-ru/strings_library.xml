@@ -49,6 +49,7 @@
 
     <string name="library_landing_empty_title">Пока нет платформ</string>
     <string name="library_landing_empty_body">Синхронизируйте библиотеку с Rom Manager в настройках</string>
+    <string name="library_landing_empty_body_local">Добавьте игры в папку игр, затем просканируйте её в настройках</string>
     <string name="library_landing_hint_reorder">Изменить порядок</string>
     <string name="library_landing_hint_move">Переместить</string>
     <string name="library_landing_hint_cancel">Отмена</string>
@@ -56,6 +57,7 @@
     <string name="library_empty_title_platform">Игры %1$s не найдены</string>
     <string name="library_empty_title_all">Пока нет игр</string>
     <string name="library_empty_body">Синхронизируйте библиотеку с Rom Manager в настройках</string>
+    <string name="library_empty_body_local">Добавьте игры в папку игр, затем просканируйте её в настройках</string>
     <string name="library_empty_filtered_body">Фильтрация: %1$s</string>
     <string name="library_empty_filtered_hint">Изменить фильтры</string>
 
@@ -85,7 +87,6 @@
     <string name="library_filter_hint_select">Выбрать</string>
     <string name="library_filter_hint_close_options">Закрыть</string>
 
-    <string name="library_footer_hint_switch_platform">Сменить платформу</string>
     <string name="library_footer_hint_jump_section">К разделу</string>
     <string name="library_footer_hint_rail_jump">Перейти</string>
     <string name="library_footer_hint_rail_back">Назад</string>
@@ -93,13 +94,11 @@
     <string name="library_footer_hint_unhide">Показать</string>
     <string name="library_footer_hint_unfavorite">Убрать из избранного</string>
     <string name="library_footer_hint_favorite">В избранное</string>
-    <string name="library_footer_hint_filter">Фильтр</string>
     <string name="library_footer_hint_swap_screens">Поменять экраны</string>
     <string name="library_footer_hint_details_hold_quick_menu">Детали, удерживайте для быстрого меню</string>
     <string name="library_footer_hint_quick_menu">Быстрое меню</string>
     <string name="library_footer_hint_quick_menu_hold_swap_screens">Быстрое меню, удерживайте, чтобы поменять экраны</string>
 
-    <string name="library_quickmenu_title">БЫСТРЫЕ ДЕЙСТВИЯ</string>
     <string name="library_quickmenu_install">Установить</string>
     <string name="library_quickmenu_play">Играть</string>
     <string name="library_quickmenu_download">Скачать</string>
@@ -111,16 +110,20 @@
     <string name="library_quickmenu_active_variant">Активный вариант</string>
     <string name="library_quickmenu_refresh_data">Обновить данные</string>
     <string name="library_quickmenu_resync_platform">Пересинхронизировать платформу</string>
+    <string name="library_quickmenu_resync_platform_offline">Недоступно, пока сервер не в сети</string>
     <string name="library_quickmenu_uninstall">Удалить приложение</string>
     <string name="library_quickmenu_delete_download">Удалить загрузку</string>
+    <string name="library_quickmenu_delete_local_game">Удалить игру</string>
     <string name="library_quickmenu_show">Показать</string>
     <string name="library_quickmenu_hide">Скрыть</string>
     <string name="library_quickmenu_remove_from_library">Удалить из библиотеки</string>
+    <string name="library_quickmenu_remove_original">Удалить исходный файл</string>
 
     <string name="library_notice_added_to_home_grid">Добавлено на главный экран</string>
     <string name="library_notice_game_data_refreshed">Данные игры обновлены</string>
     <string name="library_notice_android_data_refreshed">Данные игры обновлены</string>
     <string name="library_notice_download_deleted">Загрузка удалена</string>
+    <string name="library_notice_game_deleted">Игра удалена</string>
     <string name="library_notice_removed_from_library">Удалено из библиотеки</string>
     <string name="library_notice_remove_failed">Не удалось удалить эту игру</string>
     <string name="library_notice_already_downloaded">Игра уже загружена</string>
@@ -169,6 +172,13 @@
     <string name="library_apps_menu_hide">Скрыть</string>
     <string name="library_apps_menu_reorder">Изменение порядка приложений</string>
     <string name="library_apps_menu_uninstall">Удалить приложение</string>
+    <string name="library_apps_group_games">Games</string>
+    <string name="library_apps_group_apps">Apps</string>
+    <string name="library_apps_header_system_apps">System Apps</string>
+    <string name="library_apps_system_title">System Apps</string>
+    <string name="library_apps_system_empty">No system apps found</string>
+    <string name="library_apps_hint_add_to_home">Add to Home</string>
+    <string name="library_apps_hint_remove_from_home">Remove from Home</string>
 
     <string name="library_search_placeholder_games_and_media">Поиск игр и медиа...</string>
     <string name="library_search_placeholder_games">Поиск игр...</string>
@@ -195,9 +205,6 @@
     <string name="library_search_history_heading">Недавние запросы</string>
     <string name="library_search_result_kind_series">Сериал</string>
     <string name="library_search_result_kind_movie">Фильм</string>
-    <string name="library_search_hint_group_jump">Игры / Медиа</string>
-    <string name="library_search_hint_select">Выбрать</string>
-    <string name="library_search_hint_back">Назад/Очистить</string>
     <plurals name="library_search_result_count">
         <item quantity="one">%d результат</item>
         <item quantity="few">%d результата</item>
@@ -207,6 +214,7 @@
 
     <string name="library_showcase_all_games">Все игры</string>
     <string name="library_showcase_fact_achievements">Достижения</string>
+    <string name="library_showcase_fact_achievements_count">%1$s / %2$s</string>
     <string name="library_showcase_fact_downloaded">Загружено</string>
     <string name="library_showcase_fact_games">Игры</string>
     <string name="library_showcase_fact_installed">Установлено</string>

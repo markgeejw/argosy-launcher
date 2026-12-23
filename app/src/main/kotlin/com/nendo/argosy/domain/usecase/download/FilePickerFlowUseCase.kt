@@ -11,7 +11,7 @@ import com.nendo.argosy.data.music.BgmPlaylistRepository
 import com.nendo.argosy.data.music.MusicDirectoryManager
 import com.nendo.argosy.data.preferences.ControlsPreferencesRepository
 import com.nendo.argosy.data.preferences.DownloadDefaults
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.remote.romm.RomMRepository
 import com.nendo.argosy.data.remote.romm.RomMResult
 import com.nendo.argosy.data.model.FilePickerRow
@@ -25,6 +25,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private fun pathOnDisk(path: String?): Boolean = path != null && File(path).exists()
+
+internal fun matchingBaseRow(fileName: String, sizeBytes: Long, rows: List<GameFileEntity>): GameFileEntity? {
+    val extension = fileName.substringAfterLast('.', "")
+    if (extension.isEmpty()) return null
+    return rows.filter {
+        VariantCategory.fromKey(it.category).isLaunchTarget &&
+            it.fileSize == sizeBytes &&
+            it.fileName.substringAfterLast('.', "").equals(extension, ignoreCase = true)
+    }.singleOrNull()
+}
 
 data class FilePickerSetup(
     val rows: List<FilePickerRow>,
@@ -40,7 +50,7 @@ class FilePickerFlowUseCase @Inject constructor(
     private val gameDao: GameDao,
     private val gameFileDao: GameFileDao,
     private val romMRepository: RomMRepository,
-    private val preferencesRepository: UserPreferencesRepository,
+    private val syncPreferencesRepository: SyncPreferencesRepository,
     private val downloadGameUseCase: DownloadGameUseCase,
     private val downloadManager: com.nendo.argosy.data.download.DownloadManager,
     private val bgmPlaylistRepository: BgmPlaylistRepository,
@@ -82,13 +92,25 @@ class FilePickerFlowUseCase @Inject constructor(
         return folder.takeIf { folderCanonical != platformCanonical }
     }
 
+    private suspend fun adoptBaseFile(game: GameEntity, dbRows: List<GameFileEntity>): List<GameFileEntity> {
+        val basePath = game.localPath ?: return dbRows
+        if (game.isMultiDisc || dbRows.any { it.localPath == basePath }) return dbRows
+        val base = File(basePath).takeIf { it.isFile } ?: return dbRows
+        val match = matchingBaseRow(base.name, base.length(), dbRows)
+            ?.takeUnless { pathOnDisk(it.localPath) }
+            ?: return dbRows
+        val now = Instant.now()
+        gameFileDao.updateLocalPath(match.id, basePath, now)
+        return dbRows.map { if (it.id == match.id) it.copy(localPath = basePath, downloadedAt = now) else it }
+    }
+
     /** Null when there is nothing to choose: callers fall back to a plain download. */
     suspend fun buildRows(gameId: Long): FilePickerSetup? {
         val game = gameDao.getById(gameId) ?: return null
         val rommId = game.rommId ?: return null
-        val dbRows = gameFileDao.getFilesForGame(gameId)
+        val dbRows = adoptBaseFile(game, gameFileDao.getFilesForGame(gameId))
         val gameFolder = gameFolderOf(game)
-        val defaults = preferencesRepository.getEffectiveDownloadDefaults(game.platformSlug)
+        val defaults = syncPreferencesRepository.getEffectiveDownloadDefaults(game.platformSlug)
 
         val includesUncategorised = DownloadDefaults.includesUncategorised(defaults, game.platformSlug)
         val preselectedFiles = mutableSetOf<Long>()
@@ -126,7 +148,7 @@ class FilePickerFlowUseCase @Inject constructor(
      */
     suspend fun buildManageRows(gameId: Long): FilePickerSetup? {
         val game = gameDao.getById(gameId) ?: return null
-        val dbRows = gameFileDao.getFilesForGame(gameId)
+        val dbRows = adoptBaseFile(game, gameFileDao.getFilesForGame(gameId))
         if (dbRows.isEmpty()) return null
 
         val gameFolder = gameFolderOf(game)
@@ -140,7 +162,7 @@ class FilePickerFlowUseCase @Inject constructor(
                 isFolder = false,
                 groupKey = VariantCategory.GAME.key,
                 label = basePath.substringAfterLast('/'),
-                sizeBytes = game.fileSizeBytes ?: 0,
+                sizeBytes = File(basePath).length(),
                 isDownloaded = true,
                 isLocked = true
             )

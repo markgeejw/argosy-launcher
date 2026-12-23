@@ -1,6 +1,8 @@
 package com.nendo.argosy.ui.components
 
 import android.content.Context
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
@@ -66,7 +68,9 @@ import com.nendo.argosy.ui.primitives.argosyFocusIndicators
 import com.nendo.argosy.ui.screens.media.components.MediaDownloadBadge
 import com.nendo.argosy.ui.screens.media.components.MediaProgressBar
 import com.nendo.argosy.ui.theme.Dimens
+import com.nendo.argosy.ui.theme.Motion
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
+import com.nendo.argosy.ui.theme.SurfaceRole
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import com.nendo.argosy.ui.theme.generated.MotionTokens
 import kotlinx.coroutines.launch
@@ -212,7 +216,17 @@ data class CustomGridTileContent(
      */
     val ra: RaTileUi? = null,
     val folder: FolderTileContent? = null,
-    val decor: DecorTileContent? = null
+    val decor: DecorTileContent? = null,
+    /**
+     * A library link tile's games as a card stack. Null when the link matches nothing, which draws
+     * the summary instead.
+     */
+    val libraryStack: LibraryStackContent? = null,
+    /**
+     * The artwork gradient of the cover this tile shows, which its focus frame and glow take their
+     * colours from. Null for a picture no game owns, which falls back to the accent.
+     */
+    val coverGradient: Pair<Color, Color>? = null
 )
 
 /**
@@ -253,7 +267,8 @@ data class TileStat(val label: String, val value: String)
 data class TileCollectionUi(
     val name: String,
     val coverPaths: List<String> = emptyList(),
-    val gameCount: Int = 0
+    val gameCount: Int = 0,
+    val coverGameId: Long? = null
 ) {
     val coverPath: String? get() = coverPaths.firstOrNull()
 }
@@ -287,6 +302,7 @@ fun HomeCustomGridPage(
     useBoxArt: Boolean = false,
     overlappedTileIds: Set<Long> = emptySet(),
     editingTileId: Long? = null,
+    dropTargetId: Long? = null,
     onTileDrag: ((GridCell) -> Unit)? = null,
     onTileResize: ((GridCell) -> Unit)? = null,
     onToggleEditMode: (() -> Unit)? = null,
@@ -296,9 +312,10 @@ fun HomeCustomGridPage(
     engagedTileId: Long? = null,
     engagedPaused: Boolean = false,
     engagedSeekTicks: Int = 0,
-    engagedIndex: Int = 0,
-    onBadgeTap: ((Int) -> Unit)? = null,
+    onBadgeTap: ((tileId: Long, index: Int) -> Unit)? = null,
     onBandTap: (() -> Unit)? = null,
+    onStackCardTap: ((Int) -> Unit)? = null,
+    onStackStep: ((Int) -> Unit)? = null,
     playbackPositions: Map<String, Long> = emptyMap(),
     onPlaybackPosition: (String, Long) -> Unit = { _, _ -> },
     onTakeAudio: () -> Unit = {},
@@ -352,14 +369,16 @@ fun HomeCustomGridPage(
             useBoxArt = useBoxArt,
             overlappedTileIds = overlappedTileIds,
             editingTileId = editingTileId,
+            dropTargetId = dropTargetId,
             dragOffset = dragOffset,
             tilePlayback = tilePlayback,
             engagedTileId = engagedTileId,
             engagedPaused = engagedPaused,
             engagedSeekTicks = engagedSeekTicks,
-            engagedIndex = engagedIndex,
             onBadgeTap = onBadgeTap,
             onBandTap = onBandTap,
+            onStackCardTap = onStackCardTap,
+            onStackStep = onStackStep,
             playbackPositions = playbackPositions,
             onPlaybackPosition = onPlaybackPosition,
             onTakeAudio = onTakeAudio,
@@ -411,14 +430,16 @@ internal fun CustomGridCells(
     engagedTileId: Long?,
     engagedPaused: Boolean,
     engagedSeekTicks: Int,
-    engagedIndex: Int,
-    onBadgeTap: ((Int) -> Unit)?,
+    onBadgeTap: ((tileId: Long, index: Int) -> Unit)?,
     onBandTap: (() -> Unit)?,
     playbackPositions: Map<String, Long>,
     onPlaybackPosition: (String, Long) -> Unit,
     onTakeAudio: () -> Unit,
     onReleaseAudio: () -> Unit,
-    decorInteractive: Boolean = false
+    decorInteractive: Boolean = false,
+    onStackCardTap: ((Int) -> Unit)? = null,
+    onStackStep: ((Int) -> Unit)? = null,
+    dropTargetId: Long? = null
 ) {
     val occupied = remember(tiles) {
         tiles.flatMap { tile ->
@@ -442,7 +463,7 @@ internal fun CustomGridCells(
                 originY = originY,
                 isFocused = isCursor && showCursor,
                 onClick = { onCellTap(GridCell(column, row)) },
-                onLongClick = null,
+                onLongClick = onTileLongPress?.let { handler -> { handler(GridCell(column, row)) } },
                 content = null,
                 outlineEmpty = showEmptyCells,
                 editModeLabel = null,
@@ -467,7 +488,7 @@ internal fun CustomGridCells(
                 originX = originX,
                 originY = originY,
                 isFocused = if (editingTileId != null) {
-                    tile.id == editingTileId
+                    tile.id == editingTileId || tile.id == dropTargetId
                 } else {
                     interactive && showCursor && tile.rect.covers(focusedCell.columnIndex, focusedCell.rowIndex)
                 },
@@ -480,6 +501,7 @@ internal fun CustomGridCells(
                 coverScale = tile.coverScale,
                 editModeLabel = editModeLabel.takeIf { tile.id == editingTileId },
                 isOverlapped = tile.id in overlappedTileIds,
+                yieldsToDrop = tile.id == editingTileId && dropTargetId != null,
                 dragOffset = if (tile.id == editingTileId) {
                     dragOffset
                 } else {
@@ -494,9 +516,12 @@ internal fun CustomGridCells(
                 isEngaged = tile.id == engagedTileId,
                 isPaused = tile.id == engagedTileId && engagedPaused,
                 seekTicks = if (tile.id == engagedTileId) engagedSeekTicks else 0,
-                engagedIndex = if (tile.id == engagedTileId) engagedIndex else 0,
-                onBadgeTap = onBadgeTap,
+                onBadgeTap = remember(tile.id, onBadgeTap) {
+                    onBadgeTap?.let { tap -> { index: Int -> tap(tile.id, index) } }
+                },
                 onBandTap = onBandTap,
+                onStackCardTap = onStackCardTap,
+                onStackStep = onStackStep,
                 startPositionMs = tilePlayback[tile.id]?.let { playbackPositions[it] } ?: 0L,
                 onPlaybackPosition = onPlaybackPosition,
                 onTakeAudio = onTakeAudio,
@@ -538,20 +563,36 @@ private fun CustomGridCellBox(
     isEngaged: Boolean = false,
     isPaused: Boolean = false,
     seekTicks: Int = 0,
-    engagedIndex: Int = 0,
     onBadgeTap: ((Int) -> Unit)? = null,
     onBandTap: (() -> Unit)? = null,
+    onStackCardTap: ((Int) -> Unit)? = null,
+    onStackStep: ((Int) -> Unit)? = null,
     startPositionMs: Long = 0L,
     onPlaybackPosition: (String, Long) -> Unit = { _, _ -> },
     onTakeAudio: () -> Unit = {},
     onReleaseAudio: () -> Unit = {},
-    interactive: Boolean = true
+    interactive: Boolean = true,
+    yieldsToDrop: Boolean = false
 ) {
     val theme = LocalArgosyTheme.current
     val boxArtStyle = com.nendo.argosy.ui.theme.LocalBoxArtStyle.current
     val shape = RoundedCornerShape(boxArtStyle.cornerRadiusDp)
     val width = cellWidth * rect.columnSpan + gap * (rect.columnSpan - 1)
     val height = cellHeight * rect.rowSpan + gap * (rect.rowSpan - 1)
+    val reduced = com.nendo.argosy.ui.theme.reducedMotion()
+    val dropScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (yieldsToDrop) ComponentDefaults.GridEditor.dropPreviewScale else 1f,
+        animationSpec = if (reduced) {
+            androidx.compose.animation.core.snap()
+        } else {
+            androidx.compose.animation.core.tween(
+                com.nendo.argosy.ui.theme.Motion.durationMicro,
+                easing = com.nendo.argosy.ui.theme.Motion.argosyEase
+            )
+        },
+        label = "drop-preview-scale"
+    )
+    val dropAlpha = if (yieldsToDrop) ComponentDefaults.GridEditor.dropPreviewAlpha else 1f
     val placement = Modifier
         .zIndex(
             when {
@@ -567,6 +608,9 @@ private fun CustomGridCellBox(
         .graphicsLayer {
             translationX = dragOffset.x
             translationY = dragOffset.y
+            scaleX = dropScale
+            scaleY = dropScale
+            alpha = dropAlpha
         }
         .size(width, height)
 
@@ -575,6 +619,7 @@ private fun CustomGridCellBox(
         DecorTileBox(
             placement = placement,
             decor = decor,
+            coverScale = coverScale,
             shape = shape,
             isFocused = isFocused,
             isOverlapped = isOverlapped,
@@ -593,6 +638,7 @@ private fun CustomGridCellBox(
             label = content?.label.orEmpty(),
             folder = folder,
             coverScale = coverScale,
+            coverGradient = content?.coverGradient,
             isFocused = isFocused,
             isOverlapped = isOverlapped,
             focusScale = focusScaleForSpan(rect),
@@ -609,16 +655,38 @@ private fun CustomGridCellBox(
             placement = placement,
             rect = rect,
             ra = ra,
+            coverGradient = content?.coverGradient,
             isFocused = isFocused,
             isOverlapped = isOverlapped,
-            isEngaged = isEngaged,
-            engagedIndex = engagedIndex,
             editModeLabel = editModeLabel,
             onClick = onClick,
             onLongClick = onLongClick,
             onBadgeTap = onBadgeTap,
             onBandTap = onBandTap,
             onCoverLoaded = onCoverLoaded
+        )
+        return
+    }
+
+    val stack = content?.libraryStack
+    if (stack != null) {
+        LibraryStackTileBox(
+            placement = placement,
+            rect = rect,
+            label = content?.label.orEmpty(),
+            stack = stack,
+            isFocused = isFocused,
+            isEngaged = isEngaged,
+            isOverlapped = isOverlapped,
+            editModeLabel = editModeLabel,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onCardTap = onStackCardTap,
+            onStep = onStackStep,
+            downloadIndicatorFor = downloadIndicatorFor,
+            onCoverLoadFailed = onCoverLoadFailed,
+            onCoverLoaded = onCoverLoaded,
+            useBoxArt = useBoxArt
         )
         return
     }
@@ -734,6 +802,7 @@ private fun CustomGridCellBox(
         val keepsWholeCover = boxArtStyle.nativeAspectRatio || coverScale == TileCoverScale.FIT
         val art = gameTileArt(customCoverPath = customCover, useBoxArt = useBoxArt)
         val shapePicture = art.shapePicturePath
+        val drawnArt = com.nendo.argosy.ui.common.rememberResolvedArt(game.id)
         val artRatio = when {
             !keepsWholeCover -> tileRatio
             shapePicture != null -> com.nendo.argosy.ui.common.rememberCoverAspectRatio(
@@ -741,9 +810,9 @@ private fun CustomGridCellBox(
                 fallback = boxArtStyle.aspectRatio
             )
             else -> com.nendo.argosy.ui.common.rememberGameArtAspectRatio(
-                game = game,
+                game = game.copy(box3dPath = drawnArt?.box3dPath ?: game.box3dPath),
                 useBoxArt = art.drawsBoxArt,
-                coverPath = game.coverPath,
+                coverPath = drawnArt?.coverPath ?: game.coverPath,
                 fallback = boxArtStyle.aspectRatio
             )
         }
@@ -766,7 +835,11 @@ private fun CustomGridCellBox(
                     androidx.compose.runtime.derivedStateOf { indicatorFor(game.id) }
                 }
                 GameCard(
-                    game = game,
+                    game = if (game.gradientColors == content.coverGradient) {
+                        game
+                    } else {
+                        game.copy(gradientColors = content.coverGradient)
+                    },
                     isFocused = isFocused,
                     focusScale = focusScaleForSpan(rect),
                     downloadIndicator = indicator,
@@ -823,6 +896,12 @@ private fun CustomGridCellBox(
         return
     }
 
+    val emptySlotFade = tween<Float>(Motion.durationContent)
+    val emptySlotPlusAlpha by animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = emptySlotFade,
+        label = "emptySlotPlus"
+    )
     Box(modifier = placement) {
         if (editModeLabel != null && isFocused) {
             TileModeTab(label = editModeLabel, modifier = Modifier.align(Alignment.TopEnd))
@@ -834,18 +913,20 @@ private fun CustomGridCellBox(
             .then(
                 if (content == null) {
                     if (outlineEmpty) {
-                        Modifier.border(boxArtStyle.borderThicknessDp, theme.surfaceRaised, shape)
+                        Modifier.surfaceMaterial(SurfaceRole.ROW, shape)
                     } else {
                         Modifier
                     }
                 } else {
-                    Modifier.background(theme.surfaceRaised)
+                    Modifier.background(tileFrameFill(theme.surfaceRaised), shape)
                 }
             )
             .argosyFocusIndicators(
                 focused = isFocused,
                 indicators = FocusIndicators.Ring,
-                shape = shape
+                tint = content?.coverGradient?.first,
+                shape = shape,
+                alphaSpec = if (content == null) emptySlotFade else null
             )
             .then(
                 if (onLongClick == null) {
@@ -857,14 +938,14 @@ private fun CustomGridCellBox(
         contentAlignment = Alignment.Center
     ) {
         when {
-            content == null -> if (isFocused) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = null,
-                    tint = theme.textDim,
-                    modifier = Modifier.size(Dimens.iconMd)
-                )
-            }
+            content == null -> Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = null,
+                tint = theme.textSecondary,
+                modifier = Modifier
+                    .size(Dimens.iconMd)
+                    .graphicsLayer { alpha = emptySlotPlusAlpha }
+            )
             else -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -886,31 +967,31 @@ private fun CustomGridCellBox(
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier
                             .size(Dimens.iconXl)
-                            .clip(RoundedCornerShape(Dimens.radiusSm))
+                            .clip(RoundedCornerShape(Dimens.radiusSmall))
                     )
                     content.isRandom -> Icon(
                         imageVector = Icons.Filled.Casino,
                         contentDescription = null,
-                        tint = theme.textDim,
+                        tint = theme.textSecondary,
                         modifier = Modifier.size(Dimens.iconXl)
                     )
                     content.isContinue -> Icon(
                         imageVector = Icons.Filled.History,
                         contentDescription = null,
-                        tint = theme.textDim,
+                        tint = theme.textSecondary,
                         modifier = Modifier.size(Dimens.iconXl)
                     )
                     content.isLibraryLink -> Icon(
                         imageVector = Icons.Filled.FilterAlt,
                         contentDescription = null,
-                        tint = theme.textDim,
+                        tint = theme.textSecondary,
                         modifier = Modifier.size(Dimens.iconXl)
                     )
                 }
                 Text(
                     text = content.label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = theme.textDim,
+                    color = theme.textSecondary,
                     maxLines = 2,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
@@ -919,16 +1000,16 @@ private fun CustomGridCellBox(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = theme.textMute,
+                            color = theme.textFaint,
                             maxLines = 2,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
                     content.stats.forEach { stat ->
                         Text(
-                            text = "${stat.value} ${stat.label}",
+                            text = stringResource(R.string.home_grid_cell_stat_line, stat.value, stat.label),
                             style = MaterialTheme.typography.labelSmall,
-                            color = theme.textDim,
+                            color = theme.textSecondary,
                             maxLines = 1
                         )
                     }
@@ -952,16 +1033,23 @@ fun CustomGridAddPage(
 ) {
     val theme = LocalArgosyTheme.current
     val shape = RoundedCornerShape(Dimens.radiusControl)
+    val fade = tween<Float>(Motion.durationContent)
+    val plusAlpha by animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = fade,
+        label = "addPagePlus"
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
             .padding(Dimens.spacingLg)
             .clip(shape)
-            .border(Dimens.borderThin, theme.surfaceRaised, shape)
+            .surfaceMaterial(SurfaceRole.ROW, shape)
             .argosyFocusIndicators(
                 focused = isFocused,
                 indicators = FocusIndicators.Ring,
-                shape = shape
+                shape = shape,
+                alphaSpec = fade
             )
             .clickableNoFocus(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -973,13 +1061,15 @@ fun CustomGridAddPage(
             Icon(
                 imageVector = Icons.Filled.Add,
                 contentDescription = null,
-                tint = if (isFocused) theme.focusAccent else theme.textDim,
-                modifier = Modifier.size(Dimens.iconXl)
+                tint = theme.textSecondary,
+                modifier = Modifier
+                    .size(Dimens.iconXl)
+                    .graphicsLayer { alpha = plusAlpha }
             )
             Text(
                 text = stringResource(R.string.ui_custom_grid_add_page),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isFocused) theme.textPrimary else theme.textDim
+                color = theme.textSecondary
             )
         }
     }
@@ -1008,7 +1098,7 @@ fun CustomGridPageDots(
                     .size(Dimens.spacingSm)
                     .clip(CircleShape)
                     .background(
-                        if (index == currentPage) theme.focusAccent else theme.textDim.copy(alpha = DOT_IDLE_ALPHA)
+                        if (index == currentPage) theme.accent else theme.textSecondary.copy(alpha = DOT_IDLE_ALPHA)
                     )
             )
         }
@@ -1018,7 +1108,7 @@ fun CustomGridPageDots(
                 .clip(CircleShape)
                 .border(
                     Dimens.borderThin,
-                    if (currentPage == pageCount) theme.focusAccent else theme.textDim.copy(alpha = DOT_IDLE_ALPHA),
+                    if (currentPage == pageCount) theme.accentInk else theme.textSecondary.copy(alpha = DOT_IDLE_ALPHA),
                     CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -1026,7 +1116,7 @@ fun CustomGridPageDots(
             Icon(
                 imageVector = Icons.Filled.Add,
                 contentDescription = null,
-                tint = if (currentPage == pageCount) theme.focusAccent else theme.textDim,
+                tint = if (currentPage == pageCount) theme.accentInk else theme.textSecondary,
                 modifier = Modifier.size(Dimens.spacingSm)
             )
         }
@@ -1055,8 +1145,8 @@ private fun CollectionQueueBadge(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .padding(Dimens.spacingXs)
-            .clip(RoundedCornerShape(Dimens.radiusSm))
-            .background(theme.surfaceBase.copy(alpha = COLLECTION_BADGE_SCRIM_ALPHA))
+            .clip(RoundedCornerShape(Dimens.radiusSmall))
+            .background(materialDim(theme.surfaceBase.copy(alpha = COLLECTION_BADGE_SCRIM_ALPHA)))
             .padding(Dimens.spacingXs)
     ) {
         Icon(
@@ -1074,7 +1164,7 @@ private fun CollectionQueueBadge(modifier: Modifier = Modifier) {
  * the die is what visibly rolls when the pick changes.
  */
 @Composable
-private fun TileKindBadge(
+internal fun TileKindBadge(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
     rotation: Float = 0f
@@ -1083,8 +1173,8 @@ private fun TileKindBadge(
     Box(
         modifier = modifier
             .padding(Dimens.spacingXs)
-            .clip(RoundedCornerShape(Dimens.radiusSm))
-            .background(theme.surfaceBase.copy(alpha = COLLECTION_BADGE_SCRIM_ALPHA))
+            .clip(RoundedCornerShape(Dimens.radiusSmall))
+            .background(materialDim(theme.surfaceBase.copy(alpha = COLLECTION_BADGE_SCRIM_ALPHA)))
             .padding(Dimens.spacingXs)
     ) {
         Icon(
@@ -1097,6 +1187,20 @@ private fun TileKindBadge(
         )
     }
 }
+
+@Composable
+internal fun tileLabelScrim(): Color =
+    materialPaint(SurfaceRole.CHROME, LocalArgosyTheme.current.surfaceBase).unsampledFill
+
+@Composable
+internal fun tileFrameFill(solid: Color): Color =
+    if (com.nendo.argosy.ui.theme.LocalSurfaceMaterials.current.material ==
+        com.nendo.argosy.ui.theme.ResolvedSurfaceMaterial.SOLID
+    ) {
+        solid
+    } else {
+        materialPaint(SurfaceRole.ROW).unsampledFill
+    }
 
 @Composable
 private fun CustomCoverTileBox(
@@ -1112,6 +1216,15 @@ private fun CustomCoverTileBox(
     onLongClick: (() -> Unit)?
 ) {
     val theme = LocalArgosyTheme.current
+    val boxArtStyle = com.nendo.argosy.ui.theme.LocalBoxArtStyle.current
+    val shape = RoundedCornerShape(boxArtStyle.cornerRadiusDp)
+    val accent = boxArtStyle.accentColor ?: theme.accent
+    val borderBrush = wideTileBorderBrush(
+        style = boxArtStyle.borderStyle,
+        gradientColors = content.coverGradient,
+        accent = accent,
+        secondary = accent
+    ).takeIf { isFocused && boxArtStyle.borderThicknessDp.value > 0f }
     Box(modifier = placement) {
         Box(
             modifier = Modifier
@@ -1120,7 +1233,15 @@ private fun CustomCoverTileBox(
                     isFocused = isFocused,
                     focusScale = focusScale,
                     alphaOverride = if (isOverlapped) OVERLAPPED_ALPHA else null,
-                    background = SolidColor(theme.surfaceRaised)
+                    artworkGradient = content.coverGradient,
+                    background = SolidColor(tileFrameFill(theme.surfaceRaised))
+                )
+                .then(
+                    if (borderBrush != null) {
+                        Modifier.border(boxArtStyle.borderThicknessDp, borderBrush, shape)
+                    } else {
+                        Modifier
+                    }
                 )
                 .then(
                     if (onLongClick == null) {
@@ -1156,7 +1277,7 @@ private fun CustomCoverTileBox(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .background(theme.surfaceBase.copy(alpha = ComponentDefaults.FrostedSurface.fillAlpha))
+                        .background(tileLabelScrim())
                         .padding(Dimens.spacingXs)
                 )
             }
@@ -1213,7 +1334,7 @@ private const val REROLL_SQUEEZE_SCALE = 0.9f
 @Composable
 internal fun TileModeTab(label: String, modifier: Modifier = Modifier) {
     val theme = LocalArgosyTheme.current
-    val shape = RoundedCornerShape(Dimens.radiusSm)
+    val shape = RoundedCornerShape(Dimens.radiusSmall)
     Text(
         text = label.uppercase(),
         style = MaterialTheme.typography.labelSmall,
@@ -1221,7 +1342,7 @@ internal fun TileModeTab(label: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .graphicsLayer { translationY = -size.height }
             .clip(shape)
-            .background(theme.focusAccent)
+            .background(theme.accent)
             .padding(horizontal = Dimens.spacingSm, vertical = Dimens.spacingXs)
     )
 }
@@ -1282,13 +1403,13 @@ private fun WideTileBox(
     val boxArtStyle = com.nendo.argosy.ui.theme.LocalBoxArtStyle.current
     val shape = RoundedCornerShape(boxArtStyle.cornerRadiusDp)
     val reroll = rememberRerollAnimation(enabled = content.isRandom, pickKey = content.game?.id ?: 0L)
-    val gradientColors = content.game?.gradientColors
-    val accent = boxArtStyle.accentColor ?: theme.focusAccent
+    val gradientColors = content.coverGradient
+    val accent = boxArtStyle.accentColor ?: theme.accent
     val borderBrush = wideTileBorderBrush(
         style = boxArtStyle.borderStyle,
         gradientColors = gradientColors,
         accent = accent,
-        secondary = boxArtStyle.secondaryColor ?: accent
+        secondary = accent
     ).takeIf { isFocused && boxArtStyle.borderThicknessDp.value > 0f }
 
     Box(modifier = placement) {
@@ -1304,7 +1425,7 @@ private fun WideTileBox(
                     focusScale = focusScale,
                     alphaOverride = if (isOverlapped) OVERLAPPED_ALPHA else null,
                     artworkGradient = gradientColors,
-                    background = SolidColor(theme.surfaceRaised)
+                    background = SolidColor(tileFrameFill(theme.surfaceRaised))
                 )
                 .then(
                     if (borderBrush != null) {
@@ -1332,7 +1453,7 @@ private fun WideTileBox(
                 modifier = Modifier
                     .fillMaxHeight()
                     .aspectRatio(WIDE_TILE_COVER_ASPECT)
-                    .background(theme.surfaceBase)
+                    .background(tileFrameFill(theme.surfaceBase))
             ) {
                 when {
                     appIcon != null -> coil.compose.AsyncImage(
@@ -1398,51 +1519,12 @@ private fun WideTileBox(
                     }
                 }
             }
-            Column(
+            WideTileInfo(
+                content = content,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(Dimens.spacingSm),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)
-            ) {
-                if (content.showName) {
-                    Text(
-                        text = content.label,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = theme.textPrimary,
-                        maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-                val subtitle = content.subtitle
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = theme.textDim,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-                content.stats.forEach { stat ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stat.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = theme.textMute,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = stat.value,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = theme.textDim,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
+                    .padding(Dimens.spacingSm)
+            )
         }
         }
         if (editModeLabel != null && isFocused) {
@@ -1452,6 +1534,96 @@ private fun WideTileBox(
 }
 
 private const val WIDE_TILE_COVER_ASPECT = 0.7f
+private const val WIDE_TILE_TITLE_LINES = 2
+
+@Composable
+private fun WideTileInfo(content: CustomGridTileContent, modifier: Modifier) {
+    val theme = LocalArgosyTheme.current
+    val type = com.nendo.argosy.ui.theme.LocalArgosyType.current
+    val subtitle = content.subtitle
+    val headerCount = (if (content.showName) 1 else 0) + (if (subtitle != null) 1 else 0)
+    val gapPx = with(LocalDensity.current) { Dimens.spacingXs.roundToPx() }
+    androidx.compose.ui.layout.Layout(
+        modifier = modifier,
+        content = {
+            if (content.showName) {
+                if (content.game != null) {
+                    GameTitle(
+                        title = content.label,
+                        titleStyle = type.row.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                        titleColor = theme.textPrimary,
+                        maxLines = WIDE_TILE_TITLE_LINES
+                    )
+                } else {
+                    Text(
+                        text = content.label,
+                        style = type.row,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = theme.textPrimary,
+                        maxLines = WIDE_TILE_TITLE_LINES,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = type.caption,
+                    color = theme.textSecondary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+            content.stats.forEach { stat ->
+                Text(
+                    text = stringResource(R.string.home_grid_tile_stat_line, stat.value, stat.label),
+                    style = type.fact,
+                    color = theme.textSecondary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+        }
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        val headers = placeables.take(headerCount)
+        val stats = placeables.drop(headerCount)
+        val shownStats = if (constraints.hasBoundedHeight) {
+            fittingStatRows(constraints.maxHeight, headers.map { it.height }, stats.map { it.height }, gapPx)
+        } else {
+            stats.size
+        }
+        val shown = headers + stats.take(shownStats)
+        val height = shown.sumOf { it.height } + gapPx * (shown.size - 1).coerceAtLeast(0)
+        layout(constraints.maxWidth, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+            var y = 0
+            shown.forEach { placeable ->
+                placeable.placeRelative(0, y)
+                y += placeable.height + gapPx
+            }
+        }
+    }
+}
+
+/**
+ * How many stat rows of [statHeights], in order, fit under the [headerHeights] lines in [available]
+ * pixels with [gap] between every two lines. A row that would cross the bottom is dropped with every
+ * row after it.
+ */
+fun fittingStatRows(available: Int, headerHeights: List<Int>, statHeights: List<Int>, gap: Int): Int {
+    var used = headerHeights.sum() + gap * (headerHeights.size - 1).coerceAtLeast(0)
+    var lines = headerHeights.size
+    var fitted = 0
+    for (height in statHeights) {
+        val next = used + (if (lines > 0) gap else 0) + height
+        if (next > available) break
+        used = next
+        lines++
+        fitted++
+    }
+    return fitted
+}
 
 /**
  * What a wide game tile says beside its cover. Only facts that exist are offered: a game with no
@@ -1474,7 +1646,7 @@ fun tileStatsFor(game: com.nendo.argosy.ui.screens.home.HomeGameUi, context: Con
     }
 }
 
-private fun formatPlayTime(context: Context, minutes: Int): String {
+internal fun formatPlayTime(context: Context, minutes: Int): String {
     val hours = minutes / 60
     val remainder = minutes % 60
     return if (hours > 0) {

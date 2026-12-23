@@ -1,5 +1,8 @@
 package com.nendo.argosy.data.sync.platform
 
+import com.nendo.argosy.data.emulator.definitions.BundledEmulatorDefinitions
+import com.nendo.argosy.data.sync.FalSigilFileAccess
+import com.nendo.argosy.data.sync.SaveBytes
 import android.content.Context
 import com.nendo.argosy.core.notification.NotificationManager
 import com.nendo.argosy.data.emulator.EmulatorResolver
@@ -64,6 +67,7 @@ class N3dsSigilRestorePathsTest {
 
     @Before
     fun setUp() {
+        BundledEmulatorDefinitions.publish()
         val native = runCatching { Sigil.layoutSubdirs("azahar") }.isSuccess
         if (java.lang.Boolean.getBoolean("sigil.requireHostJni")) assertTrue("patched host JNI required", native)
         assumeTrue("run with -PsigilHostJniDir=<patched host build>/bindings", native)
@@ -82,7 +86,7 @@ class N3dsSigilRestorePathsTest {
             context, games, emulator, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
             mockk(relaxed = true), fal, { mockk(relaxed = true) }, mockk(relaxed = true),
             mockk(relaxed = true), mockk(relaxed = true), states, prefs,
-            mockk(relaxed = true), mockk(relaxed = true)
+            mockk(relaxed = true), SigilSaveLocator(FalSigilFileAccess(fal)), mockk(relaxed = true)
         ))
         coEvery { sigil.route(any(), any()) } returns null
         coEvery { sigil.localRoute(GAME_ID, "azahar") } returns route
@@ -94,12 +98,10 @@ class N3dsSigilRestorePathsTest {
             defaultSaveHandler = mockk(relaxed = true), unitSaveHandler = mockk(relaxed = true), sigilSaveHandler = sigil,
             emulatorSaveConfigRepository = mockk(relaxed = true)
         )
-        val userPrefs = mockk<UserPreferencesRepository>(relaxed = true)
-        every { userPrefs.userPreferences } returns flowOf(UserPreferences())
         manager = SaveCacheManager(
-            context, caches, mockk(relaxed = true), mockk(relaxed = true), games, userPrefs, prefs,
+            context, caches, mockk(relaxed = true), mockk(relaxed = true), games, prefs,
             mockk(relaxed = true), archiver, fal, registry, ownership, mockk(relaxed = true),
-            mockk(relaxed = true), GciSaveHandler(context, fal, archiver), sigil
+            mockk(relaxed = true), GciSaveHandler(context, fal, archiver), sigil, emulator, mockk(relaxed = true)
         )
     }
 
@@ -240,7 +242,7 @@ class N3dsSigilRestorePathsTest {
             val directory = File(target, "$EXT$id").apply { mkdirs() }
             assertEquals(SigilCollect.Absent, sigil.collect(GAME_ID, "azahar"))
             assertEquals(SigilProbe.Absent, sigil.probe(route, GAME_ID))
-            assertTrue(sigil.restoreInto(route, GAME_ID, zip("extdata/main")) is SigilRestore.Restored)
+            assertTrue(sigil.restoreInto(route, GAME_ID, SaveBytes.InMemory(zip("extdata/main")), null) is SigilRestore.Restored)
             assertEquals("cloud", File(directory, "main").readText())
             val sibling = if (id.endsWith('D')) "0000055d" else "0000055D"
             assertFalse(File(directory.parentFile, sibling).exists())
@@ -255,7 +257,7 @@ class N3dsSigilRestorePathsTest {
         val data = local("${TITLE}00040000/00055e00/data/main")
         assertTrue(sigil.collect(GAME_ID, "azahar") is SigilCollect.Unreadable)
         assertTrue(sigil.probe(route, GAME_ID) is SigilProbe.Unreadable)
-        assertTrue(sigil.restoreInto(route, GAME_ID, zip("data/main", "extdata/main")) is SigilRestore.Refused)
+        assertTrue(sigil.restoreInto(route, GAME_ID, SaveBytes.InMemory(zip("data/main", "extdata/main")), null) is SigilRestore.Refused)
         assertEquals("local", data.readText())
         assertTrue(lower.isDirectory && upper.isDirectory)
         assertTrue(lower.listFiles().isNullOrEmpty() && upper.listFiles().isNullOrEmpty())
@@ -267,13 +269,13 @@ class N3dsSigilRestorePathsTest {
         val upper = File(target, "${TITLE}00040000/00055E00").apply { mkdirs() }
         val lower = File(target, "${TITLE}00040000/00055e00")
         assertEquals(SigilCollect.Absent, sigil.collect(GAME_ID, "azahar"))
-        assertTrue(sigil.restoreInto(route, GAME_ID, zip("data/main")) is SigilRestore.Restored)
+        assertTrue(sigil.restoreInto(route, GAME_ID, SaveBytes.InMemory(zip("data/main")), null) is SigilRestore.Restored)
         assertEquals("cloud", File(upper, "data/main").readText())
         assertFalse(lower.exists())
         lower.mkdirs()
         assertTrue(sigil.collect(GAME_ID, "azahar") is SigilCollect.Unreadable)
         assertTrue(sigil.probe(route, GAME_ID) is SigilProbe.Unreadable)
-        assertTrue(sigil.restoreInto(route, GAME_ID, zip("data/main")) is SigilRestore.Refused)
+        assertTrue(sigil.restoreInto(route, GAME_ID, SaveBytes.InMemory(zip("data/main")), null) is SigilRestore.Refused)
         assertTrue(lower.listFiles().isNullOrEmpty())
         assertEquals("cloud", File(upper, "data/main").readText())
     }
@@ -287,7 +289,7 @@ class N3dsSigilRestorePathsTest {
         java.nio.file.Files.createSymbolicLink(alias.toPath(), outside.toPath())
         File(target, "${TITLE}00040000/0011c400").mkdirs()
         assertEquals(SigilCollect.Absent, sigil.collect(GAME_ID, "azahar"))
-        assertTrue(sigil.restoreInto(route, GAME_ID, zip("data/main", "extdata/main")) is SigilRestore.Restored)
+        assertTrue(sigil.restoreInto(route, GAME_ID, SaveBytes.InMemory(zip("data/main", "extdata/main")), null) is SigilRestore.Restored)
         assertEquals("cloud", File(target, "${EXT}0000055D/main").readText())
         assertTrue(outside.listFiles().isNullOrEmpty())
     }
@@ -310,7 +312,7 @@ class N3dsSigilRestorePathsTest {
         val upper = File(target, "${EXT}000008D3").apply { mkdirs() }
         assertEquals(SigilCollect.Absent, sigil.collect(GAME_ID, "azahar"))
         assertEquals(SigilProbe.Absent, sigil.probe(route, GAME_ID))
-        assertTrue(sigil.restoreInto(route, GAME_ID, zip("extdata/main")) is SigilRestore.Refused)
+        assertTrue(sigil.restoreInto(route, GAME_ID, SaveBytes.InMemory(zip("extdata/main")), null) is SigilRestore.Refused)
         assertTrue(lower.listFiles().isNullOrEmpty() && upper.listFiles().isNullOrEmpty())
     }
 
@@ -322,7 +324,7 @@ class N3dsSigilRestorePathsTest {
         every { fal.isListable(parent.path.trimEnd('/')) } returns false
         assertTrue(sigil.collect(GAME_ID, "azahar") is SigilCollect.Unreadable)
         assertTrue(sigil.probe(route, GAME_ID) is SigilProbe.Unreadable)
-        assertTrue(sigil.restoreInto(route, GAME_ID, zip("extdata/main")) is SigilRestore.Refused)
+        assertTrue(sigil.restoreInto(route, GAME_ID, SaveBytes.InMemory(zip("extdata/main")), null) is SigilRestore.Refused)
         assertTrue(parent.listFiles().isNullOrEmpty())
     }
 
@@ -335,7 +337,7 @@ class N3dsSigilRestorePathsTest {
         java.nio.file.Files.createSymbolicLink(alias.toPath(), outside.toPath())
         assertTrue(sigil.collect(GAME_ID, "azahar") is SigilCollect.Unreadable)
         assertTrue(sigil.probe(route, GAME_ID) is SigilProbe.Unreadable)
-        assertTrue(sigil.restoreInto(route, GAME_ID, zip("extdata/main")) is SigilRestore.Refused)
+        assertTrue(sigil.restoreInto(route, GAME_ID, SaveBytes.InMemory(zip("extdata/main")), null) is SigilRestore.Refused)
         assertTrue(outside.listFiles().isNullOrEmpty())
         assertTrue(java.nio.file.Files.isSymbolicLink(alias.toPath()))
     }

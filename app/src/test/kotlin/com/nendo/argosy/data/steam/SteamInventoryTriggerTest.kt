@@ -59,15 +59,19 @@ class SteamInventoryTriggerTest {
                 platformDao = mockk(relaxed = true), steamAccountDao = mockk(relaxed = true),
                 steamLicenseDao = mockk(relaxed = true), cachedLicenseDao = mockk(relaxed = true),
                 imageCacheManager = mockk(relaxed = true), steamRepository = mockk(relaxed = true),
-                steamIgdbResolver = mockk(relaxed = true), preferencesRepository = mockk(relaxed = true),
+                steamIgdbResolver = mockk(relaxed = true),
                 syncPreferencesRepository = mockk(relaxed = true), steamLibraryRepair = mockk(relaxed = true),
-                gameArtDao = mockk(relaxed = true), inventoryRefresh = refresh
+                gameArtDao = mockk(relaxed = true), steamConnection = { mockk(relaxed = true) },
+                steamAchievements = { mockk(relaxed = true) }, inventoryRefresh = refresh
             )
             val callback = mockk<LicenseListCallback>()
             every { callback.licenseList } returns emptyList()
             suspend fun trigger() {
                 when (entrypoint) {
-                    "normal" -> invokeLicenseList(manager, callback)
+                    "normal" -> {
+                        manager.syncOnNextSignIn()
+                        invokeLicenseList(manager, callback)
+                    }
                     "forced" -> manager.forceSync()
                     else -> manager.forceSyncWithOverwrite()
                 }

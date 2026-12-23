@@ -1,6 +1,7 @@
 package com.nendo.argosy.data.emulator
 
 import android.content.Intent
+import com.nendo.argosy.data.emulator.definitions.BundledEmulatorDefinitions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -124,6 +125,22 @@ class LaunchConfigDefaultsTest {
     }
 
     @Test
+    fun `PICO-8 for Android opens carts by absolute path and says so in Launch Args`() {
+        BundledEmulatorDefinitions.publish()
+        try {
+            val pico8 = EmulatorRegistry.getById("pico8_android")!!
+            val config = pico8.launchConfig as LaunchConfig.Custom
+
+            assertEquals(RomBindingFormat.ABSOLUTE_PATH, config.defaultDataBinding)
+            val bindings = config.bindingDefaults(pico8)
+            assertEquals("Absolute path", bindings.data)
+            assertEquals("None", bindings.clipData)
+        } finally {
+            CustomEmulatorOverlays.clear()
+        }
+    }
+
+    @Test
     fun `CustomScheme locks the data row to its scheme prefix`() {
         val config = LaunchConfig.CustomScheme(scheme = "linkboy", authority = "emulator")
         assertEquals(
@@ -189,6 +206,7 @@ class LaunchConfigDefaultsTest {
             LaunchConfig.Custom(),
             LaunchConfig.CustomScheme(scheme = "x", authority = "y"),
             LaunchConfig.Vita3K(),
+            LaunchConfig.Peanuts(),
             LaunchConfig.BuiltIn,
             LaunchConfig.ScummVM
         )

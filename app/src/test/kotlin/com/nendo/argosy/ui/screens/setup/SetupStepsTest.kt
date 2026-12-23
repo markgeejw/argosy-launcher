@@ -2,12 +2,14 @@ package com.nendo.argosy.ui.screens.setup
 
 import com.nendo.argosy.R
 import com.nendo.argosy.data.preferences.SelectSwapMode
+import com.nendo.argosy.data.preferences.UiScaleStep
 import com.nendo.argosy.domain.model.SetupFacts
 import com.nendo.argosy.domain.model.SetupItem
 import com.nendo.argosy.domain.model.SetupState
 import com.nendo.argosy.ui.screens.setup.components.SetupSegmentState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,7 +26,8 @@ class SetupStepsTest {
         assertEquals(
             listOf(
                 SetupPage.WELCOME, SetupPage.LIBRARY, SetupPage.PERMISSIONS, SetupPage.ACCESSIBILITY,
-                SetupPage.FOLDERS, SetupPage.SAVE_SYNC, SetupPage.PLATFORMS, SetupPage.CONTROLLER
+                SetupPage.FOLDERS, SetupPage.SAVE_SYNC, SetupPage.METADATA_PROVIDERS, SetupPage.PLATFORMS,
+                SetupPage.CONTROLLER
             ) + customization + SetupPage.DONE,
             fullPlan
         )
@@ -66,11 +69,20 @@ class SetupStepsTest {
     }
 
     @Test
+    fun `the controls page follows the button check, and a television gets it without a gamepad`() {
+        val withPad = setupPlan(SetupOffers(buttonCheck = true))
+        assertEquals(withPad.indexOf(SetupPage.BUTTON_CHECK) + 1, withPad.indexOf(SetupPage.CONTROLS))
+        assertFalse(SetupPage.CONTROLS in setupPlan(SetupOffers()))
+        val television = setupPlan(SetupOffers(television = true))
+        assertEquals(television.indexOf(SetupPage.CONTROLLER) + 1, television.indexOf(SetupPage.CONTROLS))
+    }
+
+    @Test
     fun `a dual-screen device that already has Argosy as home skips the home page and keeps screens`() {
         val held = setupPlan(SetupOffers(dualScreen = true, homeHeld = true))
         assertFalse(SetupPage.DEFAULT_HOME in held)
         assertTrue(SetupPage.SCREENS in held)
-        assertEquals(held.indexOf(SetupPage.SAVE_SYNC) + 1, held.indexOf(SetupPage.SCREENS))
+        assertEquals(held.indexOf(SetupPage.METADATA_PROVIDERS) + 1, held.indexOf(SetupPage.SCREENS))
         assertTrue(SetupPage.DEFAULT_HOME in setupPlan(SetupOffers(dualScreen = true, homeHeld = false)))
     }
 
@@ -84,7 +96,7 @@ class SetupStepsTest {
     fun `a page the plan dropped while open still leads forward and back`() {
         val held = setupPlan(SetupOffers(dualScreen = true, homeHeld = true))
         assertEquals(SetupPage.SCREENS, nextPage(SetupPage.DEFAULT_HOME, held, SetupState.Complete))
-        assertEquals(SetupPage.SAVE_SYNC, previousPage(SetupPage.DEFAULT_HOME, held))
+        assertEquals(SetupPage.METADATA_PROVIDERS, previousPage(SetupPage.DEFAULT_HOME, held))
     }
 
     @Test
@@ -133,14 +145,15 @@ class SetupStepsTest {
         notifications = true,
         romFolderPresent = true,
         romFolderConfirmed = true,
-        saveSyncAnswered = true
+        saveSyncAnswered = true,
+        pagesSeen = setOf("metadata_providers")
     )
 
     @Test
     fun `required items met resume at the first optional page not yet seen`() {
         val plan = setupPlan(SetupOffers(accessibility = false, buttonCheck = true))
         assertEquals(SetupPage.CONTROLLER, entryPage(SetupState.Complete, requiredMet, plan))
-        val controllerSeen = requiredMet.copy(pagesSeen = setOf("controller"))
+        val controllerSeen = requiredMet.copy(pagesSeen = requiredMet.pagesSeen + "controller")
         assertEquals(SetupPage.BUTTON_CHECK, entryPage(SetupState.Complete, controllerSeen, plan))
         val allSeen = requiredMet.copy(pagesSeen = plan.mapNotNull { it.seenToken }.toSet())
         assertEquals(SetupPage.DONE, entryPage(SetupState.Complete, allSeen, plan))
@@ -150,7 +163,7 @@ class SetupStepsTest {
     fun `skipping customization marks all three pages seen`() {
         assertEquals(customization.mapNotNull { it.seenToken }.toSet(), CUSTOMIZATION_SEEN_TOKENS)
         val plan = setupPlan(SetupOffers(accessibility = false))
-        val skipped = requiredMet.copy(pagesSeen = setOf("controller") + CUSTOMIZATION_SEEN_TOKENS)
+        val skipped = requiredMet.copy(pagesSeen = requiredMet.pagesSeen + "controller" + CUSTOMIZATION_SEEN_TOKENS)
         assertEquals(SetupPage.DONE, entryPage(SetupState.Complete, skipped, plan))
     }
 
@@ -204,7 +217,8 @@ class SetupStepsTest {
     @Test
     fun `next follows the plan while nothing earlier is missing`() {
         assertEquals(SetupPage.ACCESSIBILITY, nextPage(SetupPage.PERMISSIONS, fullPlan, SetupState.Complete))
-        assertEquals(SetupPage.PLATFORMS, nextPage(SetupPage.SAVE_SYNC, fullPlan, SetupState.Complete))
+        assertEquals(SetupPage.METADATA_PROVIDERS, nextPage(SetupPage.SAVE_SYNC, fullPlan, SetupState.Complete))
+        assertEquals(SetupPage.PLATFORMS, nextPage(SetupPage.METADATA_PROVIDERS, fullPlan, SetupState.Complete))
         assertEquals(SetupPage.CONTROLLER, nextPage(SetupPage.PLATFORMS, fullPlan, SetupState.Complete))
         assertEquals(SetupPage.DONE, nextPage(SetupPage.LIBRARY_LOOK, fullPlan, SetupState.Complete))
         assertEquals(SetupPage.DONE, nextPage(SetupPage.DONE, fullPlan, SetupState.Complete))
@@ -233,8 +247,12 @@ class SetupStepsTest {
     @Test
     fun `back steps to the previous planned page and stays on welcome`() {
         assertEquals(SetupPage.WELCOME, previousPage(SetupPage.WELCOME, fullPlan))
-        assertEquals(SetupPage.SAVE_SYNC, previousPage(SetupPage.PLATFORMS, fullPlan))
-        assertEquals(SetupPage.SAVE_SYNC, previousPage(SetupPage.CONTROLLER, setupPlan(SetupOffers(platforms = false))))
+        assertEquals(SetupPage.METADATA_PROVIDERS, previousPage(SetupPage.PLATFORMS, fullPlan))
+        assertEquals(SetupPage.SAVE_SYNC, previousPage(SetupPage.METADATA_PROVIDERS, fullPlan))
+        assertEquals(
+            SetupPage.METADATA_PROVIDERS,
+            previousPage(SetupPage.CONTROLLER, setupPlan(SetupOffers(platforms = false)))
+        )
         assertEquals(SetupPage.LIBRARY_LOOK, previousPage(SetupPage.DONE, fullPlan))
         fullPlan.drop(1).forEach { page ->
             assertTrue("$page went back", fullPlan.indexOf(previousPage(page, fullPlan)) < fullPlan.indexOf(page))
@@ -270,13 +288,68 @@ class SetupStepsTest {
         assertEquals(R.string.setup_screens_footer_swap, setupSwapFooterLabel(SelectSwapMode.TAP))
     }
 
+    private val localPlan = setupPlan(SetupOffers(localLibrary = true, accessibility = true, platforms = true))
+
     @Test
-    fun `the controller and button check share one rail segment`() {
+    fun `the local path asks for providers right before the game folder and drops save sync and platforms`() {
+        assertEquals(
+            listOf(
+                SetupPage.WELCOME, SetupPage.LIBRARY, SetupPage.PERMISSIONS, SetupPage.METADATA_PROVIDERS,
+                SetupPage.FOLDERS, SetupPage.ACCESSIBILITY, SetupPage.CONTROLLER
+            ) + customization + SetupPage.DONE,
+            localPlan
+        )
+        assertFalse(SetupPage.ACCESSIBILITY in setupPlan(SetupOffers(localLibrary = true, accessibility = false)))
+    }
+
+    @Test
+    fun `next and back follow the local order rather than declaration order`() {
+        assertEquals(SetupPage.ACCESSIBILITY, nextPage(SetupPage.FOLDERS, localPlan, SetupState.Complete))
+        assertEquals(SetupPage.CONTROLLER, nextPage(SetupPage.ACCESSIBILITY, localPlan, SetupState.Complete))
+        assertEquals(SetupPage.FOLDERS, previousPage(SetupPage.ACCESSIBILITY, localPlan))
+        assertEquals(SetupPage.METADATA_PROVIDERS, previousPage(SetupPage.FOLDERS, localPlan))
+        assertEquals(SetupPage.PERMISSIONS, previousPage(SetupPage.METADATA_PROVIDERS, localPlan))
+        localPlan.drop(1).forEach { page ->
+            assertTrue("$page went back", localPlan.indexOf(previousPage(page, localPlan)) < localPlan.indexOf(page))
+        }
+    }
+
+    @Test
+    fun `a missing folder is an earlier blocker for accessibility on the local path`() {
+        assertEquals(SetupPage.FOLDERS, nextPage(SetupPage.ACCESSIBILITY, localPlan, missing(SetupItem.ROM_FOLDER)))
+        assertEquals(SetupPage.ACCESSIBILITY, nextPage(SetupPage.FOLDERS, localPlan, missing(SetupItem.ROM_FOLDER)))
+    }
+
+    @Test
+    fun `a local library satisfies the library source and save sync items`() {
+        val local = SetupFacts(libraryLocal = true)
+        assertTrue(com.nendo.argosy.domain.setup.SetupRouter.isSatisfied(SetupItem.LIBRARY_SOURCE, local))
+        assertTrue(com.nendo.argosy.domain.setup.SetupRouter.isSatisfied(SetupItem.SAVE_SYNC, local))
+        assertTrue(local.anyConfirmed)
+    }
+
+    @Test
+    fun `the controller, button check and controls pages share one rail segment`() {
         val plan = setupPlan(SetupOffers(buttonCheck = true))
         val controller = railFor(SetupPage.CONTROLLER, plan)
         val check = railFor(SetupPage.BUTTON_CHECK, plan)
         assertEquals(controller.currentIndex, check.currentIndex)
-        assertEquals(2, check.segments[check.currentIndex].subTicks)
+        assertEquals(3, check.segments[check.currentIndex].subTicks)
         assertEquals(1, check.currentSubTick)
+        val controls = railFor(SetupPage.CONTROLS, plan)
+        assertEquals(controller.currentIndex, controls.currentIndex)
+        assertEquals(2, controls.currentSubTick)
+    }
+
+    @Test
+    fun `text size steps one size at a time`() {
+        assertEquals(UiScaleStep.LARGE, uiScaleStepped(UiScaleStep.DEFAULT, 1))
+        assertEquals(UiScaleStep.COMPACT, uiScaleStepped(UiScaleStep.DEFAULT, -1))
+    }
+
+    @Test
+    fun `text size stops at either end`() {
+        assertNull(uiScaleStepped(UiScaleStep.COMPACT, -1))
+        assertNull(uiScaleStepped(UiScaleStep.EXTRA_LARGE, 1))
     }
 }

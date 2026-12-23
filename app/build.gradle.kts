@@ -34,8 +34,8 @@ android {
         applicationId = "com.nendo.argosy.kaegr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 39001
-        versionName = "3.1.2-kaegr.1"
+        versionCode = 41001
+        versionName = "3.11.0-kaegr.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -290,6 +290,8 @@ dependencies {
     // Image loading
     implementation(libs.coil.compose)
     implementation(libs.coil.svg)
+    implementation(libs.coil.gif)
+    implementation(libs.coil.video)
 
     // QR code generation
     implementation("com.google.zxing:core:3.5.4")
@@ -316,6 +318,7 @@ dependencies {
     implementation(project(":sigil"))
     // Libretro (built-in emulation) - local module for customization
     implementation(project(":libretrodroid"))
+    implementation(project(":padshim"))
 
     // WorkManager
     implementation(libs.work.runtime.ktx)

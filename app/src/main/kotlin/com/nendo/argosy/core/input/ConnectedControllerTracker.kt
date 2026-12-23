@@ -40,7 +40,7 @@ fun controllerIdOf(device: InputDevice): String =
  * gone or has none. Reads only the in-process device cache and the in-memory profiles.
  */
 fun ControllerProfiles.forDevice(deviceId: Int): ControllerProfile =
-    forController(InputDevice.getDevice(deviceId)?.let(::controllerIdOf))
+    forController(InputDevice.getDevice(deviceId)?.let(::seatedControllerIdOf))
 
 @Singleton
 class ConnectedControllerTracker @Inject constructor(
@@ -85,7 +85,7 @@ class ConnectedControllerTracker @Inject constructor(
      * added, changed or removed.
      */
     val activePad: StateFlow<ActivePad> =
-        combine(activeController, deviceGeneration) { active, _ -> activePadOf(active) }
+        combine(activeController, deviceGeneration, VirtualPads.status) { active, _, _ -> activePadOf(active) }
             .flowOn(Dispatchers.IO)
             .stateIn(scope, SharingStarted.Eagerly, activePadOf(null))
 
@@ -109,6 +109,7 @@ class ConnectedControllerTracker @Inject constructor(
         inputManager.registerInputDeviceListener(listener, null)
         scope.launch { pollBattery() }
         scope.launch { MutedPadDevices.devices.drop(1).collect { refresh() } }
+        scope.launch { VirtualPads.status.drop(1).collect { refresh() } }
     }
 
     /**
@@ -186,7 +187,7 @@ class ConnectedControllerTracker @Inject constructor(
         InputDevice.getDeviceIds()
             .toList()
             .mapNotNull { InputDevice.getDevice(it) }
-            .filter { it.actsAsGamepad() }
+            .filter { it.isConnectedGamepad() }
 
     private fun readControllers(): List<ConnectedPad> =
         InputDevice.getDeviceIds()

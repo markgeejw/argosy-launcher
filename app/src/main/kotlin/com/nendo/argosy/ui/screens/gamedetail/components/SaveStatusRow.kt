@@ -18,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import com.nendo.argosy.ui.theme.LocalLauncherTheme
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.ui.Alignment
@@ -34,6 +33,7 @@ import com.nendo.argosy.R
 import com.nendo.argosy.data.repository.SaveSyncApiClient
 import com.nendo.argosy.data.local.entity.SaveSyncEntity
 import com.nendo.argosy.ui.theme.Dimens
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.util.formatRelativeTimeVerbose
 import java.time.Instant
 
@@ -110,7 +110,7 @@ fun SaveStatusRow(
             Text(
                 text = status.displayLabel,
                 style = MaterialTheme.typography.bodySmall,
-                color = LocalLauncherTheme.current.semanticColors.warning,
+                color = LocalArgosyTheme.current.statusWarning,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
@@ -151,11 +151,11 @@ internal val SaveSyncStatus.icon: ImageVector
 
 @Composable
 private fun SaveSyncStatus.color() = when (this) {
-    SaveSyncStatus.SYNCED -> MaterialTheme.colorScheme.primary
-    SaveSyncStatus.LOCAL_NEWER -> LocalLauncherTheme.current.semanticColors.warning
-    SaveSyncStatus.SERVER_NEWER -> LocalLauncherTheme.current.semanticColors.warning
+    SaveSyncStatus.SYNCED -> LocalArgosyTheme.current.accentInk
+    SaveSyncStatus.LOCAL_NEWER -> LocalArgosyTheme.current.statusWarning
+    SaveSyncStatus.SERVER_NEWER -> LocalArgosyTheme.current.statusWarning
     SaveSyncStatus.LOCAL_ONLY -> MaterialTheme.colorScheme.onSurfaceVariant
-    SaveSyncStatus.PENDING_UPLOAD -> MaterialTheme.colorScheme.secondary
+    SaveSyncStatus.PENDING_UPLOAD -> MaterialTheme.colorScheme.primary
     SaveSyncStatus.NEEDS_RESOLUTION -> MaterialTheme.colorScheme.error
     SaveSyncStatus.NO_SAVE -> MaterialTheme.colorScheme.onSurfaceVariant
     SaveSyncStatus.NOT_CONFIGURED -> MaterialTheme.colorScheme.error
@@ -164,10 +164,10 @@ private fun SaveSyncStatus.color() = when (this) {
 @Composable
 private fun SaveSyncStatus.textColor() = when (this) {
     SaveSyncStatus.SYNCED -> MaterialTheme.colorScheme.onSurfaceVariant
-    SaveSyncStatus.LOCAL_NEWER -> LocalLauncherTheme.current.semanticColors.info
-    SaveSyncStatus.SERVER_NEWER -> LocalLauncherTheme.current.semanticColors.info
-    SaveSyncStatus.LOCAL_ONLY -> LocalLauncherTheme.current.semanticColors.info
-    SaveSyncStatus.PENDING_UPLOAD -> LocalLauncherTheme.current.semanticColors.info
+    SaveSyncStatus.LOCAL_NEWER -> LocalArgosyTheme.current.statusInfo
+    SaveSyncStatus.SERVER_NEWER -> LocalArgosyTheme.current.statusInfo
+    SaveSyncStatus.LOCAL_ONLY -> LocalArgosyTheme.current.statusInfo
+    SaveSyncStatus.PENDING_UPLOAD -> LocalArgosyTheme.current.statusInfo
     SaveSyncStatus.NEEDS_RESOLUTION -> MaterialTheme.colorScheme.error
     SaveSyncStatus.NO_SAVE -> MaterialTheme.colorScheme.onSurfaceVariant
     SaveSyncStatus.NOT_CONFIGURED -> MaterialTheme.colorScheme.error

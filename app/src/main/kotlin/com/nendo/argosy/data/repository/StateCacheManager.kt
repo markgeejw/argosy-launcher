@@ -18,6 +18,7 @@ import com.nendo.argosy.data.local.dao.SaveCacheDao
 import com.nendo.argosy.data.local.dao.SaveSyncDao
 import com.nendo.argosy.data.local.dao.StateCacheDao
 import com.nendo.argosy.data.local.dao.StateTombstoneDao
+import com.nendo.argosy.data.local.dao.isServerBacked
 import com.nendo.argosy.data.local.entity.StateTombstoneEntity
 import com.nendo.argosy.data.local.entity.PendingSyncQueueEntity
 import com.nendo.argosy.data.local.entity.StateCacheEntity
@@ -26,7 +27,6 @@ import com.nendo.argosy.data.local.entity.SyncType
 import com.nendo.argosy.data.sync.SaveStatePayload
 import com.nendo.argosy.data.sync.targetsRomOf
 import com.nendo.argosy.data.preferences.SyncPreferencesRepository
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.data.remote.romm.RomMApi
 import com.nendo.argosy.data.remote.romm.RomMDeleteSavesRequest
 import com.nendo.argosy.data.remote.romm.RomMDeleteStatesRequest
@@ -72,7 +72,6 @@ class StateCacheManager @Inject constructor(
     private val saveSyncDao: SaveSyncDao,
     private val pendingSyncQueueDao: PendingSyncQueueDao,
     private val emulatorSaveConfigDao: EmulatorSaveConfigDao,
-    private val preferencesRepository: UserPreferencesRepository,
     private val syncPreferencesRepository: SyncPreferencesRepository,
     private val coreVersionExtractor: CoreVersionExtractor,
     private val retroArchConfigParser: RetroArchConfigParser,
@@ -167,7 +166,7 @@ class StateCacheManager @Inject constructor(
             }
             emulatorId == EmulatorRegistry.BUILTIN_ID -> listOf(libretroStatePathResolver.liveStateBaseDir(gameId).absolutePath)
             userStateOverride != null -> listOf(userStateOverride)
-            else -> StatePathRegistry.resolvePath(config, platformId)
+            else -> StatePathRegistry.resolvePath(config, platformId, emulatorPackage, emulatorId)
         }
         Log.d(TAG, "Searching ${statePaths.size} paths: $statePaths")
 
@@ -232,7 +231,7 @@ class StateCacheManager @Inject constructor(
         }
 
         val now = Instant.now()
-        val ownerUserId = ownerUserIdOverride ?: syncPreferencesRepository.getRommUserId()
+        val ownerUserId = ownerUserIdOverride ?: historyOwner(gameId)
         val relativeDir = stateRelativeDir(ownerUserId, gameId, platformSlug, channelName, coreId)
         val coreDir = File(cacheBaseDir, relativeDir)
 
@@ -508,6 +507,9 @@ class StateCacheManager @Inject constructor(
     suspend fun getStatesForGameOnce(gameId: Long): List<StateCacheEntity> =
         stateCacheDao.getByGame(gameId, syncPreferencesRepository.getRommUserId())
 
+    suspend fun hasStatesForGame(gameId: Long): Boolean =
+        stateCacheDao.countByGameAndOwner(gameId, syncPreferencesRepository.getRommUserId()) > 0
+
     /**
      * Duplicates a cached state into another slot of the same game, channel and core, replacing
      * whatever occupied that slot. The copy is a new local row queued for upload; the replaced
@@ -519,7 +521,8 @@ class StateCacheManager @Inject constructor(
         if (source.slotNumber == targetSlot) return@withContext false
         val sourceFile = getCacheFile(source) ?: return@withContext false
 
-        val ownerUserId = source.ownerUserId ?: syncPreferencesRepository.getRommUserId()
+        val serverBacked = isServerBacked(source.gameId)
+        val ownerUserId = source.ownerUserId ?: historyOwner(source.gameId)
         val occupant = stateCacheDao.getBySlotAndCore(
             gameId = source.gameId,
             emulatorId = source.emulatorId,
@@ -559,7 +562,7 @@ class StateCacheManager @Inject constructor(
                     cachePath = "$relativeDir/$targetName",
                     screenshotPath = targetScreenshotPath,
                     rommSaveId = null,
-                    syncStatus = StateCacheEntity.STATUS_PENDING_UPLOAD,
+                    syncStatus = StateCacheEntity.STATUS_PENDING_UPLOAD.takeIf { serverBacked },
                     serverUpdatedAt = null,
                     lastUploadedHash = null,
                     ownerUserId = ownerUserId
@@ -681,12 +684,12 @@ class StateCacheManager @Inject constructor(
     }
 
     /**
-     * Trims one account's state history for a game. The budget is per account, so an account
-     * filling its slots cannot evict another's states for the same rom, and the rows selected for
-     * deletion are named by id rather than re-derived so the delete cannot widen past them.
+     * Trims one account's state history for a game against that account's own budget, deleting
+     * only the rows it selected by id. A game that is not server-backed is never trimmed.
      */
     suspend fun pruneOldCaches(gameId: Long, ownerUserId: Long?) = withContext(Dispatchers.IO) {
-        val prefs = preferencesRepository.userPreferences.first()
+        if (!isServerBacked(gameId)) return@withContext
+        val prefs = syncPreferencesRepository.preferences.first()
         val limit = prefs.saveCacheLimit
 
         val totalCount = stateCacheDao.countByGameAndOwner(gameId, ownerUserId)
@@ -759,6 +762,7 @@ class StateCacheManager @Inject constructor(
         romPath: String? = null,
         gameId: Long? = null,
         cachedFile: File? = null,
+        emulatorPackage: String? = null,
     ): String? {
         if (emulatorId == EmulatorRegistry.BUILTIN_ID && gameId != null) {
             val baseDir = libretroStatePathResolver.liveStateBaseDir(gameId)
@@ -790,7 +794,7 @@ class StateCacheManager @Inject constructor(
             )
             retroArchPathResolver.resolveStateDirectories(req)
         } else {
-            StatePathRegistry.resolvePath(config, platformId)
+            StatePathRegistry.resolvePath(config, platformId, emulatorPackage, emulatorId)
         }
         val baseDir = paths.firstOrNull { File(it).exists() } ?: paths.firstOrNull() ?: return null
         return "$baseDir/$fileName"
@@ -899,7 +903,7 @@ class StateCacheManager @Inject constructor(
         serials: Set<String>,
         gameId: Long? = null,
     ): Boolean = withContext(Dispatchers.IO) {
-        val files = autoResumeStateFiles(emulatorId, romPath, platformSlug, coreId, serials, gameId)
+        val files = autoResumeStateFiles(emulatorId, romPath, platformSlug, coreId, serials, gameId, emulatorPackage)
             ?: return@withContext false
         deleteLiveStates(files, romPath, emulatorId)
     }
@@ -968,6 +972,7 @@ class StateCacheManager @Inject constructor(
         coreId: String?,
         serials: Set<String>,
         gameId: Long?,
+        emulatorPackage: String? = null,
     ): List<File>? {
         val config = StatePathRegistry.getConfig(emulatorId)
         if (config == null) {
@@ -998,7 +1003,7 @@ class StateCacheManager @Inject constructor(
             userStateOverride != null -> listOf(userStateOverride)
             emulatorId == EmulatorRegistry.BUILTIN_ID && gameId != null ->
                 listOf(libretroStatePathResolver.liveStateBaseDir(gameId).absolutePath)
-            else -> StatePathRegistry.resolvePath(config, platformSlug)
+            else -> StatePathRegistry.resolvePath(config, platformSlug, emulatorPackage, emulatorId)
         }
 
         val fileNames = romBaseNames.flatMap { romBaseName ->
@@ -1492,8 +1497,15 @@ class StateCacheManager @Inject constructor(
     }
 
     suspend fun markForUpload(stateId: Long) {
+        val state = stateCacheDao.getById(stateId) ?: return
+        if (!isServerBacked(state.gameId)) return
         stateCacheDao.updateSyncStatus(stateId, StateCacheEntity.STATUS_PENDING_UPLOAD)
     }
+
+    private suspend fun isServerBacked(gameId: Long): Boolean = gameDao.isServerBacked(gameId)
+
+    private suspend fun historyOwner(gameId: Long): Long? =
+        if (isServerBacked(gameId)) syncPreferencesRepository.getRommUserId() else null
 
     suspend fun getByRommSaveId(rommSaveId: Long): StateCacheEntity? =
         stateCacheDao.getByRommSaveId(rommSaveId, syncPreferencesRepository.getRommUserId())

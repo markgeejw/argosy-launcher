@@ -11,7 +11,7 @@ def verify(apk: pathlib.Path) -> None:
         for entry in libraries:
             name = entry.filename
             data = archive.read(entry)
-            for marker in (b"00040000/0008d300", b"0000055d"):
+            for marker in (b"00040000/0008d300", b"0000055D"):
                 if marker not in data:
                     raise ValueError(f"{name} lacks patched Sigil marker {marker!r}")
             print(f"patched-sigil: {name} contains both markers")

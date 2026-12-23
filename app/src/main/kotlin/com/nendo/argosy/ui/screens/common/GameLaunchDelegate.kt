@@ -12,7 +12,8 @@ import com.nendo.argosy.data.emulator.LaunchResult
 import com.nendo.argosy.data.emulator.PlaySessionTracker
 import com.nendo.argosy.data.emulator.SavePathRegistry
 import com.nendo.argosy.data.emulator.SessionEndResult
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.BuiltinEmulatorPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.repository.GameRepository
 import com.nendo.argosy.data.repository.HardcoreResolutionChoice
 import com.nendo.argosy.data.repository.SaveCacheManager
@@ -111,7 +112,8 @@ class GameLaunchDelegate @Inject constructor(
     private val application: Application,
     private val gameRepository: GameRepository,
     private val emulatorResolver: EmulatorResolver,
-    private val preferencesRepository: UserPreferencesRepository,
+    private val syncPreferencesRepository: SyncPreferencesRepository,
+    private val builtinEmulatorPreferencesRepository: BuiltinEmulatorPreferencesRepository,
     private val launchGameUseCase: LaunchGameUseCase,
     private val launchWithSyncUseCase: LaunchWithSyncUseCase,
     private val playSessionTracker: PlaySessionTracker,
@@ -132,7 +134,12 @@ class GameLaunchDelegate @Inject constructor(
     private val connectedControllerTracker: com.nendo.argosy.core.input.ConnectedControllerTracker,
     private val preLaunchRecapStep: PreLaunchRecapStep,
     private val backgroundGameLaunch: BackgroundGameLaunch,
-    private val permissionWatch: com.nendo.argosy.data.permissions.PermissionWatch
+    private val permissionWatch: com.nendo.argosy.data.permissions.PermissionWatch,
+    private val romMRepository: com.nendo.argosy.data.remote.romm.RomMRepository,
+    private val gameScreenMemory: GameScreenMemory,
+    private val emulatorSetupCheck: com.nendo.argosy.data.emulator.EmulatorSetupCheck,
+    private val launchLedColors: LaunchLedColors,
+    private val saveFolderMismatchCheck: com.nendo.argosy.data.emulator.savepath.SaveFolderMismatchCheck
 ) {
     companion object {
         private const val EMULATOR_KILL_DELAY_MS = 500L
@@ -147,6 +154,9 @@ class GameLaunchDelegate @Inject constructor(
         )
         private val RESTORE_FAILED_OPTIONS = listOf(
             LaunchPromptOption.RESTORE_SERVER,
+            LaunchPromptOption.LAUNCH_WITHOUT_SYNC
+        )
+        private val NO_EMULATOR_USER_OPTIONS = listOf(
             LaunchPromptOption.LAUNCH_WITHOUT_SYNC
         )
         private val SNAPSHOT_CONFLICT_OPTIONS = listOf(
@@ -188,7 +198,7 @@ class GameLaunchDelegate @Inject constructor(
     ): Boolean =
         emulatorPackage == EmulatorRegistry.BUILTIN_PACKAGE &&
             game.achievementCount > 0 &&
-            preferencesRepository.getBuiltinEmulatorSettings().first().defaultToHardcore == "hardcore" &&
+            builtinEmulatorPreferencesRepository.getBuiltinEmulatorSettings().first().defaultToHardcore == "hardcore" &&
             retroAchievementsRepository.isLoggedIn()
 
     val syncOverlayState: StateFlow<SyncOverlayState?> = sessionEndCoordinator.syncOverlayState
@@ -216,6 +226,53 @@ class GameLaunchDelegate @Inject constructor(
     val isSessionEndBusy: Boolean get() = isSyncing || isSessionEnding
 
     private var _onLaunchFailed: (() -> Unit)? = null
+
+    private suspend fun emulatorSetUpOrPlayAnyway(
+        ticket: LaunchProgressTracker.Ticket,
+        emulatorId: String?,
+        emulatorPackage: String?,
+        game: com.nendo.argosy.data.local.entity.GameEntity
+    ): Boolean {
+        val missing = emulatorSetupCheck.missing(
+            emulatorId, emulatorPackage, game.localPath, game.platformId, game.platformSlug
+        ) ?: return true
+        val emulatorName = emulatorId?.let { EmulatorRegistry.getById(it)?.displayName } ?: return true
+        val question = LaunchStep.EmulatorSetup(
+            kind = missing.question,
+            emulatorName = emulatorName,
+            folder = missing.folder,
+            options = listOf(LaunchPromptOption.START_GAME)
+        )
+        return ticket.askEmulatorSetup(question)
+    }
+
+    private suspend fun saveFolderSettled(
+        ticket: LaunchProgressTracker.Ticket,
+        platformSlug: String,
+        emulatorId: String?,
+        emulatorPackage: String?
+    ): Boolean {
+        if (emulatorId == null) return true
+        val mismatch = saveFolderMismatchCheck.find(platformSlug, emulatorId, emulatorPackage) ?: return true
+        val emulatorName = EmulatorRegistry.getById(emulatorId)?.displayName ?: return true
+        val question = LaunchStep.SaveFolderMismatch(
+            emulatorName = emulatorName,
+            chosenFolder = mismatch.chosenFolder,
+            reportedFolder = mismatch.reportedFolder,
+            options = listOf(LaunchPromptOption.USE_EMULATOR_SAVE_FOLDER, LaunchPromptOption.KEEP_CHOSEN_SAVE_FOLDER)
+        )
+        return when (ticket.askSaveFolder(question)) {
+            LaunchPromptOption.USE_EMULATOR_SAVE_FOLDER -> {
+                saveFolderMismatchCheck.useReported(mismatch)
+                true
+            }
+            LaunchPromptOption.KEEP_CHOSEN_SAVE_FOLDER -> {
+                saveFolderMismatchCheck.keepChosen(mismatch)
+                true
+            }
+            else -> false
+        }
+    }
 
     private suspend fun emulatorClearedForLaunch(
         ticket: LaunchProgressTracker.Ticket,
@@ -285,6 +342,8 @@ class GameLaunchDelegate @Inject constructor(
         return result
     }
 
+    suspend fun rememberScreen(gameId: Long, displayId: Int) = gameScreenMemory.remember(gameId, displayId)
+
     fun launchGame(
         scope: CoroutineScope,
         gameId: Long,
@@ -320,6 +379,7 @@ class GameLaunchDelegate @Inject constructor(
                     onLaunchFailed()
                     return@launch
                 }
+                launchLedColors.holdFor(gameId)
                 if (isSessionEnding || playSessionTracker.pendingSessionConflict.value != null) {
                     ticket.step(LaunchStep.Save(SyncProgress.PreLaunch.CheckingSave(channelName)))
                     combine(
@@ -376,6 +436,7 @@ class GameLaunchDelegate @Inject constructor(
                 }
 
                 if (canResume) {
+                    playSessionTracker.onGameReturned()
                     val result = launchGameUseCase(gameId, discId, forResume = true, variantFileId = resolvedVariantId, allowVariantPrompt = false, prefetchedGame = game, sessionAtWindow = true)
                     dispatchPrimaryLaunchResult(result, ticket, channelName, discId, overrideLaunchMode, origin, start, onLaunchFailed)
                     return@launch
@@ -411,12 +472,20 @@ class GameLaunchDelegate @Inject constructor(
                     onLaunchFailed()
                     return@launch
                 }
-                val prefs = preferencesRepository.preferences.first()
-                val canSync = resolvedVariantId == null && emulatorId != null && SavePathRegistry.canSyncWithSettings(
-                    emulatorId,
-                    prefs.saveSyncEnabled
-                )
+                val prefs = syncPreferencesRepository.preferences.first()
+                val canSync = resolvedVariantId == null && game.isServerBacked && emulatorId != null &&
+                    SavePathRegistry.canSyncWithSettings(emulatorId, prefs.saveSyncEnabled, game.platformSlug)
                 android.util.Log.d("GameLaunchDelegate", "launchGame: emulatorPackage=$emulatorPackage, emulatorId=$emulatorId, canSync=$canSync")
+
+                if (canSync && !emulatorSetUpOrPlayAnyway(ticket, emulatorId, emulatorPackage, game)) {
+                    onLaunchFailed()
+                    return@launch
+                }
+
+                if (canSync && !saveFolderSettled(ticket, game.platformSlug, emulatorId, emulatorPackage)) {
+                    onLaunchFailed()
+                    return@launch
+                }
 
                 if (canSync) {
                     ticket.step(LaunchStep.Save(SyncProgress.PreLaunch.CheckingSave(channelName)))
@@ -452,7 +521,11 @@ class GameLaunchDelegate @Inject constructor(
                                 }
                             } else {
                                 localModifiedInfo = progress
-                                val options = if (progress.restoreFailed) RESTORE_FAILED_OPTIONS else LOCAL_MODIFIED_OPTIONS
+                                val options = when {
+                                    progress.noEmulatorUser -> NO_EMULATOR_USER_OPTIONS
+                                    progress.restoreFailed -> RESTORE_FAILED_OPTIONS
+                                    else -> LOCAL_MODIFIED_OPTIONS
+                                }
                                 localModifiedChoice = when (ticket.ask(progress, options)) {
                                     LaunchPromptOption.APPLY_LOCAL -> LocalModifiedChoice.KEEP_LOCAL
                                     LaunchPromptOption.RESTORE_SERVER -> LocalModifiedChoice.RESTORE_SELECTED
@@ -473,6 +546,7 @@ class GameLaunchDelegate @Inject constructor(
                 if (hardcoreConflictInfo != null && hardcoreConflictChoice != null) {
                     val resolution = SaveSyncResult.NeedsHardcoreResolution(
                         tempFilePath = hardcoreConflictInfo!!.tempFilePath,
+                        unitName = hardcoreConflictInfo!!.unitName,
                         gameId = hardcoreConflictInfo!!.gameId,
                         gameName = hardcoreConflictInfo!!.gameName,
                         emulatorId = hardcoreConflictInfo!!.emulatorId,
@@ -631,7 +705,13 @@ class GameLaunchDelegate @Inject constructor(
                 NotificationText.Res(R.string.notif_gamelaunch_no_emulator)
             )
             is LaunchResult.NoRomFile -> notificationManager.showError(
-                NotificationText.Res(R.string.notif_gamelaunch_no_rom_file)
+                NotificationText.Res(
+                    if (result.needsOriginal) {
+                        R.string.notif_gamelaunch_needs_original
+                    } else {
+                        R.string.notif_gamelaunch_no_rom_file
+                    }
+                )
             )
             is LaunchResult.NoSteamLauncher -> notificationManager.showError(
                 NotificationText.Res(when (result.reason) {
@@ -653,22 +733,33 @@ class GameLaunchDelegate @Inject constructor(
                     NotificationText.Res(R.string.notif_gamelaunch_missing_discs, listOf(discText))
                 )
             }
-            is LaunchResult.MissingBios -> notificationManager.showError(
-                if (result.missingFileGroups.isNotEmpty()) {
-                    NotificationText.Res(
-                        R.string.notif_gamelaunch_missing_bios_files,
-                        listOf(
-                            result.platformName,
-                            result.missingFileGroups.joinToString(", ") { it.joinToString(" / ") }
+            is LaunchResult.MissingBios -> {
+                val serverConfigured = romMRepository.serverState.value.isConfigured
+                notificationManager.showError(
+                    if (result.missingFileGroups.isNotEmpty()) {
+                        NotificationText.Res(
+                            if (serverConfigured) {
+                                R.string.notif_gamelaunch_missing_bios_files
+                            } else {
+                                R.string.notif_gamelaunch_missing_bios_files_local
+                            },
+                            listOf(
+                                result.platformName,
+                                result.missingFileGroups.joinToString(", ") { it.joinToString(" / ") }
+                            )
                         )
-                    )
-                } else {
-                    NotificationText.Res(
-                        R.string.notif_gamelaunch_missing_bios_folder,
-                        listOf(result.platformName, result.missingFolder.orEmpty())
-                    )
-                }
-            )
+                    } else {
+                        NotificationText.Res(
+                            if (serverConfigured) {
+                                R.string.notif_gamelaunch_missing_bios_folder
+                            } else {
+                                R.string.notif_gamelaunch_missing_bios_folder_local
+                            },
+                            listOf(result.platformName, result.missingFolder.orEmpty())
+                        )
+                    }
+                )
+            }
             is LaunchResult.NoScummVMGameId -> notificationManager.showError(
                 NotificationText.Res(R.string.notif_gamelaunch_no_scummvm_id, listOf(result.gameName))
             )

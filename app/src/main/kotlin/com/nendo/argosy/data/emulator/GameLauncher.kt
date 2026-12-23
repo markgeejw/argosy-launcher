@@ -10,8 +10,10 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
 import com.nendo.argosy.data.download.ZipExtractor
+import com.nendo.argosy.data.emulator.background.CleanerLists
 import com.nendo.argosy.data.emulator.savepath.SavePathRequest
 import com.nendo.argosy.data.local.dao.GameFileDao
+import com.nendo.argosy.data.storage.RomPathOwners
 import com.nendo.argosy.data.storage.StorageAttributionRepository
 import com.nendo.argosy.data.storage.StorageCategory
 import com.nendo.argosy.data.storage.StoragePathUtils
@@ -19,6 +21,9 @@ import com.nendo.argosy.data.storage.StorageVolumeHealth
 import com.nendo.argosy.data.launcher.GameNativeLauncher
 import com.nendo.argosy.data.launcher.SteamInstallReports
 import com.nendo.argosy.data.launcher.SteamLaunchers
+import com.nendo.argosy.data.launcher.StoreInstallReport
+import com.nendo.argosy.data.launcher.StoreLauncher
+import com.nendo.argosy.data.launcher.StorePlatform
 import com.nendo.argosy.data.local.dao.EmulatorConfigDao
 import com.nendo.argosy.data.local.dao.EmulatorLaunchArgsDao
 import com.nendo.argosy.data.local.entity.EmulatorLaunchArgsEntity
@@ -29,7 +34,8 @@ import com.nendo.argosy.libretro.LibretroCoreRegistry
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.dao.PlatformDao
 import com.nendo.argosy.data.local.dao.GameDiscDao
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.BuiltinEmulatorPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.libretro.coreoptions.CoreOptionResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -85,7 +91,11 @@ sealed class LaunchResult {
         val cards: List<com.nendo.argosy.data.sync.platform.MemcardInfo>
     ) : LaunchResult()
     data class NoEmulator(val platformSlug: String) : LaunchResult()
-    data class NoRomFile(val gamePath: String?) : LaunchResult()
+    /**
+     * @property needsOriginal the game has only its native build, which the resolved emulator
+     * cannot play; its original dump is needed.
+     */
+    data class NoRomFile(val gamePath: String?, val needsOriginal: Boolean = false) : LaunchResult()
     data class NoSteamLauncher(
         val launcherPackage: String,
         val reason: Reason = Reason.CONFIGURED_MISSING
@@ -128,7 +138,8 @@ class GameLauncher @Inject constructor(
     private val m3uManager: M3uManager,
     private val libretroCoreMgr: LibretroCoreManager,
     private val biosRepository: BiosRepository,
-    private val userPreferencesRepository: UserPreferencesRepository,
+    private val syncPreferencesRepository: SyncPreferencesRepository,
+    private val builtinPreferences: BuiltinEmulatorPreferencesRepository,
     private val coreOptionResolver: CoreOptionResolver,
     private val builtinGraphicsResolver: BuiltinGraphicsResolver,
     private val coreSystemDataManager: CoreSystemDataManager,
@@ -151,8 +162,15 @@ class GameLauncher @Inject constructor(
     private val appsRepository: com.nendo.argosy.data.repository.AppsRepository,
     private val emulatorResolver: EmulatorResolver,
     private val keepAlivePolicy: com.nendo.argosy.data.emulator.background.KeepAlivePolicy,
-    private val emulatorEditLocks: com.nendo.argosy.data.emulator.config.EmulatorEditLocks
+    private val emulatorEditLocks: com.nendo.argosy.data.emulator.config.EmulatorEditLocks,
+    private val documentTreeGrants: DocumentTreeGrantReader,
+    private val peanutsBuilds: dagger.Lazy<PeanutsBuilds>,
+    private val steamSaveBackups: dagger.Lazy<com.nendo.argosy.data.sync.steam.SteamSaveBackupTriggers>,
+    private val playSessionTracker: dagger.Lazy<PlaySessionTracker>,
+    private val controllerBindings: dagger.Lazy<com.nendo.argosy.data.emulator.config.binding.ControllerBindings>
 ) {
+    private val retroArchCores = RetroArchCoreResolver(emulatorConfigDao)
+
     private val shellAmAvailable: Boolean by lazy {
         try {
             val p = ProcessBuilder("sh", "-c", "/system/bin/am").redirectErrorStream(true).start()
@@ -222,16 +240,30 @@ class GameLauncher @Inject constructor(
 
         Logger.debug(TAG, "Launching: platform=${game.platformId}, source=${game.source}, multiDisc=${game.isMultiDisc}")
 
+        if (forResume) hostedGameResume(game.id)?.let { return it }
+
         if (game.source == GameSource.STEAM) {
             return launchSteamGame(game)
         }
 
-        if (game.source == GameSource.GAMENATIVE) {
-            return launchGameNativeStoreGame(game)
+        StoreLauncher.forSource(game.source)?.let { owner ->
+            return launchStoreGame(game, owner)
         }
 
         if (game.source == GameSource.ANDROID_APP || game.platformSlug == "android") {
             return launchAndroidApp(game)
+        }
+
+        peanutsEmulatorFor(game)?.let { return launchPeanuts(game, it, forResume) }
+
+        nativeBuildToLaunch(game)?.let { build ->
+            return launchResolvedRom(
+                game = game,
+                initialRomFile = build,
+                forResume = forResume,
+                selectedDiscPath = null,
+                variantFileId = null,
+            )
         }
 
         if (variantFileId == null && !skipVariantPrompt && allowVariantPrompt) {
@@ -274,9 +306,13 @@ class GameLauncher @Inject constructor(
         var romFile = File(romPath)
         if (!romFile.exists()) {
             if (volumeHealth.newProbe().isGenuinelyAbsent(romPath)) {
-                gameDao.clearLocalPath(game.id)
+                if (game.source == GameSource.LOCAL_ONLY) {
+                    gameDao.setLocalFilePresent(listOf(game.id), present = false)
+                } else {
+                    gameDao.clearLocalPath(game.id)
+                }
                 return LaunchResult.NoRomFile(romPath).also {
-                    Logger.warn(TAG, "launch() failed: ROM file missing; cleared localPath for ${romFile.name}, fullPath=$romPath")
+                    Logger.warn(TAG, "launch() failed: ROM file missing for ${romFile.name}, fullPath=$romPath")
                 }
             }
             return LaunchResult.NoRomFile(romPath).also {
@@ -314,6 +350,11 @@ class GameLauncher @Inject constructor(
 
         Logger.debug(TAG, "Emulator resolved: ${emulator.displayName} (${emulator.packageName})")
 
+        if (needsOriginalFor(game, romFile, emulator)) {
+            Logger.warn(TAG, "launch() refused: ${romFile.name} is a native build ${emulator.displayName} cannot play")
+            return LaunchResult.NoRomFile(romFile.absolutePath, needsOriginal = true)
+        }
+
         if (emulator.id == "gamenative" && game.platformSlug != "steam") {
             return launchGameNativeCustomGame(game, romFile, forResume)
         }
@@ -321,6 +362,7 @@ class GameLauncher @Inject constructor(
         ps2MemcardGate(gameId, game, emulator)?.let { return it }
 
         biosGate(game, emulator)?.let { return it }
+        if (!emulator.launchConfig.isInProcess) placeMissingBios(game, emulator)
 
         consolidateExtContent(game, emulator)?.let { romFile = it }
 
@@ -358,13 +400,12 @@ class GameLauncher @Inject constructor(
                 }
             } else {
                 val onlyEntry = discFiles.singleOrNull()
-                if (onlyEntry != null && isPrimary) {
+                if (onlyEntry != null && isPrimary && repointUnlessOwned(game, onlyEntry)) {
                     Logger.info(
                         TAG,
                         "resolveLaunchFile: ${romFile.name} names one existing file; " +
-                            "pointing ${game.title} at ${onlyEntry.name}"
+                            "pointed ${game.title} at ${onlyEntry.name}"
                     )
-                    gameDao.updateLocalPath(game.id, onlyEntry.absolutePath, game.source, game.fileOrigin)
                 }
                 onlyEntry
                     ?: discFiles.firstOrNull()
@@ -640,7 +681,7 @@ class GameLauncher @Inject constructor(
                 Logger.warn(TAG, "launchSteamGame() failed: missing steamAppId")
             }
 
-        val ownerUserId = userPreferencesRepository.userPreferences.first().rommUserId
+        val ownerUserId = syncPreferencesRepository.preferences.first().rommUserId
         var game = initialGame
         repeat(2) {
             val storedPackage = game.steamLauncher?.takeIf { it != GameEntity.LAUNCHER_UNSPECIFIED }
@@ -648,7 +689,7 @@ class GameLauncher @Inject constructor(
                 return LaunchResult.NoSteamLauncher(storedPackage, LaunchResult.NoSteamLauncher.Reason.UPDATING)
             }
             if (storedPackage != null && game.launcherSetManually && appsRepository.isPackageMissing(storedPackage)) {
-                if (userPreferencesRepository.userPreferences.first().rommUserId != ownerUserId) return LaunchResult.Cancelled
+                if (syncPreferencesRepository.preferences.first().rommUserId != ownerUserId) return LaunchResult.Cancelled
                 if (gameDao.compareAndSetSteamLauncher(game.id, storedPackage, true, storedPackage, false, ownerUserId) == 0) {
                     game = gameDao.getById(game.id) ?: return LaunchResult.Cancelled
                     return@repeat
@@ -676,7 +717,7 @@ class GameLauncher @Inject constructor(
             if (storedPackage != null && replacement != null && replacement != storedPackage &&
                 !game.launcherSetManually && appsRepository.isPackageMissing(storedPackage)
             ) {
-                if (userPreferencesRepository.userPreferences.first().rommUserId != ownerUserId) return LaunchResult.Cancelled
+                if (syncPreferencesRepository.preferences.first().rommUserId != ownerUserId) return LaunchResult.Cancelled
                 if (gameDao.compareAndSetSteamLauncher(game.id, storedPackage, false, replacement, false, ownerUserId) == 0) {
                     game = gameDao.getById(game.id) ?: return LaunchResult.Cancelled
                     return@repeat
@@ -689,17 +730,25 @@ class GameLauncher @Inject constructor(
                 SteamLaunchers.forPromptOption(answer)?.packageName ?: return LaunchResult.Cancelled
             } else candidates.single()
             val launcher = SteamLaunchers.getByPackage(chosenPackage) ?: return LaunchResult.Cancelled
-            if (userPreferencesRepository.userPreferences.first().rommUserId != ownerUserId) return LaunchResult.Cancelled
+            if (syncPreferencesRepository.preferences.first().rommUserId != ownerUserId) return LaunchResult.Cancelled
             if (!runCatching { launcher.isInstalled(context) }.getOrDefault(false)) {
                 return LaunchResult.NoSteamLauncher(chosenPackage, LaunchResult.NoSteamLauncher.Reason.NO_REPORTED_REPLACEMENT)
             }
             val intent = launcher.createLaunchIntent(steamAppId)
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             overlayWriter.recordPlayStart(game.id, Instant.now())
+            steamSaveBackups.get().onLaunch(game)
             Logger.info(TAG, "Launching Steam: appId=$steamAppId via ${launcher.displayName}")
             return LaunchResult.Success(intent)
         }
         return LaunchResult.Cancelled
+    }
+
+    private fun hostedGameResume(gameId: Long): LaunchResult? {
+        val session = playSessionTracker.get().activeSession.value?.takeIf { it.gameId == gameId } ?: return null
+        val intent = SteamLaunchers.getByPackage(session.emulatorPackage)?.createResumeIntent() ?: return null
+        Logger.info(TAG, "Resuming ${session.emulatorPackage} for gameId=$gameId")
+        return LaunchResult.Success(intent)
     }
 
     private suspend fun launchAndroidApp(game: GameEntity): LaunchResult {
@@ -772,7 +821,7 @@ class GameLauncher @Inject constructor(
         )
 
         Logger.info(TAG, "[BuiltIn] Launching: rom=${romFile.name}, core=$coreName, romSize=${romFile.length()}b, coreVars=${resolvedVariables.size}")
-        val builtinSettings = userPreferencesRepository.getBuiltinEmulatorSettings().first()
+        val builtinSettings = builtinPreferences.getBuiltinEmulatorSettings().first()
         val graphics = builtinGraphicsResolver.resolve(
             gameId = game.id,
             platformId = game.platformId,
@@ -838,19 +887,28 @@ class GameLauncher @Inject constructor(
             File(basePath)
         }
 
-    private suspend fun launchGameNativeStoreGame(game: GameEntity): LaunchResult {
-        val appId = game.steamAppId?.toInt()
-            ?: return LaunchResult.Error("Missing GameNative id for ${game.title}")
-        val store = com.nendo.argosy.data.launcher.GameNativeStore.forSlug(game.platformSlug)
+    private suspend fun launchStoreGame(game: GameEntity, owner: StoreLauncher): LaunchResult {
+        val ownerId = game.steamAppId
+            ?: return LaunchResult.Error("Missing ${owner.app.displayName} id for ${game.title}")
+        val store = StorePlatform.forSlug(game.platformSlug)
             ?: return LaunchResult.Error("Unknown store platform ${game.platformSlug}")
-        if (!com.nendo.argosy.data.launcher.GameNativeLauncher.isInstalled(context)) {
-            return LaunchResult.NoSteamLauncher(com.nendo.argosy.data.launcher.GameNativeLauncher.packageName)
-        }
-        Logger.info(TAG, "launchGameNativeStoreGame: gameId=${game.id}, store=${store.slug}, appId=$appId")
-        overlayWriter.recordPlayStart(game.id, Instant.now())
-        return LaunchResult.Success(
-            com.nendo.argosy.data.launcher.GameNativeLauncher.createSourcedLaunchIntent(appId, store.launchSource)
+        val reports = steamInstallReports.storeReports(owner, ownerId, game.title, store)
+            .ifEmpty { listOf(StoreInstallReport(owner, ownerId)) }
+        val installed = reports.filter { runCatching { it.launcher.app.isInstalled(context) }.getOrDefault(false) }
+        if (installed.isEmpty()) return LaunchResult.NoSteamLauncher(owner.app.packageName)
+        val chosen = if (installed.size > 1) {
+            val ticket = launchProgressTracker.current ?: return LaunchResult.Cancelled
+            val answer = ticket.chooseLauncher(installed.mapNotNull { SteamLaunchers.promptOptionFor(it.launcher.app.packageName) })
+                ?: return LaunchResult.Cancelled
+            val chosenPackage = SteamLaunchers.forPromptOption(answer)?.packageName
+            installed.find { it.launcher.app.packageName == chosenPackage } ?: return LaunchResult.Cancelled
+        } else installed.single()
+        Logger.info(
+            TAG,
+            "launchStoreGame: gameId=${game.id}, store=${store.slug}, launcher=${chosen.launcher.name}, appId=${chosen.storeId.toULong()}"
         )
+        overlayWriter.recordPlayStart(game.id, Instant.now())
+        return LaunchResult.Success(chosen.launcher.launchIntent(chosen.storeId, store))
     }
 
     /** Windows/PC titles launch through GameNative's custom-game intent using the appId GameNative wrote to the folder's .gamenative file. */
@@ -913,24 +971,16 @@ class GameLauncher @Inject constructor(
         )
     }
 
-    /**
-     * Firmware a platform cannot boot without, as paths relative to the libretro system directory
-     * and spelled exactly as the core looks them up. Each inner list is a set of alternatives, one
-     * of which must be present. SAME CDi searches `same_cdi/bios/` rather than the system root, so
-     * the CD-i entry carries that prefix.
-     */
-    private val mandatoryBios: Map<String, List<List<String>>> = mapOf(
-        "saturn" to listOf(listOf("sega_101.bin", "mpr-17933.bin")),
-        "3do" to listOf(listOf("panafz10.bin", "panafz1.bin", "goldstar.bin")),
-        "tgcd" to listOf(listOf("syscard3.pce")),
-        "pcfx" to listOf(listOf("pcfx.rom")),
-        "cdi" to listOf(listOf("same_cdi/bios/cdimono1.zip")),
-        "scd" to listOf(listOf("bios_CD_U.bin", "bios_CD_E.bin", "bios_CD_J.bin"))
-    )
+    private suspend fun placeMissingBios(game: GameEntity, emulator: EmulatorDef) {
+        val emulatorId = emulatorResolver.biosEmulatorId(emulator)
+        if (BiosPathRegistry.getEmulatorBiosPaths(emulatorId) == null) return
+        runCatching { biosRepository.placeMissingBiosForLaunch(game.platformSlug, emulatorId) }
+            .onFailure { Logger.warn(TAG, "Could not place missing BIOS for $emulatorId: ${it.message}") }
+    }
 
     private suspend fun biosGate(game: GameEntity, emulator: EmulatorDef): LaunchResult? {
         if (!emulator.launchConfig.isInProcess) return null
-        val requirements = mandatoryBios[PlatformDefinitions.getCanonicalSlug(game.platformSlug)]
+        val requirements = BiosPathRegistry.getBuiltinMandatoryBios(game.platformSlug)
         val biosDir = BiosPathRegistry.getBuiltinPlatformBiosDir(game.platformSlug)
         if (requirements == null && biosDir == null) return null
         return try {
@@ -967,8 +1017,60 @@ class GameLauncher @Inject constructor(
             return buildBuiltInIntent(romFile, game, variantFileId, discM3uPath)
         }
 
+        if (!forResume) controllerBindings.get().ensureForLaunch(emulator.id, emulator.packageName)
         val built = buildEffectiveCommand(emulator, romFile, game, forResume) ?: return null
         val command = built.pinnedPastPathPattern(romFile.extension) { path -> resolveViewActivity(built, path) }
+        return dispatch(command)
+    }
+
+    private suspend fun nativeBuildToLaunch(game: GameEntity): File? {
+        if (!game.playableInPeanuts || !NativeBuildApp.isSwitchFamily(game.platformSlug)) return null
+        val emulator = resolveEmulator(game) ?: return null
+        if (emulator.launchConfig is LaunchConfig.Peanuts) return null
+        return peanutsBuilds.get().launchBuildFor(game, emulator.id)
+    }
+
+    private fun needsOriginalFor(game: GameEntity, romFile: File, emulator: EmulatorDef): Boolean =
+        isNativeBuildFile(romFile) &&
+            PlatformDefinitions.getCanonicalSlug(game.platformSlug) == PeanutsNative.PLATFORM_SLUG &&
+            NativeBuildApp.forEmulatorId(emulator.id) == null
+
+    private suspend fun peanutsEmulatorFor(game: GameEntity): EmulatorDef? {
+        if (PlatformDefinitions.getCanonicalSlug(game.platformSlug) != PeanutsNative.PLATFORM_SLUG) return null
+        return resolveEmulator(game)?.takeIf { it.launchConfig is LaunchConfig.Peanuts }
+    }
+
+    private suspend fun launchPeanuts(game: GameEntity, emulator: EmulatorDef, forResume: Boolean): LaunchResult {
+        val gamePath = if (forResume) null else peanutsGamePath(game)
+        val command = peanutsLaunchCommand(emulator, game.titleId, gamePath)
+            ?: return LaunchResult.Error("Failed to launch ${emulator.displayName}").also {
+                Logger.warn(TAG, "launch() failed: no title id or game file for gameId=${game.id} on ${emulator.displayName}")
+            }
+        val flagged = if (forResume) {
+            command
+        } else {
+            command.copy(intentFlags = keepAlivePolicy.launchFlags(emulator.packageName, command.intentFlags))
+        }
+        val intent = dispatch(flagged)
+            ?: return LaunchResult.Error("Failed to launch ${emulator.displayName}").also {
+                Logger.error(TAG, "launch() failed: could not dispatch ${emulator.displayName} for gameId=${game.id}")
+            }
+        if (!forResume) {
+            overlayWriter.recordPlayStart(game.id, Instant.now())
+        }
+        Logger.info(TAG, "[Launch] title ${game.titleId} via ${emulator.displayName} | game=${gamePath ?: "by title id"} | gameId=${game.id} | platform=${game.platformSlug}")
+        return LaunchResult.Success(intent, alreadyLaunched = intent.getBooleanExtra(EXTRA_ALREADY_LAUNCHED, false))
+    }
+
+    internal suspend fun peanutsGamePath(game: GameEntity): String? {
+        val builds = peanutsBuilds.get()
+        if (builds.isBuiltForLaunch(game)) return null
+        builds.buildFilesFor(game).firstOrNull()?.let { return it.absolutePath }
+        val dump = game.localPath?.let(::File)?.takeIf { it.exists() } ?: return null
+        return baseRomFileResolver.resolve(game, dump).takeIf { it.isFile }?.absolutePath
+    }
+
+    private suspend fun dispatch(command: EffectiveLaunchCommand): Intent? {
         if (emulatorEditLocks.isEditing(command.packageName)) {
             launchProgressTracker.report(LaunchStep.FinishingEmulatorSettings)
         }
@@ -1055,11 +1157,17 @@ class GameLauncher @Inject constructor(
                     ?: emulatorConfigDao.getDefaultForPlatform(game.platformId)
                 val legacyUseFileUri = platformConfig?.useFileUri == true
                 val effectiveConfig = if (legacyUseFileUri) config.copy(useFileUri = true) else config
-                commandForCustom(emulator, romFile, game.platformSlug, effectiveConfig, forResume)
+                val grantedTrees = if (effectiveConfig.documentInRomFolderTree) {
+                    documentTreeGrants.treesHeldBy(emulator.packageName).orEmpty()
+                } else {
+                    emptyList()
+                }
+                commandForCustom(emulator, romFile, game.platformSlug, effectiveConfig, forResume, grantedTrees, game.titleId)
             }
             is LaunchConfig.RetroArch -> commandForRetroArch(emulator, romFile, game, config, forResume)
             is LaunchConfig.CustomScheme -> commandForCustomScheme(emulator, romFile, config, forResume)
             is LaunchConfig.Vita3K -> commandForVita3K(emulator, romFile, config)
+            is LaunchConfig.Peanuts -> peanutsLaunchCommand(emulator, game.titleId)
             is LaunchConfig.ScummVM -> commandForScummVM(emulator, romFile, forResume)
             is LaunchConfig.BuiltIn -> null
         } ?: return null
@@ -1272,10 +1380,10 @@ class GameLauncher @Inject constructor(
         forResume: Boolean
     ): EffectiveLaunchCommand? {
         val retroArchPackage = emulator.packageName
-        val dataDir = "/data/data/$retroArchPackage"
+        val dataDir = RetroArchLaunchPaths.dataDir(retroArchPackage)
         val primaryRoot = StoragePathUtils.primaryExternalRoot
-        val externalDir = "$primaryRoot/Android/data/$retroArchPackage/files"
-        val configPath = "$externalDir/retroarch.cfg"
+        val externalDir = RetroArchLaunchPaths.externalDir(retroArchPackage)
+        val configPath = RetroArchLaunchPaths.configFile(retroArchPackage)
 
         Logger.debug(TAG, "RetroArch: package=$retroArchPackage, activity=${config.activityClass}")
 
@@ -1324,12 +1432,12 @@ class GameLauncher @Inject constructor(
 
     suspend fun forceStopEmulator(packageName: String) = withContext(Dispatchers.IO) {
         if (PACKAGE_NAME.matches(packageName) && com.nendo.argosy.util.RootShell.isAvailable) {
-            val result = com.nendo.argosy.util.RootShell.execute("am force-stop $packageName")
-            if (result.isSuccess) {
+            val script = CleanerLists.unlisted(packageName, "am force-stop $packageName")
+            if (com.nendo.argosy.util.RootShell.run(context, script)?.succeeded == true) {
                 Logger.debug(TAG, "force-stop via root shell: $packageName")
                 return@withContext
             }
-            Logger.warn(TAG, "Root force-stop failed for $packageName, falling back", result.exceptionOrNull())
+            Logger.warn(TAG, "Root force-stop failed for $packageName, falling back")
         }
         try {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -1359,69 +1467,17 @@ class GameLauncher @Inject constructor(
         return default
     }
 
-    private suspend fun resolveCoreName(game: GameEntity): String? {
-        val gameConfig = emulatorConfigDao.getByGameId(game.id)
-        if (gameConfig?.coreName != null) {
-            val corrected = normalizeLegacyCoreName(gameConfig.coreName, game.platformSlug)
-            Logger.debug(TAG, "Core selection: game-specific override -> $corrected")
-            return corrected
-        }
+    private suspend fun resolveCoreName(game: GameEntity): String? = retroArchCores.coreFor(game)
 
-        val platformConfig = emulatorConfigDao.getDefaultForPlatform(game.platformId)
-        if (platformConfig?.coreName != null) {
-            val corrected = normalizeLegacyCoreName(platformConfig.coreName, game.platformSlug)
-            Logger.debug(TAG, "Core selection: platform default -> $corrected")
-            return corrected
-        }
-
-        val defaultCore = EmulatorRegistry.getDefaultCore(game.platformSlug)
-        if (defaultCore != null) {
-            Logger.debug(TAG, "Core selection: registry default -> ${defaultCore.id}")
-            return defaultCore.id
-        }
-
-        val preferredCore = EmulatorRegistry.getPreferredCore(game.platformSlug)
-        Logger.debug(TAG, "Core selection: registry preferred -> $preferredCore")
-        return preferredCore
-    }
-
-    /**
-     * External RetroArch can run cores Argosy does not curate, so an unrecognised id is
-     * passed through untouched. An id belonging to the built-in catalogue is the one
-     * exception: it can only have been written for the built-in path, and pointing
-     * RetroArch at it names a core file it does not have and a save directory it never
-     * writes.
-     */
-    private fun normalizeLegacyCoreName(coreName: String, platformSlug: String): String {
-        val externalCores = EmulatorRegistry.getSelectableCores(platformSlug, isBuiltIn = false)
-        if (externalCores.any { it.id == coreName }) {
-            return coreName
-        }
-
-        val isBuiltinCore = com.nendo.argosy.libretro.LibretroCoreRegistry
-            .getCoresForPlatform(platformSlug).any { it.coreId == coreName }
-        if (isBuiltinCore) {
-            val fallback = EmulatorRegistry.getDefaultSelectableCore(platformSlug, isBuiltIn = false)?.id
-            if (fallback != null) {
-                Logger.warn(TAG, "Core '$coreName' is a built-in core; using '$fallback' for external RetroArch")
-                return fallback
-            }
-        }
-
-        val match = externalCores.find { it.id.startsWith(coreName) }
-        if (match != null) {
-            Logger.debug(TAG, "Core name corrected: $coreName -> ${match.id}")
-            return match.id
-        }
-        return coreName
-    }
-
-    private fun commandForCustom(
+    @androidx.annotation.VisibleForTesting
+    internal fun commandForCustom(
         emulator: EmulatorDef,
         romFile: File,
         platformSlug: String,
         config: LaunchConfig.Custom,
-        forResume: Boolean
+        forResume: Boolean,
+        grantedTrees: List<GrantedTree>,
+        titleId: String? = null
     ): EffectiveLaunchCommand? {
         if (config.useFileUri && emulator.launchAction == Intent.ACTION_VIEW) {
             return EffectiveLaunchCommand(
@@ -1497,6 +1553,13 @@ class GameLauncher @Inject constructor(
                     }
                     resolvedExtras += ResolvedExtra.StringExtra(key, value)
                 }
+                is ExtraValue.PathOrInstalledTitle -> {
+                    val extra = pathOrInstalledTitle(key, extraValue, romFile, titleId)
+                    if (extra.key == extraValue.titleIdKey) {
+                        Logger.info(TAG, "[Launch] ${romFile.name} is a package, launching its installed title ${extra.value}")
+                    }
+                    resolvedExtras += extra
+                }
                 is ExtraValue.Platform -> resolvedExtras += ResolvedExtra.StringExtra(key, platformSlug)
                 is ExtraValue.Literal -> resolvedExtras += ResolvedExtra.StringExtra(key, extraValue.value)
                 is ExtraValue.BooleanLiteral -> resolvedExtras += ResolvedExtra.BoolExtra(key, extraValue.value)
@@ -1504,10 +1567,21 @@ class GameLauncher @Inject constructor(
         }
 
         if (emulator.launchAction == Intent.ACTION_VIEW) {
-            val bindsPath = config.defaultDataBinding == RomBindingFormat.ABSOLUTE_PATH
-            val uri = if (bindsPath) Uri.parse(romFile.absolutePath) else fileUri ?: getFileUri(romFile)
+            val bindsDocument = config.defaultDataBinding == RomBindingFormat.DOCUMENT_URI
+            val document = when {
+                !bindsDocument -> null
+                documentUri != null -> documentUri
+                config.documentInRomFolderTree -> getRomFolderTreeDocumentUri(romFile, grantedTrees)
+                else -> getDocumentUri(romFile)
+            }
+            val notGranted = config.defaultDataBinding == RomBindingFormat.ABSOLUTE_PATH || document != null
+            val uri = when {
+                document != null -> document
+                config.defaultDataBinding == RomBindingFormat.ABSOLUTE_PATH -> Uri.parse(romFile.absolutePath)
+                else -> fileUri ?: getFileUri(romFile)
+            }
             val mimeType = config.mimeTypeOverride ?: getMimeType(romFile)
-            val grantUris = if (bindsPath) mutableListOf() else mutableListOf(uri)
+            val grantUris = if (notGranted) mutableListOf() else mutableListOf(uri)
             if (documentUri != null && documentUri !in grantUris) {
                 grantUris += documentUri!!
             }
@@ -1525,7 +1599,7 @@ class GameLauncher @Inject constructor(
                     config.defaultIntentFlags(emulator)
                 },
                 grantReadUriTo = grantUris,
-                clipDataUri = documentUri ?: uri.takeUnless { bindsPath }
+                clipDataUri = documentUri ?: uri.takeUnless { notGranted }
             )
         }
 
@@ -1549,7 +1623,11 @@ class GameLauncher @Inject constructor(
                 if (providerUri !in grantUris) grantUris += providerUri
             }
             RomBindingFormat.DOCUMENT_URI -> {
-                val docUri = documentUri ?: getDocumentUri(romFile)
+                val docUri = documentUri ?: if (config.documentInRomFolderTree) {
+                    getRomFolderTreeDocumentUri(romFile, grantedTrees)
+                } else {
+                    getDocumentUri(romFile)
+                }
                 if (docUri != null) {
                     defaultDataUri = docUri
                     if (docUri !in grantUris) grantUris += docUri
@@ -1722,7 +1800,7 @@ class GameLauncher @Inject constructor(
     }
 
     private fun commandForScummVM(emulator: EmulatorDef, romFile: File, forResume: Boolean): EffectiveLaunchCommand? {
-        val gameId = findScummVMGameId(romFile)
+        val gameId = ScummvmGame.of(romFile)?.target
         if (gameId == null) {
             Logger.error(TAG, "[ScummVM] No .scummvm file found for: ${romFile.name}")
             return null
@@ -1742,109 +1820,6 @@ class GameLauncher @Inject constructor(
                 LaunchConfig.ScummVM.defaultIntentFlags(emulator)
             }
         )
-    }
-
-    private fun findScummVMGameId(romFile: File): String? {
-        if (romFile.extension.equals("scummvm", ignoreCase = true)) {
-            return readScummVMFile(romFile)
-        }
-
-        if (romFile.isDirectory) {
-            val scummvmFile = romFile.listFiles()?.find {
-                it.extension.equals("scummvm", ignoreCase = true)
-            }
-            if (scummvmFile != null) {
-                return readScummVMFile(scummvmFile)
-            }
-        }
-
-        val parentDir = romFile.parentFile
-        if (parentDir != null) {
-            val scummvmFile = parentDir.listFiles()?.find {
-                it.extension.equals("scummvm", ignoreCase = true)
-            }
-            if (scummvmFile != null) {
-                return readScummVMFile(scummvmFile)
-            }
-        }
-
-        if (romFile.extension.equals("zip", ignoreCase = true)) {
-            findScummVMGameIdInZip(romFile)?.let {
-                Logger.debug(TAG, "[ScummVM] Found game ID in zip: $it")
-                return it
-            }
-        }
-
-        if (romFile.extension.equals("7z", ignoreCase = true)) {
-            findScummVMGameIdIn7z(romFile)?.let {
-                Logger.debug(TAG, "[ScummVM] Found game ID in 7z: $it")
-                return it
-            }
-        }
-
-        val derived = (if (romFile.isDirectory) romFile.name else romFile.nameWithoutExtension)
-            .lowercase()
-            .takeIf { it.isNotBlank() }
-        if (derived != null) {
-            Logger.debug(TAG, "[ScummVM] No .scummvm stub found; deriving game ID from name: $derived")
-            return derived
-        }
-
-        return null
-    }
-
-    private fun findScummVMGameIdIn7z(file: File): String? {
-        return try {
-            org.apache.commons.compress.archivers.sevenz.SevenZFile.builder().setFile(file).get().use { sevenZ ->
-                var entry = sevenZ.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory && entry.name.endsWith(".scummvm", ignoreCase = true)) {
-                        val content = sevenZ.getInputStream(entry).bufferedReader().readText().trim()
-                        return@use if (content.isNotEmpty()) parseScummVMGameId(content) else null
-                    }
-                    entry = sevenZ.nextEntry
-                }
-                null
-            }
-        } catch (e: Exception) {
-            Logger.warn(TAG, "[ScummVM] Failed to read .scummvm from 7z: ${file.name}", e)
-            null
-        }
-    }
-
-    private fun findScummVMGameIdInZip(zipFile: File): String? {
-        return try {
-            java.util.zip.ZipFile(zipFile).use { zip ->
-                val scummvmEntry = zip.entries().asSequence().find { entry ->
-                    entry.name.endsWith(".scummvm", ignoreCase = true)
-                }
-                if (scummvmEntry != null) {
-                    val content = zip.getInputStream(scummvmEntry).bufferedReader().readText().trim()
-                    if (content.isNotEmpty()) parseScummVMGameId(content) else null
-                } else {
-                    null
-                }
-            }
-        } catch (e: Exception) {
-            Logger.warn(TAG, "[ScummVM] Failed to read .scummvm from zip: ${zipFile.name}", e)
-            null
-        }
-    }
-
-    private fun readScummVMFile(file: File): String? {
-        return try {
-            val content = file.readText().trim()
-            if (content.isEmpty()) return null
-            parseScummVMGameId(content)
-        } catch (e: Exception) {
-            Logger.warn(TAG, "[ScummVM] Failed to read .scummvm file: ${file.name}", e)
-            null
-        }
-    }
-
-    private fun parseScummVMGameId(content: String): String {
-        val colonIndex = content.indexOf(':')
-        return if (colonIndex != -1) content.substring(colonIndex + 1) else content
     }
 
     private fun getFileUri(file: File): Uri {
@@ -1877,6 +1852,15 @@ class GameLauncher @Inject constructor(
             "com.android.externalstorage.documents",
             "$volumeId:$relativePath"
         )
+    }
+
+    private fun getRomFolderTreeDocumentUri(file: File, grantedTrees: List<GrantedTree>): Uri? {
+        val (volumeId, relativePath) = StoragePathUtils.extractVolumeAndPath(file.absolutePath)
+            ?: run {
+                Logger.warn(TAG, "Cannot build document URI for non-documentable path: ${file.absolutePath}")
+                return null
+            }
+        return romFolderTreeDocumentUri(volumeId, relativePath, grantedTrees)
     }
 
     private fun resolveViewActivity(command: EffectiveLaunchCommand, pathOverride: String?): String? {
@@ -1975,7 +1959,7 @@ class GameLauncher @Inject constructor(
             val firstDisc = M3uManager.parseFirstDisc(romFile)
             if (firstDisc != null) {
                 Logger.info(TAG, "${game.platformSlug} doesn't support m3u - using first disc: ${firstDisc.name}")
-                gameDao.updateLocalPath(game.id, firstDisc.absolutePath, game.source, game.fileOrigin)
+                repointUnlessOwned(game, firstDisc)
                 return firstDisc
             }
             Logger.warn(TAG, "Could not parse first disc from m3u for ${game.platformSlug}")
@@ -2005,8 +1989,8 @@ class GameLauncher @Inject constructor(
 
         if (launchableFiles.size == 1) {
             val discFile = launchableFiles.first()
+            if (!repointUnlessOwned(game, discFile)) return romFile
             Logger.info(TAG, "Single disc game - using ${discFile.name} instead of m3u")
-            gameDao.updateLocalPath(game.id, discFile.absolutePath, game.source, game.fileOrigin)
             return discFile
         }
 
@@ -2018,14 +2002,24 @@ class GameLauncher @Inject constructor(
 
         if (!allReferencesValid || m3uLines.size != launchableFiles.size) {
             val fallback = launchableFiles.minByOrNull { it.name }
-            if (fallback != null) {
+            if (fallback != null && repointUnlessOwned(game, fallback)) {
                 Logger.warn(TAG, "Invalid m3u detected - falling back to ${fallback.name}")
-                gameDao.updateLocalPath(game.id, fallback.absolutePath, game.source, game.fileOrigin)
                 return fallback
             }
         }
 
         return romFile
+    }
+
+    private suspend fun repointUnlessOwned(game: GameEntity, target: File): Boolean {
+        if (RomPathOwners.load(gameDao).isOwnedByOtherThan(target.absolutePath, game.id)) {
+            Logger.warn(TAG, "Kept ${game.title} on its own path: ${target.name} belongs to another game")
+            return false
+        }
+        if (!game.source.isUserLibrary) {
+            gameDao.updateLocalPath(game.id, target.absolutePath, game.source, game.fileOrigin)
+        }
+        return true
     }
 
     @Suppress("UNUSED_PARAMETER")

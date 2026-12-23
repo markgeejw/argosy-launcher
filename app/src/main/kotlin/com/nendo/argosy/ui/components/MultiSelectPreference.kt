@@ -5,16 +5,11 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,19 +35,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.nendo.argosy.core.input.SoundType
 import com.nendo.argosy.ui.input.InputHandler
 import com.nendo.argosy.ui.input.InputResult
 import com.nendo.argosy.ui.input.ModalInputEffect
+import com.nendo.argosy.ui.primitives.ArgosyRow
 import com.nendo.argosy.ui.primitives.FocusIndicators
-import com.nendo.argosy.ui.primitives.GlassPanel
+import com.nendo.argosy.ui.primitives.RowText
+import com.nendo.argosy.ui.primitives.RowValue
+import com.nendo.argosy.ui.primitives.OverlayBackdrop
+import com.nendo.argosy.ui.primitives.OverlayPanel
 import com.nendo.argosy.ui.primitives.argosyFocusIndicators
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.theme.Motion
-import com.nendo.argosy.ui.theme.gripReserveBottomInset
 import com.nendo.argosy.ui.util.clickableNoFocus
 
 private const val MODAL_SCRIM_ALPHA = 0.55f
@@ -85,24 +81,14 @@ fun MultiSelectPreference(
         }
     }
 
-    Row(
-        modifier = preferenceModifier(isFocused, onClick = { pickerVisible = true }),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingMd),
-        verticalAlignment = Alignment.CenterVertically
+    ArgosyRow(
+        focused = isFocused,
+        restFill = true,
+        minHeight = Dimens.settingsItemMinHeight,
+        onClick = { pickerVisible = true }
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = preferenceContentColor(isFocused),
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (isFocused) preferenceContentColor(true) else MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        RowText(label = title, focused = isFocused, modifier = Modifier.weight(1f))
+        RowValue(text = value, focused = isFocused, chosen = true, onOpen = { pickerVisible = true })
     }
 
     MultiSelectPickerModal(
@@ -180,7 +166,7 @@ private fun MultiSelectPickerModal(
 
     ModalInputEffect(active = visible, handler = inputHandler)
 
-    Popup(properties = PopupProperties(focusable = false)) {
+    InFullWindowLayer { layerPadding ->
         val theme = LocalArgosyTheme.current
         val duration = Motion.durationDrawer / 2
         AnimatedVisibility(
@@ -188,13 +174,9 @@ private fun MultiSelectPickerModal(
             enter = fadeIn(animationSpec = tween(duration, easing = Motion.argosyEase)),
             exit = fadeOut(animationSpec = tween(duration, easing = Motion.argosyEase))
         ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = MODAL_SCRIM_ALPHA))
-                    .padding(bottom = gripReserveBottomInset())
-                    .clickableNoFocus { onDismiss() },
-                contentAlignment = Alignment.Center
+            OverlayBackdrop(
+                onDismiss = onDismiss,
+                contentPadding = layerPadding
             ) {
                 Box(
                     modifier = Modifier
@@ -202,19 +184,14 @@ private fun MultiSelectPickerModal(
                         .heightIn(max = maxHeight * MODAL_MAX_HEIGHT_SHARE)
                         .clickableNoFocus { }
                 ) {
-                    GlassPanel {
-                        Column(modifier = Modifier.padding(Dimens.spacingLg)) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = theme.textPrimary
-                            )
-                            Spacer(Modifier.height(Dimens.spacingMd))
+                    OverlayPanel {
+                        Column(modifier = Modifier.modalChromePadding()) {
+                            ModalHeading(title = title)
                             if (options.isEmpty()) {
                                 Text(
                                     text = emptyText,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = theme.textDim
+                                    color = theme.textSecondary
                                 )
                             } else {
                                 val listState = rememberLazyListState()
@@ -255,7 +232,6 @@ private fun MultiSelectRow(label: String, focused: Boolean, checked: Boolean, on
             .argosyFocusIndicators(
                 focused = focused,
                 indicators = FocusIndicators.ListRow,
-                selected = checked,
                 shape = RoundedCornerShape(Dimens.radiusControl)
             )
             .clickableNoFocus(onClick = onClick)
@@ -272,7 +248,7 @@ private fun MultiSelectRow(label: String, focused: Boolean, checked: Boolean, on
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = null,
-                tint = theme.focusAccent,
+                tint = theme.accentInk,
                 modifier = Modifier.size(Dimens.iconSm)
             )
         }

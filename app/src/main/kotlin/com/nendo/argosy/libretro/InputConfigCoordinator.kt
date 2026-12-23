@@ -6,7 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.nendo.argosy.core.input.VirtualPads
 import com.nendo.argosy.core.input.controllerIdOf
+import com.nendo.argosy.core.input.heldDeviceOf
+import com.nendo.argosy.core.input.isArgosyVirtual
 import com.nendo.argosy.data.local.entity.ControllerOrderEntity
 import com.nendo.argosy.data.local.entity.HotkeyEntity
 import com.nendo.argosy.data.repository.CoreDeviceProfiles
@@ -15,6 +18,8 @@ import com.nendo.argosy.data.repository.InputSource
 import com.nendo.argosy.data.repository.MappingPlatform
 import com.nendo.argosy.data.repository.MappingPlatforms
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class InputConfigCoordinator(
@@ -27,7 +32,9 @@ class InputConfigCoordinator(
     private val limitHotkeysToPlayer1: Boolean,
     private val controllerTypeForPort: (Int) -> Int?,
     private val scope: CoroutineScope,
-    private val onHotkeysResolved: (List<HotkeyEntity>) -> Unit = {}
+    private val onHotkeysResolved: (List<HotkeyEntity>) -> Unit = {},
+    private val onMappingsResolved: (Map<String, Map<InputSource, Int>>) -> Unit = {},
+    private val onFiringCombos: (Map<String, List<List<Int>>>) -> Unit = {}
 ) {
     lateinit var hotkeyManager: HotkeyManager
         private set
@@ -38,7 +45,7 @@ class InputConfigCoordinator(
         private set
 
     fun initialize(onControllerOrderLoaded: (List<ControllerOrderEntity>) -> Unit = {}) {
-        hotkeyManager = HotkeyManager(inputConfigRepository, scope)
+        hotkeyManager = HotkeyManager(inputConfigRepository, scope, onFiringCombos)
 
         scope.launch {
             inputConfigRepository.clearAutoDetectedMappings()
@@ -49,23 +56,16 @@ class InputConfigCoordinator(
             portResolver.setControllerOrder(
                 ControllerSeating.presentSeats(controllerOrder, connectedControllers.map { it.controllerId }.toSet())
             )
+            portResolver.setBenched(benchedPads(controllerOrder))
             onControllerOrderLoaded(controllerOrder)
 
-            val connectedDevices = connectedControllers.mapNotNull { InputDevice.getDevice(it.deviceId) }
             portResolver.addPortClaimedListener { _, _ ->
                 hotkeyManager.setPlayer1ControllerId(portResolver.playerOneControllerId())
             }
 
-            val mappings = mutableMapOf<String, Map<InputSource, Int>>()
-            for (device in connectedDevices) {
-                val mapping = inputConfigRepository.getOrCreateExtendedMappingForDevice(
-                    device,
-                    profileIdForDevice(device),
-                    gameId
-                )
-                mappings[controllerIdOf(device)] = mapping
-            }
+            val mappings = resolvePhysicalPadMappings()
             inputMapper.setExtendedMappings(mappings)
+            onMappingsResolved(mappings)
             inputMapper.setPortResolver { device -> portResolver.getPort(device) }
 
             inputConfigRepository.initializeDefaultHotkeys()
@@ -79,6 +79,11 @@ class InputConfigCoordinator(
             hotkeyManager.setPlayer1ControllerId(portResolver.playerOneControllerId())
 
             Log.d(TAG, "Input config loaded: ${controllerOrder.size} port assignments, ${mappings.size} mappings, ${hotkeys.size} hotkeys")
+
+            VirtualPads.status
+                .map { it.running to it.padOf(1)?.controllerId }
+                .distinctUntilChanged()
+                .collect { hotkeyManager.setPlayer1ControllerId(portResolver.playerOneControllerId()) }
         }
     }
 
@@ -86,8 +91,12 @@ class InputConfigCoordinator(
         val order = inputConfigRepository.getControllerOrder()
         controllerOrderCount = order.size
         portResolver.setControllerOrder(order)
+        portResolver.setBenched(benchedPads(order))
         hotkeyManager.setPlayer1ControllerId(portResolver.playerOneControllerId())
     }
+
+    private suspend fun benchedPads(order: List<ControllerOrderEntity>): Set<String> =
+        inputConfigRepository.seatRoster() - order.mapTo(mutableSetOf()) { it.controllerId }
 
     fun releaseDisconnectedControllers(): Map<String, Int> {
         val connected = inputConfigRepository.getConnectedControllers()
@@ -105,18 +114,28 @@ class InputConfigCoordinator(
     }
 
     suspend fun refreshInputMappings() {
+        val mappings = resolvePhysicalPadMappings()
+        inputMapper.setExtendedMappings(mappings)
+        onMappingsResolved(mappings)
+        hotkeyManager.setPlatformMappedButtons(platformMappedButtons(mappings))
+    }
+
+    private suspend fun resolvePhysicalPadMappings(): Map<String, Map<InputSource, Int>> {
         val mappings = mutableMapOf<String, Map<InputSource, Int>>()
-        for (controller in inputConfigRepository.getConnectedControllers()) {
-            val device = InputDevice.getDevice(controller.deviceId) ?: continue
-            val mapping = inputConfigRepository.getOrCreateExtendedMappingForDevice(
+        val listedDevices = inputConfigRepository.getConnectedControllers()
+            .mapNotNull { InputDevice.getDevice(it.deviceId) }
+            .sortedByDescending { it.isArgosyVirtual() }
+        for (listed in listedDevices) {
+            val device = heldDeviceOf(listed).takeUnless { it.isArgosyVirtual() } ?: continue
+            val controllerId = controllerIdOf(device)
+            if (controllerId in mappings) continue
+            mappings[controllerId] = inputConfigRepository.getOrCreateExtendedMappingForDevice(
                 device,
-                profileIdForDevice(device),
+                profileIdForDevice(listed),
                 gameId
             )
-            mappings[controller.controllerId] = mapping
         }
-        inputMapper.setExtendedMappings(mappings)
-        hotkeyManager.setPlatformMappedButtons(platformMappedButtons(mappings))
+        return mappings
     }
 
     /**

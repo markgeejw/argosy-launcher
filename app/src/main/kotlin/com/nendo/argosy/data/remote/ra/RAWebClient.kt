@@ -1,6 +1,7 @@
 package com.nendo.argosy.data.remote.ra
 
 import com.nendo.argosy.BuildConfig
+import com.nendo.argosy.data.remote.ssl.PinnedHostTrust.withPinnedHostTrust
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
@@ -121,6 +122,16 @@ class RAWebClient internal constructor(
         }
     }
 
+    suspend fun game(apiKey: String, raGameId: Long): RAWebResult<RAWebGame> =
+        call { api.getGame(apiKey, raGameId) }
+
+    /**
+     * [raGameId]'s core achievement definitions from the key alone; no achievement carries an
+     * earned date.
+     */
+    suspend fun gameDefinitions(apiKey: String, raGameId: Long): RAWebResult<RAWebGameProgress> =
+        call { api.getGameExtended(apiKey, raGameId) }
+
     fun clearCache() {
         progressCache.clear()
         commentsCache.clear()
@@ -153,6 +164,7 @@ class RAWebClient internal constructor(
 
         private fun createApi(): RAWebApi {
             val client = OkHttpClient.Builder()
+                .withPinnedHostTrust()
                 .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .addInterceptor { chain ->

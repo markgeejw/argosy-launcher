@@ -70,6 +70,7 @@ class DownloadNotificationObserver @Inject constructor(
         if (isInitialLoad && progress.state != DownloadState.COMPLETED && progress.state != DownloadState.FAILED) {
             return
         }
+        if (heldOnArrival && progress.state == DownloadState.FAILED) return
 
         val (titleRes, type, immediate) = when (progress.state) {
             DownloadState.QUEUED -> return
@@ -107,7 +108,7 @@ class DownloadNotificationObserver @Inject constructor(
             title = title,
             subtitle = subtitle,
             type = type,
-            imagePath = progress.coverPath,
+            images = NoticeImage.coverOf(progress.coverPath),
             duration = if (immediate) NotificationDuration.MEDIUM else NotificationDuration.SHORT,
             key = "download-${progress.gameId}",
             immediate = immediate,

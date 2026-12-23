@@ -7,7 +7,6 @@ import com.nendo.argosy.core.emulator.LibretroSettingDef
 import com.nendo.argosy.core.input.SoundType
 import com.nendo.argosy.data.local.entity.PlatformLibretroSettingsEntity
 import com.nendo.argosy.ui.input.InputResult
-import com.nendo.argosy.ui.primitives.SEGMENTED_MAX_OPTIONS
 import com.nendo.argosy.ui.screens.settings.BuiltinVideoState
 
 sealed interface SettingDisplayValue {
@@ -23,6 +22,7 @@ interface LibretroSettingsAccessor {
     fun hasOverride(setting: LibretroSettingDef): Boolean
     fun isActionItem(setting: LibretroSettingDef): Boolean = false
     fun isSwitch(setting: LibretroSettingDef): Boolean = setting.type == LibretroSettingDef.SettingType.Switch
+    fun isLocked(setting: LibretroSettingDef): Boolean = false
 
     /**
      * Boolean state for a switch row, read from the raw stored/parsed value rather than any
@@ -36,8 +36,10 @@ interface LibretroSettingsAccessor {
     fun onAction(setting: LibretroSettingDef) { cycle(setting, 1) }
 }
 
+private const val SHORT_CYCLE_MAX_OPTIONS = 4
+
 val LibretroSettingDef.isSegmented: Boolean
-    get() = (type as? LibretroSettingDef.SettingType.Cycle)?.options?.size in 2..SEGMENTED_MAX_OPTIONS
+    get() = (type as? LibretroSettingDef.SettingType.Cycle)?.options?.size in 2..SHORT_CYCLE_MAX_OPTIONS
 
 fun LibretroSettingsAccessor.isAtSegmentEnd(setting: LibretroSettingDef, direction: Int): Boolean {
     val cycle = setting.type as? LibretroSettingDef.SettingType.Cycle ?: return false
@@ -56,10 +58,14 @@ class GlobalLibretroSettingsAccessor(
     private val state: BuiltinVideoState,
     private val onCycle: (LibretroSettingDef, Int) -> Unit,
     private val onToggle: (LibretroSettingDef, Boolean) -> Unit,
-    private val onActionCallback: (LibretroSettingDef) -> Unit = {}
+    private val onActionCallback: (LibretroSettingDef) -> Unit = {},
+    private val frameActive: Boolean = false
 ) : LibretroSettingsAccessor {
 
     override fun getValue(setting: LibretroSettingDef): String = getGlobalValue(setting)
+
+    override fun isLocked(setting: LibretroSettingDef): Boolean =
+        setting == LibretroSettingDef.BlurredFill && frameActive
 
     override fun getDisplayValue(setting: LibretroSettingDef): SettingDisplayValue = when {
         setting == LibretroSettingDef.Shader -> SettingDisplayValue.Raw(state.shaderDisplayValue)
@@ -76,6 +82,7 @@ class GlobalLibretroSettingsAccessor(
         LibretroSettingDef.Rotation -> state.rotation
         LibretroSettingDef.OverscanCrop -> state.overscanCrop
         LibretroSettingDef.Frame -> state.framesEnabled.toString()
+        LibretroSettingDef.BlurredFill -> state.blurredFill.toString()
         LibretroSettingDef.BlackFrameInsertion -> state.blackFrameInsertion.toString()
         LibretroSettingDef.FastForwardEnabled -> state.fastForwardEnabled.toString()
         LibretroSettingDef.FastForwardSpeed -> state.fastForwardSpeed
@@ -106,8 +113,10 @@ class GlobalLibretroSettingsAccessor(
     }
 
     override fun toggle(setting: LibretroSettingDef) {
+        if (isLocked(setting)) return
         val current = when (setting) {
             LibretroSettingDef.Frame -> state.framesEnabled
+            LibretroSettingDef.BlurredFill -> state.blurredFill
             LibretroSettingDef.BlackFrameInsertion -> state.blackFrameInsertion
             LibretroSettingDef.RewindEnabled -> state.rewindEnabled
             LibretroSettingDef.SkipDuplicateFrames -> state.skipDuplicateFrames
@@ -133,8 +142,12 @@ class PlatformLibretroSettingsAccessor(
     private val platformSettings: PlatformLibretroSettingsEntity?,
     private val globalState: BuiltinVideoState,
     private val onUpdate: (LibretroSettingDef, String?) -> Unit,
-    private val onActionCallback: (LibretroSettingDef) -> Unit = {}
+    private val onActionCallback: (LibretroSettingDef) -> Unit = {},
+    private val frameActive: Boolean = false
 ) : LibretroSettingsAccessor {
+
+    override fun isLocked(setting: LibretroSettingDef): Boolean =
+        setting == LibretroSettingDef.BlurredFill && frameActive
 
     override fun getValue(setting: LibretroSettingDef): String {
         if (setting == LibretroSettingDef.Frame) {
@@ -171,6 +184,7 @@ class PlatformLibretroSettingsAccessor(
         LibretroSettingDef.Rotation -> globalState.rotation
         LibretroSettingDef.OverscanCrop -> globalState.overscanCrop
         LibretroSettingDef.Frame -> "Auto"
+        LibretroSettingDef.BlurredFill -> globalState.blurredFill.toString()
         LibretroSettingDef.BlackFrameInsertion -> globalState.blackFrameInsertion.toString()
         LibretroSettingDef.FastForwardEnabled -> globalState.fastForwardEnabled.toString()
         LibretroSettingDef.FastForwardSpeed -> globalState.fastForwardSpeed
@@ -205,6 +219,7 @@ class PlatformLibretroSettingsAccessor(
     }
 
     override fun toggle(setting: LibretroSettingDef) {
+        if (isLocked(setting)) return
         val current = getValue(setting).toBooleanStrictOrNull() ?: false
         onUpdate(setting, (!current).toString())
     }
@@ -227,6 +242,7 @@ class PlatformLibretroSettingsAccessor(
             LibretroSettingDef.Rotation -> ps.rotation?.toRotationString()
             LibretroSettingDef.OverscanCrop -> ps.overscanCrop?.toOverscanString()
             LibretroSettingDef.Frame -> ps.frame
+            LibretroSettingDef.BlurredFill -> ps.blurredFill?.toString()
             LibretroSettingDef.BlackFrameInsertion -> ps.blackFrameInsertion?.toString()
             LibretroSettingDef.FastForwardEnabled -> ps.fastForwardEnabled?.toString()
             LibretroSettingDef.FastForwardSpeed -> ps.fastForwardSpeed?.let { "${it}x" }

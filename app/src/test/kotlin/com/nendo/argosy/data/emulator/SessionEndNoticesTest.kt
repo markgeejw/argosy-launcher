@@ -2,6 +2,7 @@ package com.nendo.argosy.data.emulator
 
 import android.app.Application
 import com.nendo.argosy.R
+import com.nendo.argosy.core.notification.NoticeImage
 import com.nendo.argosy.core.notification.NotificationCategory
 import com.nendo.argosy.core.notification.NotificationDuration
 import com.nendo.argosy.core.notification.NotificationManager
@@ -14,6 +15,7 @@ import com.nendo.argosy.data.local.entity.GameEntity
 import com.nendo.argosy.data.model.ArtSlot
 import com.nendo.argosy.data.repository.SaveCacheManager
 import com.nendo.argosy.data.repository.SaveSyncResult
+import com.nendo.argosy.data.sync.SaveLookup
 import com.nendo.argosy.domain.usecase.save.SyncSaveOnSessionEndUseCase
 import com.nendo.argosy.ui.common.SessionEndNoticeCopyResources
 import io.mockk.coEvery
@@ -69,7 +71,7 @@ class SessionEndNoticesTest {
                 title = NotificationText.Res(titleRes),
                 subtitle = NotificationText.Raw(gameTitle),
                 type = type,
-                imagePath = null,
+                images = emptyList(),
                 platformSlug = null,
                 duration = duration,
                 key = syncKey,
@@ -141,7 +143,7 @@ class SessionEndNoticesTest {
                     listOf(gameTitle, "Game not found")
                 ),
                 type = NotificationType.ERROR,
-                imagePath = null,
+                images = emptyList(),
                 platformSlug = null,
                 duration = NotificationDuration.MEDIUM,
                 key = syncKey,
@@ -189,7 +191,7 @@ class SessionEndNoticesTest {
             SessionSaveOutcome.CacheFailed,
             SessionSaveOutcome.Exempt,
             SessionSaveOutcome.NothingToSave,
-            SessionSaveOutcome.Unreadable("/saves/test", "test-emulator"),
+            SessionSaveOutcome.Unreadable(SaveLookup.Unreadable("/saves/test"), "test-emulator"),
             synced(SyncSaveOnSessionEndUseCase.Result.NoChange),
             synced(SyncSaveOnSessionEndUseCase.Result.NoSaveFound),
             synced(SyncSaveOnSessionEndUseCase.Result.NotConfigured),
@@ -251,7 +253,7 @@ class SessionEndNoticesTest {
                     listOf("Save", "Game not found")
                 ),
                 type = NotificationType.ERROR,
-                imagePath = null,
+                images = emptyList(),
                 platformSlug = null,
                 duration = NotificationDuration.MEDIUM,
                 key = syncKey,
@@ -267,9 +269,9 @@ class SessionEndNoticesTest {
         coEvery { gameArtDao.getForGame(gameId) } returns listOf(
             GameArtEntity(gameId = gameId, slot = ArtSlot.COVER.name, cachedPath = "/covers/7.png")
         )
-        val images = mutableListOf<String?>()
+        val images = mutableListOf<List<NoticeImage>>()
         every {
-            notificationManager.show(any(), any(), any(), captureNullable(images), any(), any(), any(), any(), any(), any())
+            notificationManager.show(any(), any(), any(), capture(images), any(), any(), any(), any(), any(), any())
         } returns "id"
 
         notices.sessionSaveSynced(gameId, SyncSaveOnSessionEndUseCase.Result.Uploaded())
@@ -280,7 +282,7 @@ class SessionEndNoticesTest {
         notices.orphanSaveRecovered(gameId, synced(SyncSaveOnSessionEndUseCase.Result.Uploaded()))
         notices.orphanSaveRecovered(gameId, synced(SyncSaveOnSessionEndUseCase.Result.Queued))
 
-        assertEquals(List(7) { "/covers/7.png" }, images)
+        assertEquals(List(7) { listOf(NoticeImage.Cover("/covers/7.png")) }, images)
     }
 
     @Test

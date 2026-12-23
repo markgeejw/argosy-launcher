@@ -3,8 +3,9 @@ package com.nendo.argosy.data.repository
 import android.content.Context
 import com.nendo.argosy.data.local.dao.FirmwareDao
 import com.nendo.argosy.data.local.entity.FirmwareEntity
-import com.nendo.argosy.data.preferences.UserPreferences
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.BuiltinEmulatorPreferencesRepository
+import com.nendo.argosy.data.preferences.StoragePreferences
+import com.nendo.argosy.data.preferences.StoragePreferencesRepository
 import com.nendo.argosy.data.remote.romm.RomMApi
 import com.nendo.argosy.data.remote.romm.RomMFirmware
 import io.mockk.coEvery
@@ -31,6 +32,7 @@ import java.time.Instant
 class BiosFirmwareSyncTest {
 
     private val rows = mutableListOf<FirmwareEntity>()
+    private val skipped = mutableSetOf<Long>()
     private val filesDir = File("build/tmp/bios-sync")
     private var afterSyncRead: suspend () -> Unit = {}
     private var duringTransfer: () -> Unit = {}
@@ -56,43 +58,59 @@ class BiosFirmwareSyncTest {
         }
         coEvery { dao.upsertAll(any()) } answers {
             val incoming = firstArg<List<FirmwareEntity>>()
-            rows.removeAll { row -> incoming.any { it.rommId == row.rommId } }
+            rows.removeAll { row -> incoming.any { it.rommId == row.rommId || (it.id != 0L && it.id == row.id) } }
             rows.addAll(incoming)
         }
-        coEvery { dao.deleteRemovedFirmware(any(), any()) } answers {
+        coEvery { dao.deleteRemovedServerFirmware(any(), any()) } answers {
             val platformId = firstArg<Long>()
             val keep = secondArg<List<Long>>()
-            rows.removeAll { it.platformId == platformId && it.rommId !in keep }
+            rows.removeAll { it.platformId == platformId && !it.isLocal && it.rommId !in keep }
+        }
+        coEvery { dao.getLocalByPlatform(any()) } answers {
+            rows.filter { it.platformId == firstArg<Long>() && it.isLocal }
         }
         coEvery { dao.getAll() } answers { rows.toList() }
         coEvery { dao.deleteByIds(any()) } answers {
             val ids = firstArg<List<Long>>()
             rows.removeAll { it.id in ids }
         }
-        coEvery { dao.deleteByPlatform(any()) } answers {
+        coEvery { dao.deleteServerFirmwareByPlatform(any()) } answers {
             val platformId = firstArg<Long>()
-            rows.removeAll { it.platformId == platformId }
+            rows.removeAll { it.platformId == platformId && !it.isLocal }
         }
 
         val context = mockk<Context>(relaxed = true)
         every { context.filesDir } returns filesDir
-        val prefs = mockk<UserPreferencesRepository>(relaxed = true)
-        val values = mockk<UserPreferences>(relaxed = true)
+        val prefs = mockk<StoragePreferencesRepository>(relaxed = true)
+        val values = mockk<StoragePreferences>(relaxed = true)
         every { values.customBiosPath } returns null
         every { prefs.preferences } returns flowOf(values)
+        val builtinPrefs = mockk<BuiltinEmulatorPreferencesRepository>(relaxed = true)
+        every { builtinPrefs.isBuiltinLibretroEnabled() } returns flowOf(false)
         val api = mockk<RomMApi>()
         coEvery { api.downloadFirmware(any(), any(), any()) } answers {
             duringTransfer()
             Response.success(ByteArray(1024).toResponseBody())
         }
+        skipped.clear()
+        coEvery { prefs.getSkippedFirmwareIds() } answers { skipped.toSet() }
+        coEvery { prefs.setFirmwareSkipped(any(), any()) } answers {
+            if (secondArg()) skipped += firstArg<Long>() else skipped -= firstArg<Long>()
+        }
+        coEvery { dao.getSyncEnabledMissing() } answers { rows.filter { it.localPath == null } }
+        coEvery { dao.getAllDownloaded() } answers { rows.filter { it.localPath != null } }
         repository = BiosRepository(
             context = context,
             firmwareDao = dao,
             platformDao = mockk(relaxed = true),
-            userPreferencesRepository = prefs,
+            storagePreferencesRepository = prefs,
+            builtinEmulatorPreferencesRepository = builtinPrefs,
             switchKeyManager = mockk(relaxed = true),
             attributionRepository = mockk(relaxed = true),
-            fal = mockk(relaxed = true)
+            fal = mockk(relaxed = true),
+            peanutsBios = mockk(relaxed = true),
+            emulatorResolver = mockk(relaxed = true),
+            biosFolders = biosFoldersOf()
         )
         repository.setApi(api)
     }
@@ -127,6 +145,138 @@ class BiosFirmwareSyncTest {
 
     private fun storedAsListed(rommId: Long, name: String, localPath: String? = null) =
         row(rommId, 3, name, localPath).copy(filePath = "bios/3ds/$name")
+
+    private fun deviceRow(id: Long, name: String, md5: String, localPath: String? = "/bios/psx/$name") = FirmwareEntity(
+        id = id,
+        platformId = 1,
+        platformSlug = "psx",
+        rommId = -id,
+        fileName = name,
+        filePath = "/roms/bios/$name",
+        fileSizeBytes = 524288,
+        md5Hash = md5,
+        sha1Hash = null,
+        localPath = localPath,
+        downloadedAt = localPath?.let { Instant.EPOCH },
+        isLocal = true
+    )
+
+    private fun psxRemote(id: Long, name: String, md5: String?) = RomMFirmware(
+        id = id,
+        fileName = name,
+        filePath = "bios/psx/$name",
+        fullPath = "/romm/library/bios/psx/$name",
+        fileSizeBytes = 524288,
+        md5Hash = md5,
+        sha1Hash = null,
+        missingFromFs = false
+    )
+
+    @Test
+    fun `an empty server list keeps the rows found on the device`() = runBlocking {
+        rows += deviceRow(5, "scph5501.bin", SCPH5501_MD5)
+        rows += row(20, 1, "scph1001.bin")
+
+        repository.syncPlatformFirmware(1, "psx", emptyList())
+
+        assertEquals(listOf(5L), rows.map { it.id })
+        assertTrue(rows.single().isLocal)
+    }
+
+    @Test
+    fun `a server list that does not name a device file leaves that file's row alone`() = runBlocking {
+        rows += deviceRow(5, "scph5501.bin", SCPH5501_MD5)
+
+        repository.syncPlatformFirmware(1, "psx", listOf(psxRemote(21, "scph5502.bin", null)))
+
+        assertEquals(listOf(-5L, 21L), rows.map { it.rommId }.sorted())
+        assertEquals("/bios/psx/scph5501.bin", rows.single { it.isLocal }.localPath)
+    }
+
+    @Test
+    fun `a server copy whose hash is not the upstream one never replaces a device file`() = runBlocking {
+        rows += deviceRow(5, "scph5501.bin", SCPH5501_MD5)
+
+        repository.syncPlatformFirmware(1, "psx", listOf(psxRemote(21, "scph5501.bin", "0123456789abcdef0123456789abcdef")))
+
+        val row = rows.single()
+        assertTrue(row.isLocal)
+        assertEquals(SCPH5501_MD5, row.md5Hash)
+        assertEquals("/bios/psx/scph5501.bin", row.localPath)
+    }
+
+    @Test
+    fun `a server copy with no hash never replaces a device file`() = runBlocking {
+        rows += deviceRow(5, "scph5501.bin", SCPH5501_MD5)
+
+        repository.syncPlatformFirmware(1, "psx", listOf(psxRemote(21, "scph5501.bin", null)))
+
+        assertTrue(rows.single().isLocal)
+    }
+
+    @Test
+    fun `a server copy with the upstream hash takes the row over and keeps an identical device copy`() = runBlocking {
+        rows += deviceRow(5, "scph5501.bin", SCPH5501_MD5)
+
+        repository.syncPlatformFirmware(1, "psx", listOf(psxRemote(21, "scph5501.bin", SCPH5501_MD5.uppercase())))
+
+        val row = rows.single()
+        assertFalse(row.isLocal)
+        assertEquals(5L, row.id)
+        assertEquals(21L, row.rommId)
+        assertEquals("/bios/psx/scph5501.bin", row.localPath)
+    }
+
+    @Test
+    fun `a server copy with the upstream hash replaces a different device copy and asks for a download`() = runBlocking {
+        rows += deviceRow(5, "bios_CD_U.bin", BIOS_CD_U_MD5_A)
+
+        repository.syncPlatformFirmware(1, "psx", listOf(psxRemote(21, "bios_CD_U.bin", BIOS_CD_U_MD5_B)))
+
+        val row = rows.single()
+        assertFalse(row.isLocal)
+        assertNull(row.localPath)
+    }
+
+    @Test
+    fun `a server copy fills a device row whose file was removed`() = runBlocking {
+        rows += deviceRow(5, "scph5501.bin", SCPH5501_MD5, localPath = null)
+
+        repository.syncPlatformFirmware(1, "psx", listOf(psxRemote(21, "scph5501.bin", null)))
+
+        val row = rows.single()
+        assertFalse(row.isLocal)
+        assertEquals(21L, row.rommId)
+    }
+
+    @Test
+    fun `downloading a device row copies it again from where it was found without the server`() = runBlocking {
+        repository.setApi(null)
+        val source = File(filesDir, "roms/bios/scph5501.bin").apply { parentFile.mkdirs(); writeBytes(ByteArray(64) { 7 }) }
+        val md5 = repository.calculateMd5(source)
+        rows += deviceRow(5, "scph5501.bin", md5, localPath = null).copy(filePath = source.absolutePath)
+        skipped += -5L
+
+        val result = repository.downloadFirmware(-5)
+
+        assertTrue(result is BiosDownloadResult.Success)
+        val copy = File(filesDir, "bios/psx/scph5501.bin")
+        assertTrue(copy.isFile)
+        assertTrue(source.isFile)
+        assertEquals(copy.absolutePath, rows.single().localPath)
+        assertEquals(emptySet<Long>(), skipped)
+    }
+
+    @Test
+    fun `a device row whose source changed is not copied again`() = runBlocking {
+        val source = File(filesDir, "roms/bios/scph5501.bin").apply { parentFile.mkdirs(); writeBytes(ByteArray(64) { 7 }) }
+        rows += deviceRow(5, "scph5501.bin", SCPH5501_MD5, localPath = null).copy(filePath = source.absolutePath)
+
+        val result = repository.downloadFirmware(-5)
+
+        assertTrue(result is BiosDownloadResult.Error)
+        assertNull(rows.single().localPath)
+    }
 
     @Test
     fun `a sync of firmware identical to the stored rows writes nothing`() = runBlocking {
@@ -296,6 +446,62 @@ class BiosFirmwareSyncTest {
     }
 
     @Test
+    fun `a downloaded file the server replaced under the same id counts as missing again`() = runBlocking {
+        rows += storedAsListed(70, "prod.keys", localPath = "/bios/3ds/prod.keys").copy(md5Hash = "aaa")
+
+        repository.syncPlatformFirmware(3, "3ds", listOf(remote(70, "prod.keys").copy(md5Hash = "bbb")))
+
+        val row = rows.single()
+        assertNull(row.localPath)
+        assertNull(row.downloadedAt)
+        assertEquals("bbb", row.md5Hash)
+    }
+
+    @Test
+    fun `a downloaded file whose hash only changed case keeps its local copy`() = runBlocking {
+        rows += storedAsListed(70, "prod.keys", localPath = "/bios/3ds/prod.keys").copy(md5Hash = "abc")
+
+        repository.syncPlatformFirmware(3, "3ds", listOf(remote(70, "prod.keys").copy(md5Hash = "ABC")))
+
+        assertEquals("/bios/3ds/prod.keys", rows.single().localPath)
+    }
+
+    @Test
+    fun `without hashes a size change marks the local copy stale`() = runBlocking {
+        rows += storedAsListed(69, "title.keys", localPath = "/bios/3ds/title.keys").copy(fileSizeBytes = 408)
+
+        repository.syncPlatformFirmware(3, "3ds", listOf(remote(69, "title.keys")))
+
+        assertNull(rows.single().localPath)
+    }
+
+    @Test
+    fun `pruning deletes the downloaded file and bulk downloads skip it`() = runBlocking {
+        val disk = biosFile("firmware.bin").apply { parentFile.mkdirs(); writeBytes(ByteArray(1024)) }
+        rows += row(10, 3, "firmware.bin", localPath = disk.absolutePath)
+        rows += row(11, 3, "aes_keys.txt")
+
+        assertTrue(repository.pruneFirmware(10))
+        val summary = repository.downloadAllMissing()
+
+        assertFalse(disk.exists())
+        assertNull(rows.single { it.rommId == 10L }.localPath)
+        assertEquals(setOf(10L), skipped)
+        assertEquals(1, summary.downloaded)
+    }
+
+    @Test
+    fun `downloading a pruned file by itself brings it back into bulk downloads`() = runBlocking {
+        rows += row(10, 3, "firmware.bin")
+        skipped += 10L
+
+        val result = repository.downloadFirmware(10)
+
+        assertTrue(result is BiosDownloadResult.Success)
+        assertEquals(emptySet<Long>(), skipped)
+    }
+
+    @Test
     fun `a sync running while a download finishes never leaves a file without its row`() = runBlocking {
         rows += row(10, 3, "firmware.bin")
         val syncReading = CompletableDeferred<Unit>()
@@ -317,5 +523,11 @@ class BiosFirmwareSyncTest {
 
         val row = rows.firstOrNull { it.rommId == 10L }
         assertEquals(biosFile("firmware.bin").exists(), row?.localPath != null)
+    }
+
+    private companion object {
+        const val SCPH5501_MD5 = "490f666e1afb15b7362b406ed1cea246"
+        const val BIOS_CD_U_MD5_A = "2efd74e3232ff260e371b99f84024f7f"
+        const val BIOS_CD_U_MD5_B = "854b9150240a198070150e4566ae1290"
     }
 }

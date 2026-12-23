@@ -1,7 +1,13 @@
 package com.nendo.argosy.data.repository
 
+import android.content.Context
 import android.view.InputDevice
 import android.view.KeyEvent
+import com.nendo.argosy.core.input.ConnectedPad
+import com.nendo.argosy.core.input.VirtualPads
+import com.nendo.argosy.core.input.currentSeatPads
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import com.nendo.argosy.data.local.dao.ControllerMappingDao
 import com.nendo.argosy.data.local.dao.ControllerOrderDao
 import com.nendo.argosy.data.local.dao.GameControllerMappingDao
@@ -17,8 +23,10 @@ import com.nendo.argosy.libretro.HotkeyManager
 import com.nendo.argosy.core.input.ConnectedControllerTracker
 import com.nendo.argosy.core.input.ControllerDetector
 import com.nendo.argosy.core.input.DetectedLayout
-import com.nendo.argosy.core.input.actsAsGamepad
-import com.nendo.argosy.core.input.controllerIdOf
+import com.nendo.argosy.core.input.isConnectedGamepad
+import com.nendo.argosy.core.input.heldDeviceOf
+import com.nendo.argosy.hardware.vpad.VirtualPadLayout
+import com.nendo.argosy.core.input.seatedControllerIdOf
 import com.nendo.argosy.util.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -34,7 +42,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "InputConfigRepository"
-private const val MAPPING_FORMAT_VERSION = 2
 
 data class ControllerInfo(
     val deviceId: Int,
@@ -47,6 +54,7 @@ data class ControllerInfo(
 
 @Singleton
 class InputConfigRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val controllerOrderDao: ControllerOrderDao,
     private val controllerMappingDao: ControllerMappingDao,
     private val gameControllerMappingDao: GameControllerMappingDao,
@@ -101,6 +109,53 @@ class InputConfigRepository @Inject constructor(
             )
         }
 
+    /**
+     * The pads connected when seats were last chosen, seated or not. An install that never
+     * recorded one reads its seated pads.
+     */
+    suspend fun seatRoster(): Set<String> = withContext(Dispatchers.IO) {
+        val stored = runCatching { JSONArray(File(context.filesDir, SEAT_ROSTER_FILE).readText()) }.getOrNull()
+        stored?.let { ids -> (0 until ids.length()).mapTo(mutableSetOf()) { ids.getString(it) } }
+            ?: controllerOrderDao.getAll().mapTo(mutableSetOf()) { it.controllerId }
+    }
+
+    suspend fun setSeatRoster(controllerIds: Set<String>) = withContext(Dispatchers.IO) {
+        val tmp = File(context.filesDir, "$SEAT_ROSTER_FILE.tmp")
+        runCatching {
+            tmp.writeText(JSONArray(controllerIds.sorted()).toString())
+            check(tmp.renameTo(File(context.filesDir, SEAT_ROSTER_FILE)))
+        }.onFailure { Logger.warn(TAG, "Seat roster not written: ${it.message}") }
+        File(context.filesDir, SEATS_STALE_FILE).delete()
+    }
+
+    /**
+     * Whether seats are due to be asked for again regardless of the roster: set when Argosy starts
+     * and when the device sleeps, cleared whenever seats are chosen.
+     */
+    suspend fun seatsStale(): Boolean = withContext(Dispatchers.IO) {
+        File(context.filesDir, SEATS_STALE_FILE).exists()
+    }
+
+    suspend fun markSeatsStale() = withContext(Dispatchers.IO) {
+        runCatching { File(context.filesDir, SEATS_STALE_FILE).createNewFile() }
+            .onFailure { Logger.warn(TAG, "Seat prompt marker not written: ${it.message}") }
+    }
+
+    fun observeSeatPads(): Flow<List<ConnectedPad>> =
+        combine(controllerTracker.connectedControllerIds, VirtualPads.status) { _, _ -> currentSeatPads() }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
+
+    /**
+     * Drops saved seats held by Argosy P1-P4 themselves, which a seat screen could record before
+     * it resolved a virtual pad to the controller behind it.
+     */
+    suspend fun dropVirtualPadSeats() = withContext(Dispatchers.IO) {
+        controllerOrderDao.getAll()
+            .filter { it.controllerId.substringBefore(':').toIntOrNull() == VirtualPadLayout.VENDOR_ID }
+            .forEach { controllerOrderDao.deleteByControllerId(it.controllerId) }
+    }
+
     suspend fun clearControllerOrder() = withContext(Dispatchers.IO) {
         Logger.info(TAG, "Clearing all controller assignments")
         controllerOrderDao.deleteAll()
@@ -110,7 +165,7 @@ class InputConfigRepository @Inject constructor(
         controllerOrderDao.getByControllerId(controllerId)?.port
 
     suspend fun getPortForDevice(device: InputDevice): Int? =
-        getPortForController(controllerIdOf(device))
+        getPortForController(seatedControllerIdOf(device))
 
     fun observeControllerMappings(): Flow<List<ControllerMappingEntity>> =
         controllerMappingDao.observeAll()
@@ -237,11 +292,11 @@ class InputConfigRepository @Inject constructor(
         }
 
     suspend fun getMappingForDevice(device: InputDevice, platformId: String? = null): Map<Int, Int>? =
-        getMappingForController(controllerIdOf(device), platformId)
+        getMappingForController(seatedControllerIdOf(device), platformId)
 
     suspend fun getOrCreateMappingForDevice(device: InputDevice, platformId: String? = null): Map<Int, Int> =
         withContext(Dispatchers.IO) {
-            val controllerId = controllerIdOf(device)
+            val controllerId = seatedControllerIdOf(device)
             val existing = findMapping(controllerId, platformId)
 
             if (existing != null) {
@@ -269,7 +324,7 @@ class InputConfigRepository @Inject constructor(
         isAutoDetected: Boolean,
         platformId: String? = null
     ) = withContext(Dispatchers.IO) {
-        val controllerId = controllerIdOf(device)
+        val controllerId = seatedControllerIdOf(device)
         val mappingJson = encodeMappingJson(mapping)
 
         updateOrInsertMapping(
@@ -312,11 +367,11 @@ class InputConfigRepository @Inject constructor(
         }
 
     suspend fun getExtendedMappingForDevice(device: InputDevice, platformId: String? = null, gameId: Long? = null): Map<InputSource, Int>? =
-        getExtendedMappingForController(controllerIdOf(device), platformId, gameId)
+        getExtendedMappingForController(seatedControllerIdOf(device), platformId, gameId)
 
     suspend fun getOrCreateExtendedMappingForDevice(device: InputDevice, platformId: String? = null, gameId: Long? = null): Map<InputSource, Int> =
         withContext(Dispatchers.IO) {
-            val controllerId = controllerIdOf(device)
+            val controllerId = seatedControllerIdOf(device)
             val existing = findMapping(controllerId, platformId, gameId)
 
             if (existing != null) {
@@ -347,7 +402,7 @@ class InputConfigRepository @Inject constructor(
         platformId: String? = null,
         gameId: Long? = null
     ): Map<InputSource, Int> = withContext(Dispatchers.IO) {
-        val controllerId = controllerIdOf(device)
+        val controllerId = seatedControllerIdOf(device)
         val lowerScope = when {
             gameId != null -> findMapping(controllerId, platformId)
             platformId != null -> controllerMappingDao.getByControllerIdGlobal(controllerId)
@@ -370,7 +425,7 @@ class InputConfigRepository @Inject constructor(
         platformId: String? = null,
         gameId: Long? = null
     ) = withContext(Dispatchers.IO) {
-        val controllerId = controllerIdOf(device)
+        val controllerId = seatedControllerIdOf(device)
         val mappingJson = encodeExtendedMappingJson(mapping)
 
         updateOrInsertMapping(
@@ -616,13 +671,13 @@ class InputConfigRepository @Inject constructor(
         for (deviceId in deviceIds) {
             val device = InputDevice.getDevice(deviceId) ?: continue
 
-            if (device.actsAsGamepad()) {
+            if (device.isConnectedGamepad()) {
                 val detection = ControllerDetector.detectFromDevice(device)
                 controllers.add(
                     ControllerInfo(
                         deviceId = deviceId,
-                        controllerId = controllerIdOf(device),
-                        name = device.name ?: "Unknown",
+                        controllerId = seatedControllerIdOf(device),
+                        name = heldDeviceOf(device).name ?: "Unknown",
                         vendorId = device.vendorId,
                         productId = device.productId,
                         detectedLayout = detection.layout
@@ -708,77 +763,15 @@ class InputConfigRepository @Inject constructor(
 
     private fun parseExtendedMappingJson(jsonStr: String): Map<InputSource, Int> {
         return try {
-            val trimmed = jsonStr.trim()
-            if (trimmed.startsWith("[")) {
-                parseLegacyMappingToExtended(trimmed)
-            } else {
-                parseVersionedMappingJson(trimmed)
-            }
+            MappingJson.decode(jsonStr)
         } catch (e: Exception) {
             Logger.error(TAG, "Failed to parse extended mapping JSON: ${e.message}")
             emptyMap()
         }
     }
 
-    private fun parseLegacyMappingToExtended(jsonStr: String): Map<InputSource, Int> {
-        val result = mutableMapOf<InputSource, Int>()
-        val jsonArray = JSONArray(jsonStr)
-        for (i in 0 until jsonArray.length()) {
-            val obj = jsonArray.getJSONObject(i)
-            val androidKeyCode = obj.getInt("androidKeyCode")
-            val retroButton = obj.getInt("retroButton")
-            result[InputSource.Button(androidKeyCode)] = retroButton
-        }
-        return result
-    }
-
-    private fun parseVersionedMappingJson(jsonStr: String): Map<InputSource, Int> {
-        val result = mutableMapOf<InputSource, Int>()
-        val root = JSONObject(jsonStr)
-        val mappings = root.getJSONArray("mappings")
-
-        for (i in 0 until mappings.length()) {
-            val obj = mappings.getJSONObject(i)
-            val retroButton = obj.getInt("retroButton")
-            val type = obj.getString("type")
-
-            val source = when (type) {
-                "button" -> InputSource.Button(obj.getInt("keyCode"))
-                "analog" -> InputSource.AnalogDirection(
-                    axis = obj.getInt("axis"),
-                    positive = obj.getBoolean("positive")
-                )
-                else -> continue
-            }
-            result[source] = retroButton
-        }
-        return result
-    }
-
-    private fun encodeExtendedMappingJson(mapping: Map<InputSource, Int>): String {
-        val root = JSONObject()
-        root.put("version", MAPPING_FORMAT_VERSION)
-
-        val mappingsArray = JSONArray()
-        for ((source, retroButton) in mapping) {
-            val obj = JSONObject()
-            obj.put("retroButton", retroButton)
-            when (source) {
-                is InputSource.Button -> {
-                    obj.put("type", "button")
-                    obj.put("keyCode", source.keyCode)
-                }
-                is InputSource.AnalogDirection -> {
-                    obj.put("type", "analog")
-                    obj.put("axis", source.axis)
-                    obj.put("positive", source.positive)
-                }
-            }
-            mappingsArray.put(obj)
-        }
-        root.put("mappings", mappingsArray)
-        return root.toString()
-    }
+    private fun encodeExtendedMappingJson(mapping: Map<InputSource, Int>): String =
+        MappingJson.encode(mapping).toString()
 
     fun extendedMappingToLegacy(mapping: Map<InputSource, Int>): Map<Int, Int> {
         return mapping.entries
@@ -788,5 +781,7 @@ class InputConfigRepository @Inject constructor(
 
     companion object {
         const val MAX_PLAYERS = 4
+        private const val SEAT_ROSTER_FILE = "seat_roster.json"
+        private const val SEATS_STALE_FILE = "seats_stale"
     }
 }

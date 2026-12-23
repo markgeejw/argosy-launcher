@@ -1,6 +1,8 @@
 package com.nendo.argosy.ui.screens.library
 
 import com.nendo.argosy.data.local.entity.PlatformEntity
+import com.nendo.argosy.data.model.PlatformSystem
+import com.nendo.argosy.data.preferences.DisplayPreferences
 import com.nendo.argosy.data.preferences.UserPreferences
 import com.nendo.argosy.data.repository.PlatformRepository
 import com.nendo.argosy.data.model.ActiveSort
@@ -15,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -27,6 +30,7 @@ import org.junit.Test
 
 private const val GAME_BOY_ID = 3L
 private const val SNES_ID = 9L
+private const val LOCAL_SNES_ID = -1001L
 private const val SNES_NAME = "Super Nintendo"
 private const val GAME_BOY_NAME = "Game Boy"
 
@@ -72,15 +76,15 @@ class LibraryTileFilterArrivalTest {
         every { gameRepository.observeAllList() } returns flowOf(emptyList())
         every { mediaRepository.isSignedIn } returns flowOf(false)
         every { mediaRepository.observeLibraries() } returns flowOf(emptyList())
-        every { platformRepository.observeVisiblePlatforms() } returns MutableStateFlow(
+        every { platformRepository.observePlatformSystemsWithGames() } returns MutableStateFlow(
             listOf(
-                platform(GAME_BOY_ID, GAME_BOY_NAME),
-                platform(SNES_ID, SNES_NAME)
+                system(GAME_BOY_ID, GAME_BOY_NAME),
+                system(SNES_ID, SNES_NAME)
             )
         )
         coEvery { platformRepository.getById(SNES_ID) } returns platform(SNES_ID, SNES_NAME)
         every { preferences.userPreferences } returns flowOf(
-            UserPreferences(libraryDefaultPlatformId = SNES_ID)
+            UserPreferences(display = DisplayPreferences(libraryDefaultPlatformId = SNES_ID))
         )
     }
 
@@ -164,8 +168,10 @@ class LibraryTileFilterArrivalTest {
     fun `the configured default region and players reach the filters`() = runTest(dispatcher) {
         every { preferences.userPreferences } returns flowOf(
             UserPreferences(
-                libraryDefaultRegions = setOf("Japan", "USA"),
-                libraryDefaultPlayers = PlayerCountBucket.TWO
+                display = DisplayPreferences(
+                    libraryDefaultRegions = setOf("Japan", "USA"),
+                    libraryDefaultPlayers = PlayerCountBucket.TWO
+                )
             )
         )
         val viewModel = viewModel()
@@ -180,7 +186,7 @@ class LibraryTileFilterArrivalTest {
 
     @Test
     fun `a default platform that no longer exists applies no platform filter`() = runTest(dispatcher) {
-        every { preferences.userPreferences } returns flowOf(UserPreferences(libraryDefaultPlatformId = 404L))
+        every { preferences.userPreferences } returns flowOf(UserPreferences(display = DisplayPreferences(libraryDefaultPlatformId = 404L)))
         coEvery { platformRepository.getById(404L) } returns null
         val viewModel = viewModel()
 
@@ -191,24 +197,39 @@ class LibraryTileFilterArrivalTest {
 
     @Test
     fun `a tile arriving before the platforms load is applied once they do`() = runTest(dispatcher) {
-        val platforms = MutableStateFlow(emptyList<PlatformEntity>())
-        every { platformRepository.observeVisiblePlatforms() } returns platforms
+        val platforms = MutableStateFlow(emptyList<PlatformSystem>())
+        every { platformRepository.observePlatformSystemsWithGames() } returns platforms
         val viewModel = viewModel()
 
         viewModel.setInitialTileFilters(LibraryLinkFilters(platformIds = setOf(GAME_BOY_ID)))
         advanceUntilIdle()
         assertEquals(emptySet<Long>(), viewModel.platformIds())
 
-        platforms.value = listOf(platform(GAME_BOY_ID, GAME_BOY_NAME))
+        platforms.value = listOf(system(GAME_BOY_ID, GAME_BOY_NAME))
         advanceUntilIdle()
 
         assertEquals(setOf(GAME_BOY_ID), viewModel.platformIds())
     }
 
+    @Test
+    fun `a tile naming a local row filters on its whole system`() = runTest(dispatcher) {
+        every { platformRepository.observePlatformSystemsWithGames() } returns MutableStateFlow(
+            listOf(PlatformSystem(platform(SNES_ID, SNES_NAME), listOf(SNES_ID, LOCAL_SNES_ID)))
+        )
+        val viewModel = viewModel()
+
+        viewModel.setInitialTileFilters(LibraryLinkFilters(platformIds = setOf(LOCAL_SNES_ID)))
+        advanceUntilIdle()
+
+        val chosen = viewModel.uiState.value.activeFilters.platforms.single()
+        assertEquals(SNES_ID, chosen.id)
+        assertEquals(setOf(SNES_ID, LOCAL_SNES_ID), chosen.memberIds)
+    }
+
     private fun playableByDefault() {
         every { gameRepository.observePlayableList() } returns flowOf(emptyList())
         every { preferences.userPreferences } returns flowOf(
-            UserPreferences(libraryDefaultSource = SourceFilter.PLAYABLE.name)
+            UserPreferences(display = DisplayPreferences(libraryDefaultSource = SourceFilter.PLAYABLE.name))
         )
     }
 
@@ -266,6 +287,11 @@ class LibraryTileFilterArrivalTest {
         homeTileRepository = mockk(relaxed = true),
         customGridShapeStore = mockk(relaxed = true),
         syncPreferencesRepository = mockk(relaxed = true),
+        controlsPreferencesRepository = mockk(relaxed = true),
+        displayPreferencesRepository = mockk<com.nendo.argosy.data.preferences.DisplayPreferencesRepository>(relaxed = true).also { display ->
+            every { display.preferences } answers { preferences.userPreferences.map { it.display } }
+        },
+        appPreferencesRepository = mockk(relaxed = true),
         soundManager = mockk(relaxed = true),
         gameActions = mockk(relaxed = true),
         gameLaunchDelegate = gameLaunchDelegate,
@@ -292,11 +318,14 @@ class LibraryTileFilterArrivalTest {
         launchProgressTracker = mockk { io.mockk.every { launchLive } returns MutableStateFlow(false) },
         runningGameMenu = mockk(relaxed = true),
         streamLaunch = com.nendo.argosy.ui.screens.stream.noStreamLaunch(),
-        filterMemory = filterMemory
+        filterMemory = filterMemory,
+        focusLeds = mockk(relaxed = true)
     ).also { it.listDispatcher = dispatcher }
 
     private fun LibraryViewModel.platformIds(): Set<Long> =
         uiState.value.activeFilters.platforms.map { it.id }.toSet()
+
+    private fun system(id: Long, name: String) = PlatformSystem(platform(id, name), listOf(id))
 
     private fun platform(id: Long, name: String) = PlatformEntity(
         id = id,

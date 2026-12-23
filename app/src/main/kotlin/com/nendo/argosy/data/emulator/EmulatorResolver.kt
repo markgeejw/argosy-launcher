@@ -3,7 +3,7 @@ package com.nendo.argosy.data.emulator
 import com.nendo.argosy.data.local.dao.EmulatorConfigDao
 import com.nendo.argosy.data.local.entity.EmulatorConfigEntity
 import com.nendo.argosy.data.platform.InstalledAppResolver
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.BuiltinEmulatorPreferencesRepository
 import com.nendo.argosy.libretro.LibretroCoreManager
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -11,25 +11,55 @@ import javax.inject.Singleton
 
 data class SessionEmulator(val packageName: String, val emulatorId: String)
 
+/**
+ * The package [emulatorId] runs as: [launchPackage] when it resolves to [emulatorId], else the
+ * package the registry knows for [emulatorId].
+ */
+fun EmulatorResolver.packageForEmulator(emulatorId: String, launchPackage: String?): String? =
+    launchPackage?.takeIf { resolveEmulatorId(it) == emulatorId } ?: EmulatorRegistry.getPackageForId(emulatorId)
+
+/**
+ * [packageForEmulator] against the package the game launches with.
+ */
+suspend fun EmulatorResolver.packageForEmulator(
+    gameId: Long,
+    platformId: Long,
+    platformSlug: String,
+    emulatorId: String
+): String? = packageForEmulator(emulatorId, getEmulatorPackageForGame(gameId, platformId, platformSlug))
+
 @Singleton
 class EmulatorResolver @Inject constructor(
     private val emulatorDetector: EmulatorDetector,
     private val emulatorConfigDao: EmulatorConfigDao,
-    private val userPreferencesRepository: UserPreferencesRepository,
+    private val builtinPreferences: BuiltinEmulatorPreferencesRepository,
     private val libretroCoreMgr: LibretroCoreManager,
     private val installedAppResolver: InstalledAppResolver
 ) {
+    /**
+     * The id saves and states of an app with [packageName] are kept under, as
+     * [SavePathRegistry.saveIdFor] gives it for the build the detector found installed under the
+     * package, else the registry's def for it, else the base of the family the package matches.
+     */
     fun resolveEmulatorId(packageName: String): String? {
-        EmulatorRegistry.getByPackage(packageName)?.let { return it.id }
-        EmulatorRegistry.findFamilyForPackage(packageName)?.let { return it.baseId }
-        return emulatorDetector.getByPackage(packageName)?.id
+        emulatorDetector.getByPackage(packageName)
+            ?.takeUnless(EmulatorRegistry::isAdHoc)
+            ?.let { return SavePathRegistry.saveIdFor(it) }
+        return EmulatorRegistry.findFamilyForPackage(packageName)?.baseId
     }
 
     /**
-     * The id save and state path resolution expect: family-variant defs collapse to their
-     * base id, since [RetroArchPathResolver] and [StatePathRegistry] key on exact ids.
+     * The id [def]'s saves and states are kept under, as [SavePathRegistry.saveIdFor] gives it.
+     * An ad-hoc def keeps its own id.
      */
-    fun canonicalEmulatorId(def: EmulatorDef): String = resolveEmulatorId(def.packageName) ?: def.id
+    fun canonicalEmulatorId(def: EmulatorDef): String =
+        if (EmulatorRegistry.isAdHoc(def)) def.id else SavePathRegistry.saveIdFor(def)
+
+    /**
+     * The id [def]'s BIOS folder is registered under: its own when it has one, else its root's.
+     */
+    fun biosEmulatorId(def: EmulatorDef): String =
+        def.id.takeIf { BiosPathRegistry.getEmulatorBiosPaths(it) != null } ?: canonicalEmulatorId(def)
 
     suspend fun ensureDetected() {
         if (emulatorDetector.installedEmulators.value.isEmpty()) {
@@ -46,18 +76,31 @@ class EmulatorResolver @Inject constructor(
      * emulator. GameLauncher
      * launches with this def and save sync resolves paths from its package, so both read here.
      */
-    suspend fun resolveEmulatorForGame(gameId: Long, platformId: Long, platformSlug: String): EmulatorDef? {
+    suspend fun resolveEmulatorForGame(gameId: Long, platformId: Long, platformSlug: String): EmulatorDef? =
+        resolveLaunchEmulator(emulatorConfigDao.getByGameId(gameId), platformId, platformSlug)
+
+    /**
+     * The emulator a game of the platform launches with when the game sets none of its own: the
+     * platform default, then the platform's preferred installed emulator.
+     */
+    suspend fun resolveEmulatorForPlatform(platformId: Long, platformSlug: String): EmulatorDef? =
+        resolveLaunchEmulator(null, platformId, platformSlug)
+
+    private suspend fun resolveLaunchEmulator(
+        gameOverride: EmulatorConfigEntity?,
+        platformId: Long,
+        platformSlug: String
+    ): EmulatorDef? {
         if (emulatorDetector.installedEmulators.value.isEmpty()) {
             emulatorDetector.detectEmulators()
         }
 
-        val builtinEnabled = userPreferencesRepository.userPreferences.first().builtinLibretroEnabled
+        val builtinEnabled = builtinPreferences.isBuiltinLibretroEnabled().first()
 
         var installedPackages = emulatorDetector.installedEmulators.value
             .map { it.def.packageName }
             .toSet()
 
-        val gameOverride = emulatorConfigDao.getByGameId(gameId)
         val platformDefault = emulatorConfigDao.getDefaultForPlatform(platformId)
 
         val configuredPackage = gameOverride?.packageName ?: platformDefault?.packageName
@@ -130,7 +173,7 @@ class EmulatorResolver @Inject constructor(
      * state paths key on. Used where a configured package resolves to no known emulator.
      */
     suspend fun getPreferredEmulatorId(platformSlug: String): String? {
-        val builtinEnabled = userPreferencesRepository.userPreferences.first().builtinLibretroEnabled
+        val builtinEnabled = builtinPreferences.isBuiltinLibretroEnabled().first()
         val def = emulatorDetector.getPreferredEmulator(platformSlug, builtinEnabled)?.def ?: return null
         return canonicalEmulatorId(def)
     }

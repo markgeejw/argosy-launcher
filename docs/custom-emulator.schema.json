@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/rommapp/argosy-launcher/main/docs/custom-emulator.schema.json",
+  "title": "Argosy custom emulator definition",
+  "description": "A user-tier file in <external storage>/Argosy/emulators. Argosy's in-app check also refuses built-in ids, packages and patterns, and save handlers on platforms they do not serve.",
+  "oneOf": [
+    { "$ref": "#/$defs/standaloneFile" },
+    { "$ref": "#/$defs/bundleFile" }
+  ],
+  "$defs": {
+    "schemaVersion": {
+      "description": "The integer 1, or the Argosy release the file needs, such as \"3.8.0\". A file naming a release newer than the running app does not load.",
+      "oneOf": [
+        { "type": "integer", "const": 1 },
+        { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$" }
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^custom-[a-z0-9_-]+$",
+      "minLength": 8,
+      "maxLength": 50
+    },
+    "packageName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$"
+    },
+    "packagePattern": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_]+\\.[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_.*]*)?$"
+    },
+    "platformSlug": {
+      "type": "string",
+      "minLength": 1
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!.*(^|/)\\.\\.?(/|$))(\\{extStorage\\}/|\\{anyStorage\\}/|/storage/|[^/{]).*$"
+    },
+    "paths": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/path" }
+    },
+    "launch": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["file_uri", "custom", "custom_scheme", "retroarch", "vita3k", "peanuts", "scummvm"]
+        },
+        "action": { "type": "string" },
+        "activity": { "type": "string" },
+        "uriType": {
+          "type": "string",
+          "enum": ["file_provider", "document_uri", "file_path"]
+        },
+        "mimeType": { "type": "string" },
+        "extraRomKey": { "type": "string" },
+        "extraRomAsString": { "type": "boolean" },
+        "launchMethod": {
+          "type": "string",
+          "enum": ["intent", "shell"]
+        },
+        "extras": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "boolean"] }
+        },
+        "scheme": { "type": "string" },
+        "authority": { "type": "string" },
+        "pathPrefix": { "type": "string" }
+      },
+      "if": {
+        "properties": { "type": { "const": "custom_scheme" } },
+        "required": ["type"]
+      },
+      "then": { "required": ["scheme", "authority"] }
+    },
+    "saves": {
+      "type": "object",
+      "properties": {
+        "handler": {
+          "type": "string",
+          "enum": [
+            "none", "sram_file", "wiiu_mlc", "gc_gci", "wii_nand", "switch_yuzu", "switch_ryujinx",
+            "switch_peanuts", "3ds_sdmc", "ps2_memcard", "psp_savedata", "ps3_savedata", "vita_folder",
+            "xbox360_content", "n64_gamedata", "dreamcast_vmu"
+          ]
+        },
+        "defaultPaths": { "$ref": "#/$defs/paths" },
+        "defaultRelativePath": { "$ref": "#/$defs/path" },
+        "extensions": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        },
+        "savesBesideRom": { "type": "boolean" },
+        "sync": { "type": "boolean", "default": true }
+      }
+    },
+    "states": {
+      "type": "object",
+      "properties": {
+        "handler": {
+          "type": "string",
+          "enum": [
+            "none", "retroarch_state", "drastic_dss", "melonds_mln", "pizzaboy_state", "ppsspp_ppst",
+            "duckstation_sav", "azahar_cst", "custom"
+          ]
+        },
+        "pattern": {
+          "type": "string",
+          "enum": ["suffix_number", "name_and_slot", "serial_and_slot"]
+        },
+        "extension": { "type": "string" },
+        "separator": { "type": "string" },
+        "autoSlotSuffix": { "type": "string" },
+        "maxSlots": { "type": ["integer", "null"], "minimum": -1 },
+        "defaultPaths": { "$ref": "#/$defs/paths" },
+        "defaultRelativePath": { "$ref": "#/$defs/path" },
+        "sync": { "type": "boolean", "default": true }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "handler": { "const": "custom" } },
+            "required": ["handler"]
+          },
+          "then": { "required": ["pattern"] }
+        },
+        {
+          "if": {
+            "properties": { "handler": { "const": "custom" } },
+            "required": ["handler"],
+            "not": {
+              "properties": { "sync": { "const": false } },
+              "required": ["sync"]
+            }
+          },
+          "then": { "required": ["extension"] }
+        },
+        {
+          "if": {
+            "properties": {
+              "handler": { "const": "custom" },
+              "pattern": { "enum": ["name_and_slot", "serial_and_slot"] }
+            },
+            "required": ["handler", "pattern"]
+          },
+          "then": { "required": ["separator"] }
+        }
+      ]
+    },
+    "bios": {
+      "type": "object",
+      "required": ["defaultPaths"],
+      "properties": {
+        "defaultPaths": { "$ref": "#/$defs/paths", "minItems": 1 },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/platformSlug" }
+        },
+        "fileNameOverrides": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "releaseSource": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["github", "gitea", "gitlab", "release_feed"]
+        },
+        "repo": { "type": "string" },
+        "baseUrl": { "type": "string" },
+        "projectPath": { "type": "string" },
+        "latestUrl": { "type": "string" }
+      }
+    },
+    "platformsField": {
+      "anyOf": [
+        { "required": ["platforms"] },
+        { "required": ["platform"] }
+      ]
+    },
+    "extends": {
+      "description": "The name of a template in this file's templates, or of another emulator in this file's emulators; a template wins over an emulator of the same name. Nested objects merge key by key; arrays and other values replace the base's. An emulator base passes on everything except id, displayName, packageName, packagePatterns, preferredFor, match, downloadUrl and releaseSource, and a fork of a fork resolves to the root emulator. A missing name or a cycle fails the entry.",
+      "$ref": "#/$defs/id"
+    },
+    "emulatorRequired": {
+      "required": ["id", "displayName", "packageName"],
+      "allOf": [{ "$ref": "#/$defs/platformsField" }]
+    },
+    "emulator": {
+      "allOf": [{ "$ref": "#/$defs/emulatorFields" }],
+      "properties": {
+        "extends": { "$ref": "#/$defs/extends" }
+      },
+      "if": { "not": { "required": ["extends"] } },
+      "then": { "$ref": "#/$defs/emulatorRequired" }
+    },
+    "emulatorFields": {
+      "type": "object",
+      "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "$ref": "#/$defs/schemaVersion" },
+        "id": { "$ref": "#/$defs/id" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/platformSlug" }
+        },
+        "platform": { "$ref": "#/$defs/platformSlug" },
+        "packageName": { "$ref": "#/$defs/packageName" },
+        "packagePatterns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/packagePattern" }
+        },
+        "drawsBothScreens": { "type": "boolean" },
+        "downloadUrl": { "type": "string" },
+        "releaseSource": { "$ref": "#/$defs/releaseSource" },
+        "launch": { "$ref": "#/$defs/launch" },
+        "saves": { "$ref": "#/$defs/saves" },
+        "platformSaves": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/saves" }
+        },
+        "states": { "$ref": "#/$defs/states" },
+        "bios": { "$ref": "#/$defs/bios" },
+        "preferredFor": {
+          "description": "Argosy's own definitions only. A user file may only leave it empty.",
+          "type": "array",
+          "maxItems": 0,
+          "items": { "$ref": "#/$defs/platformSlug" }
+        },
+        "match": {
+          "description": "Claims the installed app for this definition only when every rule given holds; an app no definition claims falls to a matching family.",
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "activity": {
+              "description": "Fully qualified activity class name the installed app must declare.",
+              "$ref": "#/$defs/packageName"
+            },
+            "version": {
+              "description": "Regular expression the installed app's version name must contain a match for.",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "familyRequired": {
+      "required": ["baseId", "displayNamePrefix", "packagePatterns"],
+      "allOf": [{ "$ref": "#/$defs/platformsField" }]
+    },
+    "template": {
+      "description": "A partial emulator or family that entries name in extends.",
+      "allOf": [{ "$ref": "#/$defs/emulatorFields" }],
+      "properties": {
+        "baseId": { "$ref": "#/$defs/id" },
+        "displayNamePrefix": { "type": "string", "minLength": 1 }
+      }
+    },
+    "family": {
+      "type": "object",
+      "description": "Packages matching packagePatterns share the save config of the template or emulator the family extends. When several families match a package, the one whose matching pattern has the longest literal prefix wins.",
+      "if": { "not": { "required": ["extends"] } },
+      "then": { "$ref": "#/$defs/familyRequired" },
+      "properties": {
+        "extends": { "$ref": "#/$defs/extends" },
+        "baseId": { "$ref": "#/$defs/id" },
+        "displayNamePrefix": { "type": "string", "minLength": 1 },
+        "packagePatterns": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/packagePattern" }
+        },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/platformSlug" }
+        },
+        "platform": { "$ref": "#/$defs/platformSlug" },
+        "drawsBothScreens": { "type": "boolean" },
+        "downloadUrl": { "type": "string" },
+        "launch": { "$ref": "#/$defs/launch" }
+      }
+    },
+    "standaloneFile": {
+      "allOf": [
+        { "$ref": "#/$defs/emulatorFields" },
+        { "$ref": "#/$defs/emulatorRequired" }
+      ],
+      "required": ["schemaVersion"],
+      "not": { "required": ["emulators"] }
+    },
+    "bundleFile": {
+      "type": "object",
+      "required": ["schemaVersion", "emulators"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "$ref": "#/$defs/schemaVersion" },
+        "templates": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/template" }
+        },
+        "emulators": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/emulator" }
+        },
+        "families": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/family" }
+        }
+      }
+    }
+  }
+}

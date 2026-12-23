@@ -6,14 +6,14 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
-import android.view.inputmethod.InputMethodManager
 import com.nendo.argosy.data.emulator.ApkAssetMatcher
 import com.nendo.argosy.data.emulator.ApkMatchResult
 import com.nendo.argosy.data.local.entity.ManagedInstallerEntity
 import com.nendo.argosy.data.remote.github.GitHubAsset
+import com.nendo.argosy.data.remote.github.GitHubBudgetTracker
 import com.nendo.argosy.data.remote.github.GitHubReleaseClient
 import com.nendo.argosy.data.remote.github.ReleaseLookup
+import com.nendo.argosy.data.remote.ssl.PinnedHostTrust.withPinnedHostTrust
 import com.nendo.argosy.data.update.AppInstaller
 import com.nendo.argosy.util.Logger
 import com.nendo.argosy.util.SafeCoroutineScope
@@ -30,6 +30,8 @@ import okhttp3.Request
 import com.nendo.argosy.util.FileNames
 import java.io.File
 import java.io.FileOutputStream
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,6 +39,7 @@ import javax.inject.Singleton
 private const val TAG = "ManagedInstaller"
 private const val BUFFER_SIZE = 64 * 1024
 private const val CACHE_DIR_NAME = "managed_installer_apks"
+private val BACKGROUND_CHECK_INTERVAL: Duration = Duration.ofHours(20)
 
 sealed class InstallerJobState {
     data object Idle : InstallerJobState()
@@ -63,6 +66,7 @@ class ManagedInstallerManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: ManagedInstallerRepository,
     private val releaseClient: GitHubReleaseClient,
+    private val budgetTracker: GitHubBudgetTracker,
     private val appInstaller: AppInstaller
 ) {
     private val scope = SafeCoroutineScope(Dispatchers.IO, "ManagedInstallerManager")
@@ -71,6 +75,7 @@ class ManagedInstallerManager @Inject constructor(
     val job: StateFlow<InstallerJob?> = _job.asStateFlow()
 
     private val client = OkHttpClient.Builder()
+        .withPinnedHostTrust()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -115,31 +120,6 @@ class ManagedInstallerManager @Inject constructor(
 
     fun openInstallPermissionSettings() = appInstaller.openInstallPermissionSettings(context)
 
-    fun openImeSettings() {
-        context.startActivity(
-            Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    }
-
-    fun showImePicker() {
-        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.showInputMethodPicker()
-    }
-
-    fun isImeEnabled(packageName: String): Boolean {
-        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            ?: return false
-        return imm.enabledInputMethodList.any { it.packageName == packageName }
-    }
-
-    fun isImeActive(packageName: String): Boolean {
-        val current = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.DEFAULT_INPUT_METHOD
-        ) ?: return false
-        return current.startsWith("$packageName/")
-    }
-
     fun clearJob() {
         _job.value = null
     }
@@ -178,13 +158,46 @@ class ManagedInstallerManager @Inject constructor(
 
     suspend fun refresh(rows: List<ManagedInstallerEntity>) {
         rows.forEach { row ->
-            when (val lookup = latestRelease(row)) {
-                is ReleaseLookup.Found -> repository.recordCheck(row.id, lookup.release.tagName)
-                ReleaseLookup.NotFound -> repository.recordCheck(row.id, null)
-                is ReleaseLookup.RateLimited -> return
-                is ReleaseLookup.Failed -> Unit
-            }
+            if (!recordLatest(row)) return
         }
+    }
+
+    /**
+     * Checks the installed apps whose last check is older than [BACKGROUND_CHECK_INTERVAL],
+     * stopping while the GitHub allowance is below its background reserve.
+     */
+    suspend fun refreshInstalledInBackground(now: Instant = Instant.now()) {
+        repository.ensureSeeded()
+        val due = repository.getAll().filter { row ->
+            isInstalled(row.packageName) &&
+                row.lastCheckedAt?.plus(BACKGROUND_CHECK_INTERVAL)?.isAfter(now) != true
+        }
+        for (row in due) {
+            if (!budgetTracker.sparesBackgroundCheck()) {
+                Logger.info(TAG, "GitHub allowance low, leaving ${due.size} installer checks for later")
+                return
+            }
+            if (!recordLatest(row)) return
+        }
+    }
+
+    fun installedVersionName(packageName: String?): String? {
+        if (packageName == null) return null
+        return try {
+            context.packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
+        }
+    }
+
+    private suspend fun recordLatest(row: ManagedInstallerEntity): Boolean {
+        when (val lookup = latestRelease(row)) {
+            is ReleaseLookup.Found -> repository.recordCheck(row.id, lookup.release.tagName)
+            ReleaseLookup.NotFound -> repository.recordCheck(row.id, null)
+            is ReleaseLookup.RateLimited -> return false
+            is ReleaseLookup.Failed -> Unit
+        }
+        return true
     }
 
     private suspend fun latestRelease(row: ManagedInstallerEntity): ReleaseLookup =
@@ -212,11 +225,15 @@ class ManagedInstallerManager @Inject constructor(
             val variant: String?
             if (chosenAsset != null) {
                 asset = chosenAsset
-                variant = ApkAssetMatcher.extractVariantFromAssetName(chosenAsset.name)
-                    ?: chosenAsset.name
+                variant = ApkAssetMatcher.variantOf(chosenAsset.name, release.tagName)
             } else {
                 val assets = SeededInstallers.installableAssets(row, release.assets)
-                when (val match = ApkAssetMatcher.matchApk(assets, storedVariant = row.assetVariant)) {
+                val match = ApkAssetMatcher.matchApk(
+                    assets,
+                    storedVariant = row.assetVariant,
+                    releaseTag = release.tagName
+                )
+                when (match) {
                     is ApkMatchResult.SingleMatch -> {
                         asset = match.asset
                         variant = match.variant

@@ -68,7 +68,7 @@ All interactive UI components MUST have:
   these becomes a violation the moment focus decides what is SELECTED rather than what
   is TYPED INTO.
 - Focus index stored in ViewModel
-- Manual focus visuals via `FocusIndicators` (`ui/primitives/Focus.kt`): fill/halo/stripe/ring/lift;
+- Manual focus visuals via `FocusIndicators` (`ui/primitives/Focus.kt`): fill/halo/ring/gappedBorder/lift;
   never movement or scale except lift, which is reserved for cover tiles
   (`FocusIndicators.Tile` is the only preset that sets `lift`)
 
@@ -83,8 +83,8 @@ you - pushes in the composition that opens the modal, never deferred to a lifecy
 event), (B) the host
 handler guarding the modal's visibility state in EVERY nav method (up/down/left/right/
 confirm/back AND prev/next section/trigger - partial guards leak the unguarded
-directions), or (C) a handler the host stores and delegates to. `Modal`/`CenteredModal`/
-`ModalScaffold` are pure visuals - they capture NOTHING by themselves.
+directions), or (C) a handler the host stores and delegates to. `Modal` and `Overlay`
+are pure visuals - they capture NOTHING by themselves.
 Mechanism-B guards MUST return `InputResult.HANDLED`, never UNHANDLED: the app-level
 fallback treats an unhandled result as "no modal here" and runs global actions (LEFT
 opens the drawer, Menu toggles it) straight over the modal. A guard that returns
@@ -99,8 +99,11 @@ from the focused control; the inline affordance carries the interaction.
 - When space is limited, shed OBVIOUS guides first (d-pad, then A/B); never drop a
   non-obvious hint to keep an obvious one. `FooterHint.hidePriority()` implements this
   order (X/Y highest keep priority, A/B low, d-pad lowest).
-- A/Confirm means enter/commit/toggle, NEVER adjust; sliders/steppers/enums adjust on
-  Left/Right only.
+- Value rows use edit mode (DECIDED, owner, 2026-12-22): A on a slider, stepper, sliding
+  pill, hue bar or switched slider enters it, Left/Right change the value only inside it,
+  and B, A, Up and Down leave it (Up/Down also move focus). A on a list enum opens its list;
+  A on a toggle flips it. A never changes a value by itself. Hosts share one mechanism,
+  `ValueEditState` and `LocalValueEdit` in `ui/primitives/ValueEdit.kt`.
 
 ### 3. Lazy List Scrolling
 A scrolling collection of repeated items uses LazyColumn, LazyRow or LazyVerticalGrid.
@@ -286,19 +289,20 @@ There are NO position-named values (`SOUTH`/`EAST`/`WEST`/`NORTH` do not exist).
 `InputButton.A` means "the confirm intent", wherever the user has mapped it. User button
 swaps are resolved at exactly two points -- never by choosing a different enum value:
 
-1. **Icon render:** `InputButton.toPainter()` reads `LocalABIconsSwapped` /
-   `LocalXYIconsSwapped` / `LocalSwapStartSelect` and picks the physical glyph
-   (e.g. `InputButton.A` draws `FaceRight` when AB is swapped).
+1. **Icon render:** `InputButton.toPainter()` reads `LocalButtonGlyphs` and picks the
+   physical glyph in the player's icon style (e.g. `InputButton.A` draws `FaceRight`
+   when AB is swapped). Text that names a button takes `InputButton.printedMark(glyphs)`,
+   never the enum name.
 2. **Keyevent dispatch:** `mapKeycodeToGamepadEvent(keyCode, swapAB, swapXY, swapStartSelect)`
    in `ui/input/GamepadInputHandler.kt` routes the physical keycode to the intended
    `GamepadEvent` (e.g. `KEYCODE_BUTTON_X` -> `SecondaryAction` when XY is swapped).
 
 | InputButton | Handler Method | Typical Use |
 |-------------|----------------|-------------|
-| `A` | `onConfirm()` | Select/Confirm (never adjust) |
+| `A` | `onConfirm()` | Select/Confirm; enters or leaves edit mode on a value row |
 | `B` | `onBack()` | Back/Cancel |
-| `X` | `onContextMenu()` | Full context menu |
-| `Y` | `onSecondaryAction()` | Quick action (favorite, add) |
+| `X` | `onContextMenu()` | Favorite on a game; a screen's main extra action elsewhere |
+| `Y` | `onSecondaryAction()` | Second quick action (add, delete) |
 
 #### CRITICAL: Never Hardcode Button Names
 
@@ -419,13 +423,16 @@ fun moveFocus(delta: Int) {
 
 ### Preferences
 - New prefs do NOT go in `UserPreferencesRepository`. That file holds ZERO DataStore
-  keys - it is a pure aggregator that combines seven domain repos
-  (`displayPrefs`, `syncPrefs`, `controlsPrefs`, `storagePrefs`, `appPrefs`,
-  `builtinPrefs`, `sessionPrefs`) into one `UserPreferences` flow.
-- The chain is: DataStore key + default + getter/setter in the OWNING domain repo
-  under `data/preferences/` (e.g. `DisplayPreferencesRepository`,
-  `BuiltinEmulatorPreferencesRepository`) -> its own `Preferences` data class ->
-  the `UserPreferences` aggregation -> settings state -> consumption site.
+  keys and ZERO setters. It only combines the area repos into one `UserPreferences`
+  flow of area objects (`display`, `sync`, `controls`, `storage`, `app`, `jellyfin`,
+  `metadataProviders`, `builtinLibretroEnabled`) and exposes `latest`/`awaitLatest`.
+- A class that reads or writes one area injects that area's repository
+  (`DisplayPreferencesRepository`, `SyncPreferencesRepository`, ...) and collects its
+  `preferences` flow. Only a class that reads several areas in one snapshot, or needs
+  the synchronous `latest` seed, injects `UserPreferencesRepository`.
+- The chain is: DataStore key + default + getter/setter in the OWNING area repo
+  under `data/preferences/` -> its own `Preferences` data class (which reaches
+  `UserPreferences` automatically) -> settings state -> consumption site.
   Mirror the sibling key naming in the repo you are adding to; prefixes differ
   between repos.
 - Use `companion object { fun fromString() }` pattern for enum persistence
@@ -585,7 +592,7 @@ Before duplicating code, check for existing shared utilities:
 | Long-press scale animation | `rememberLongPressAnimationState`, `Modifier.longPressGraphicsLayer`, `Modifier.longPressGesture` | `ui/common/LongPressAnimation.kt` |
 | GameEntity -> UI model | Check existing `toUi()` extensions | Model files or `*Mapper.kt` |
 | PlatformEntity -> UI model | `toHomePlatformUi()` | `ui/screens/home/HomeModels.kt` |
-| Modal dialogs | `Modal`, `CenteredModal` | `ui/components/` |
+| Modal dialogs | `Modal` (chrome), `Overlay` / `OverlayPanel` (container and surface) | `ui/components/Modal.kt`, `ui/primitives/Overlay.kt` |
 | Gradient extraction | `GradientColorExtractor` | `ui/common/GradientColorExtractor.kt` |
 | Completion status icons/colors | Extension properties | `ui/common/CompletionStatusUi.kt` |
 

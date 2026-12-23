@@ -20,6 +20,16 @@ import java.time.YearMonth
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * The app version that last ran, the version of the What's New entry last shown, and whether the
+ * player has finished the input tour.
+ */
+data class SeenRelease(
+    val version: String? = null,
+    val whatsNew: String? = null,
+    val inputTour: Boolean = false
+)
+
 data class AppPreferences(
     val defaultHomeDeclined: Boolean = false,
     val usageAccessDeclined: Boolean = false,
@@ -28,11 +38,12 @@ data class AppPreferences(
     val betaUpdatesEnabled: Boolean = false,
     val debugUpdateChecksEnabled: Boolean = false,
     val closeEmulatorOnSessionEnd: Boolean = false,
-    val hiddenApps: Set<String> = emptySet(),
     val secondaryHomeApps: List<String> = emptyList(),
     val visibleSystemApps: Set<String> = emptySet(),
     val appOrder: List<String> = emptyList(),
-    val lastSeenVersion: String? = null,
+    val gameApps: Set<String> = emptySet(),
+    val nonGameApps: Set<String> = emptySet(),
+    val seenRelease: SeenRelease = SeenRelease(),
     val libraryRecentSearches: List<String> = emptyList(),
     val recommendedGameIds: List<Long> = emptyList(),
     val lastRecommendationGeneration: Instant? = null,
@@ -51,7 +62,8 @@ data class AppPreferences(
     val notifyDownloadsFinished: Boolean = true,
     val notifyBattery: Boolean = true,
     val notifyCharging: Boolean = true,
-    val notifyControllers: Boolean = true
+    val notifyControllers: Boolean = true,
+    val noticeCorner: NoticeCorner = NoticeCorner.DEFAULT
 )
 
 @Singleton
@@ -72,8 +84,12 @@ class AppPreferencesRepository @Inject constructor(
         val SECONDARY_HOME_APPS = stringPreferencesKey("secondary_home_apps")
         val VISIBLE_SYSTEM_APPS = stringPreferencesKey("visible_system_apps")
         val APP_ORDER = stringPreferencesKey("app_order")
+        val GAME_APPS = stringPreferencesKey("game_apps")
+        val NON_GAME_APPS = stringPreferencesKey("non_game_apps")
         val PLATFORM_ORDER_CUSTOMISED = booleanPreferencesKey("platform_order_customised")
         val LAST_SEEN_VERSION = stringPreferencesKey("last_seen_version")
+        val LAST_WHATS_NEW_SHOWN = stringPreferencesKey("last_whats_new_shown")
+        val INPUT_TOUR_SEEN = booleanPreferencesKey("input_tour_seen")
         val LIBRARY_RECENT_SEARCHES = stringPreferencesKey("library_recent_searches")
         val RECOMMENDED_GAME_IDS = stringPreferencesKey("recommended_game_ids")
         val LAST_RECOMMENDATION_GENERATION = stringPreferencesKey("last_recommendation_generation")
@@ -96,6 +112,7 @@ class AppPreferencesRepository @Inject constructor(
         val NOTIFY_BATTERY = booleanPreferencesKey("notify_battery")
         val NOTIFY_CHARGING = booleanPreferencesKey("notify_charging")
         val NOTIFY_CONTROLLERS = booleanPreferencesKey("notify_controllers")
+        val NOTICE_CORNER = stringPreferencesKey("notice_corner")
         val PERMISSIONS_ACKNOWLEDGED = stringPreferencesKey("permissions_acknowledged")
         val PERMISSIONS_REVOCATIONS_NOTICED = stringPreferencesKey("permissions_revocations_noticed")
     }
@@ -109,11 +126,6 @@ class AppPreferencesRepository @Inject constructor(
             betaUpdatesEnabled = prefs[Keys.BETA_UPDATES_ENABLED] ?: false,
             debugUpdateChecksEnabled = prefs[Keys.DEBUG_UPDATE_CHECKS_ENABLED] ?: false,
             closeEmulatorOnSessionEnd = prefs[Keys.CLOSE_EMULATOR_ON_SESSION_END] ?: false,
-            hiddenApps = prefs[Keys.HIDDEN_APPS]
-                ?.split(",")
-                ?.filter { it.isNotBlank() }
-                ?.toSet()
-                ?: emptySet(),
             secondaryHomeApps = parseDockPins(prefs[Keys.SECONDARY_HOME_APPS]),
             visibleSystemApps = prefs[Keys.VISIBLE_SYSTEM_APPS]
                 ?.split(",")
@@ -124,7 +136,13 @@ class AppPreferencesRepository @Inject constructor(
                 ?.split(",")
                 ?.filter { it.isNotBlank() }
                 ?: emptyList(),
-            lastSeenVersion = prefs[Keys.LAST_SEEN_VERSION],
+            gameApps = parseDockPins(prefs[Keys.GAME_APPS]).toSet(),
+            nonGameApps = parseDockPins(prefs[Keys.NON_GAME_APPS]).toSet(),
+            seenRelease = SeenRelease(
+                version = prefs[Keys.LAST_SEEN_VERSION],
+                whatsNew = prefs[Keys.LAST_WHATS_NEW_SHOWN],
+                inputTour = prefs[Keys.INPUT_TOUR_SEEN] ?: false
+            ),
             libraryRecentSearches = prefs[Keys.LIBRARY_RECENT_SEARCHES]
                 ?.split(",")
                 ?.filter { it.isNotBlank() }
@@ -152,7 +170,8 @@ class AppPreferencesRepository @Inject constructor(
             notifyDownloadsFinished = prefs[Keys.NOTIFY_DOWNLOADS_FINISHED] ?: true,
             notifyBattery = prefs[Keys.NOTIFY_BATTERY] ?: true,
             notifyCharging = prefs[Keys.NOTIFY_CHARGING] ?: true,
-            notifyControllers = prefs[Keys.NOTIFY_CONTROLLERS] ?: true
+            notifyControllers = prefs[Keys.NOTIFY_CONTROLLERS] ?: true,
+            noticeCorner = NoticeCorner.fromToken(prefs[Keys.NOTICE_CORNER])
         )
     }.flowOn(Dispatchers.Default)
 
@@ -249,13 +268,6 @@ class AppPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.CLOSE_EMULATOR_ON_SESSION_END] = enabled }
     }
 
-    suspend fun setHiddenApps(apps: Set<String>) {
-        dataStore.edit { prefs ->
-            if (apps.isEmpty()) prefs.remove(Keys.HIDDEN_APPS)
-            else prefs[Keys.HIDDEN_APPS] = apps.joinToString(",")
-        }
-    }
-
     suspend fun toggleDockPin(packageName: String): Boolean {
         require(packageName.isNotBlank())
         var pinned = false
@@ -299,6 +311,21 @@ class AppPreferencesRepository @Inject constructor(
     }
 
     /**
+     * Stores the Apps page arrangement in one write: [order] for every app, [gameApps] for apps
+     * the player moved into Games, [nonGameApps] for apps the player moved out of it.
+     */
+    suspend fun setAppArrangement(order: List<String>, gameApps: Set<String>, nonGameApps: Set<String>) {
+        dataStore.edit { prefs ->
+            if (order.isEmpty()) prefs.remove(Keys.APP_ORDER)
+            else prefs[Keys.APP_ORDER] = order.joinToString(",")
+            if (gameApps.isEmpty()) prefs.remove(Keys.GAME_APPS)
+            else prefs[Keys.GAME_APPS] = gameApps.joinToString(",")
+            if (nonGameApps.isEmpty()) prefs.remove(Keys.NON_GAME_APPS)
+            else prefs[Keys.NON_GAME_APPS] = nonGameApps.joinToString(",")
+        }
+    }
+
+    /**
      * Whether the user has arranged the platform order themselves. Once they have, the built-in
      * order stops being reapplied at startup, or their arrangement would not survive a relaunch.
      */
@@ -338,6 +365,14 @@ class AppPreferencesRepository @Inject constructor(
 
     suspend fun setLastSeenVersion(version: String) {
         dataStore.edit { it[Keys.LAST_SEEN_VERSION] = version }
+    }
+
+    suspend fun setLastWhatsNewShown(version: String) {
+        dataStore.edit { it[Keys.LAST_WHATS_NEW_SHOWN] = version }
+    }
+
+    suspend fun setInputTourSeen() {
+        dataStore.edit { it[Keys.INPUT_TOUR_SEEN] = true }
     }
 
     suspend fun addLibraryRecentSearch(query: String) {
@@ -421,6 +456,10 @@ class AppPreferencesRepository @Inject constructor(
 
     suspend fun setNotifyControllers(enabled: Boolean) {
         dataStore.edit { it[Keys.NOTIFY_CONTROLLERS] = enabled }
+    }
+
+    suspend fun setNoticeCorner(corner: NoticeCorner) {
+        dataStore.edit { it[Keys.NOTICE_CORNER] = corner.token }
     }
 
     suspend fun setLastMonthlyRecapShown(month: YearMonth) {

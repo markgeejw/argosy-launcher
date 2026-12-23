@@ -5,6 +5,7 @@ import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.entity.GameEntity
 import com.nendo.argosy.data.model.VariantCategory
 import com.nendo.argosy.data.platform.PlatformFolderResolver
+import com.nendo.argosy.data.storage.RomPathOwners
 import com.nendo.argosy.util.Logger
 import java.io.File
 import javax.inject.Inject
@@ -25,23 +26,25 @@ class BaseRomFileResolver @Inject constructor(
     private val platformFolderResolver: PlatformFolderResolver
 ) {
     /**
-     * An update or DLC file is unbootable alone, so redirect to the base rom and persist it.
+     * The base rom to launch in place of an update or DLC file. The base is stored as the game's
+     * path except for a local-library game, whose path is never rewritten.
      */
     suspend fun resolve(game: GameEntity, romFile: File): File {
         val base = locate(game, romFile)
         if (base.absolutePath == romFile.absolutePath) return romFile
+        if (game.source.isUserLibrary) {
+            Logger.info(TAG, "launching ${base.name} for ${game.title}; its recorded ${romFile.name} stays as chosen")
+            return base
+        }
         Logger.info(TAG, "redirecting ${romFile.name} -> ${base.name} for ${game.title}")
         gameDao.updateLocalPath(game.id, base.absolutePath, game.source, game.fileOrigin)
         return base
     }
 
     /**
-     * The base rom for [romFile], or [romFile] itself when there is nothing better.
-     *
-     * Title id platforms always re-elect the base, other platforms only when the target is
-     * provably update/dlc content, preferring an m3u so multi-disc folders keep their playlist.
-     * A Switch update or dlc whose folder holds no base falls back to the platform roots, where
-     * a flat download leaves the base beside the game folders.
+     * The base rom for [romFile], or [romFile] itself when there is nothing better. A file another
+     * game references is never elected. A Switch add-on with no base in its folder takes one from
+     * the platform roots.
      */
     suspend fun locate(game: GameEntity, romFile: File): File {
         val excluded = game.platformSlug in VariantCategory.TITLE_ID_PLATFORMS
@@ -55,12 +58,13 @@ class BaseRomFileResolver @Inject constructor(
         }
         val switchAddonId = SwitchTitleId.of(romFile.name)
             ?.takeIf { game.platformSlug == SWITCH && !SwitchTitleId.isBase(it) }
-        val roots = platformFolderResolver.romRootsForPlatform(game.platformId, game.platformSlug)
-        if (isPlatformRoot(gameFolder, roots)) {
-            return switchAddonId?.let { switchBaseIn(roots, romFile, it) } ?: romFile
+        if (platformFolderResolver.isPlatformRoot(gameFolder, game.platformId, game.platformSlug)) {
+            return switchAddonId?.let { switchBaseInRoots(game, romFile, it) } ?: romFile
         }
+        val owners = RomPathOwners.load(gameDao)
         val candidates = (gameFolder.listFiles()?.filter { it.isFile } ?: return romFile)
             .filterNot { isUpdateOrDlc(it.name) || isSwitchAddon(game, it.name) }
+            .filterNot { owners.isOwnedByOtherThan(it.absolutePath, game.id) }
         val base = if (excluded) {
             candidates.maxByOrNull { it.length() }
         } else {
@@ -68,22 +72,21 @@ class BaseRomFileResolver @Inject constructor(
                 ?: candidates.maxByOrNull { it.length() }
         }
         return base
-            ?: switchAddonId?.let { switchBaseIn(roots, romFile, it) }
+            ?: switchAddonId?.let { switchBaseInRoots(game, romFile, it) }
             ?: romFile
     }
 
     private fun isSwitchAddon(game: GameEntity, fileName: String): Boolean =
         game.platformSlug == SWITCH && SwitchTitleId.of(fileName)?.let { !SwitchTitleId.isBase(it) } == true
 
-    /**
-     * The base for a Switch add-on among the files directly inside [roots]: one carrying the
-     * add-on's base title id, or else an untagged dump with the same name before its tags.
-     */
-    private fun switchBaseIn(roots: List<File>, addon: File, addonId: Long): File? {
+    private suspend fun switchBaseInRoots(game: GameEntity, addon: File, addonId: Long): File? {
+        val roots = platformFolderResolver.romRootsForPlatform(game.platformId, game.platformSlug)
+        val owners = RomPathOwners.load(gameDao)
         val baseId = SwitchTitleId.baseOf(addonId)
         val prefix = SwitchTitleId.namePrefix(addon.name)
         val files = roots.flatMap { root -> root.listFiles()?.filter { it.isFile }.orEmpty() }
             .filter { it.extension.lowercase() in SwitchTitleId.CONTAINER_EXTENSIONS }
+            .filterNot { owners.isOwnedByOtherThan(it.absolutePath, game.id) }
         return files.filter { SwitchTitleId.of(it.name) == baseId }.maxByOrNull { it.length() }
             ?: files.filter {
                 SwitchTitleId.of(it.name) == null &&
@@ -95,21 +98,6 @@ class BaseRomFileResolver @Inject constructor(
     private fun isUpdateOrDlc(fileName: String): Boolean {
         val stem = fileName.substringBeforeLast('.')
         return UPDATE_DLC_TAG.containsMatchIn(stem) || UPDATE_DLC_SUFFIX.containsMatchIn(stem)
-    }
-
-    /**
-     * True when [dir] is a directory roms sit directly inside rather than a game's own folder.
-     *
-     * Checked against every root discovery is allowed to link from, not just the download
-     * destination: a rom found in one of the other roots would otherwise look like it lived in a
-     * game folder, and the folder logic would repoint the game at the platform directory's
-     * largest file.
-     */
-    private fun isPlatformRoot(dir: File, roots: List<File>): Boolean {
-        val target = runCatching { dir.canonicalFile }.getOrDefault(dir.absoluteFile)
-        return roots.any { root ->
-            runCatching { root.canonicalFile }.getOrDefault(root.absoluteFile) == target
-        }
     }
 
     private companion object {

@@ -14,21 +14,22 @@ import com.nendo.argosy.ui.screens.home.HomeGameUi
 data class RaTileLabels(
     @StringRes val signedOut: Int,
     @StringRes val empty: Int,
-    @StringRes val latestHeading: Int,
-    @StringRes val nextHeading: Int,
+    @StringRes val modeHardcore: Int,
+    @StringRes val modeSoftcore: Int,
     @StringRes val mastered: Int,
     @StringRes val locked: Int,
     @PluralsRes val points: Int,
     @PluralsRes val unlocks: Int,
+    @StringRes val tallyPoints: Int,
+    @StringRes val tallyUnlocks: Int,
+    @StringRes val ofTotal: Int,
     @StringRes val unlockMeta: Int,
-    @StringRes val accountTally: Int,
-    @StringRes val progress: Int,
-    @StringRes val gameProgress: Int
+    @StringRes val lockedMeta: Int
 )
 
 /**
- * One badge in the tile's browse list. Unlocks come first and carry the time they were earned;
- * locked achievements follow with the art the site shows for them, dimmed by the badge itself.
+ * One badge on the tile's shelf. Unlocks come first and carry the time they were earned; locked
+ * achievements follow with the art the site shows for them, dimmed by the badge itself.
  */
 sealed interface RaBrowseEntry {
     val raId: Long
@@ -59,10 +60,8 @@ sealed interface RaBrowseEntry {
 }
 
 /**
- * What the RetroAchievements tile draws. [content] is null while nobody is signed in.
- * [groundGame] is the game whose cover sits behind the tile: the tracked game, or the game of
- * the latest unlock, resolved the same way a game tile's is so cover and gradient match.
- * [newSince] is the moment before which an unlock no longer counts as new.
+ * What the RetroAchievements tile draws: [content] null while signed out, [groundGame] the tracked
+ * game or the latest unlock's game, and unlocks after [newSince] marked new.
  */
 data class RaTileUi(
     val content: RaTileContent?,

@@ -14,13 +14,15 @@ class SettingsBackupKeysTest {
     private val credentialsAndIdentity = setOf(
         "romm_token", "romm_url", "romm_username", "romm_user_id", "romm_avatar_path", "romm_profile_updated_at",
         "romm_device_id",
-        "romm_device_client_version", "romm_snapshots_server", "romm_snapshots_supported", "ra_token", "ra_web_api_key", "ra_username", "ra_proxy_enabled",
+        "romm_device_client_version", "romm_snapshots_server", "romm_snapshots_supported",
+        "romm_physical_channels_rejected_servers", "ra_token", "ra_web_api_key", "ra_username", "ra_proxy_enabled",
         "ra_proxy_address", "social_session_token", "social_user_id", "social_username",
         "social_display_name", "jellyfin_access_token", "jellyfin_device_id",
         "jellyfin_server_url", "jellyfin_user_id", "jellyfin_user_name", "navidrome_server_url",
         "navidrome_username", "navidrome_password", "navidrome_server_version", "quaypass_credential",
         "quaypass_credential_expires_at", "quaypass_client_install_id",
-        "quaypass_install_key_alias", "quaypass_install_social_user_id"
+        "quaypass_install_key_alias", "quaypass_install_social_user_id", "igdb_client_id",
+        "igdb_client_secret"
     )
 
     private val presenceSharingAndServiceAccounts = setOf(
@@ -35,14 +37,15 @@ class SettingsBackupKeysTest {
 
     private val syncWatermarksAndResume = setOf(
         "last_romm_sync", "romm_changes_watermark", "last_romm_full_sync","last_favorites_sync", "last_favorites_check", "last_negotiate_at",
-        "last_state_validation", "sync_resume_completed", "sync_resume_generation",
+        "last_state_validation", "sync_resume_completed", "sync_resume_generation", "saves_too_large",
         "social_last_play_session_sync", "emulator_update_last_check",
         "romm_play_session_last_upload", "romm_play_session_last_pull"
     )
 
     private val oneShotAndVersionMarkers = setOf(
         "builtin_migration_v2", "builtin_ps2_standalone_pin_done", "builtin_priority_pin_done", "first_run_complete", "save_sync_local_rekey_done",
-        "save_path_cache_purged", "per_account_prefs_adopted_by", "last_seen_version",
+        "save_path_cache_purged", "per_account_prefs_adopted_by", "last_seen_version", "last_whats_new_shown",
+        "input_tour_seen",
         "last_integrity_check_time", "romm_play_session_backfill_done",
         "sibling_split_repair_finished", "sibling_pick_seeded_owners", "sibling_full_pass_done",
         "variant_file_cleanup_done", "sibling_config_carry_over_done", "save_migration_notices_shown",
@@ -67,8 +70,8 @@ class SettingsBackupKeysTest {
         "rom_storage_path", "media_storage_path", "music_storage_path", "image_cache_path",
         "custom_bios_path", "custom_background_path", "builtin_custom_save_path",
         "builtin_custom_state_path", "font_body_path", "font_body_name", "font_display_path",
-        "font_display_name", "gamenative_sync_dir", "file_logging_path",
-        "ambient_audio_uri", "steam_install_volume"
+        "font_display_name", "gamenative_sync_dir", "peanuts_build_path", "file_logging_path",
+        "ambient_audio_uri", "steam_install_volume", "emulator_bios_folders"
     )
 
     private val hardwareAndUnit = setOf(
@@ -77,12 +80,15 @@ class SettingsBackupKeysTest {
         "ambient_led_custom_color", "ambient_led_custom_color_hue", "ambient_led_enabled",
         "ambient_led_screen_enabled", "ambient_led_transition_ms", "display_role_override",
         "dual_screen_enabled", "dual_screen_input_focus", "screen_dimmer_enabled",
-        "screen_dimmer_level", "screen_dimmer_timeout_minutes", "lid_sleep_enabled", "ui_scale", "reduce_animations",
+        "screen_dimmer_level", "screen_dimmer_timeout_minutes", "lid_sleep_enabled", "ui_scale_step", "reduce_animations",
         "builtin_architecture_override", "builtin_gpu_driver", "grip_auto_controllers", "controller_profiles",
         "screen_layouts", "screen_layouts_unreadable", "lock_screen_art_applied", "live_wallpaper_offered", "home_app_available",
         "games_display_target", "apps_display_target", "performance_saved_mode",
+        "performance_tuning", "performance_tuning_applied", "performance_tuning_restore_mode",
+        "performance_tuning_restore_fan_mode", "performance_tuning_restore_fan_duty",
+        "performance_tuning_restore_refresh_hz",
         "performance_root_granted", "shizuku_access_enabled", "privileged_access_prompt_answered",
-        "builtin_mic_permission_asked"
+        "builtin_mic_permission_asked", "virtual_controllers_enabled"
     )
 
     private val perDeviceScreenChoices = setOf(
@@ -90,7 +96,8 @@ class SettingsBackupKeysTest {
     )
 
     private val localRowIdsAndSets = setOf(
-        "library_default_platform_id", "library_default_regions", "quick_menu_top_new_not_interested"
+        "library_default_platform_id", "library_default_regions", "quick_menu_top_new_not_interested",
+        "bios_skipped_firmware_ids"
     )
 
     private val derivedAndGenerated = setOf(
@@ -111,7 +118,7 @@ class SettingsBackupKeysTest {
     private val installPermissions = setOf("allow_remote_installs")
 
     private val setupConfirmations = setOf(
-        "romm_library_confirmed", "rom_storage_path_confirmed", "save_sync_answered",
+        "romm_library_confirmed", "local_library_confirmed", "rom_storage_path_confirmed", "save_sync_answered",
         "default_home_declined", "usage_access_declined", "legacy_setup_migrated", "setup_flow_finished",
         "setup_pages_seen"
     )

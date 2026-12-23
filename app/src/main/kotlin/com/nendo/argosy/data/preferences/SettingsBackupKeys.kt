@@ -15,9 +15,9 @@ object SettingsBackupKeys {
     private val APPEARANCE = listOf(
         SettingsBackupKey("theme_mode", SettingsBackupType.STRING),
         SettingsBackupKey("primary_color", SettingsBackupType.INT),
-        SettingsBackupKey("secondary_color", SettingsBackupType.INT),
-        SettingsBackupKey("tertiary_color", SettingsBackupType.INT),
         SettingsBackupKey("surface_tint_bleed", SettingsBackupType.INT),
+        SettingsBackupKey("surface_material", SettingsBackupType.STRING),
+        SettingsBackupKey("surface_material_strength", SettingsBackupType.INT),
         SettingsBackupKey("gradient_preset", SettingsBackupType.STRING),
         SettingsBackupKey("gradient_advanced_mode", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("glow_color_mode", SettingsBackupType.STRING),
@@ -26,12 +26,13 @@ object SettingsBackupKeys {
         SettingsBackupKey("font_display_scale", SettingsBackupType.INT),
         SettingsBackupKey("font_body_scale", SettingsBackupType.INT),
         SettingsBackupKey("game_detail_theme", SettingsBackupType.BOOLEAN),
-        SettingsBackupKey("use_accent_color_footer", SettingsBackupType.BOOLEAN),
-        SettingsBackupKey("compact_footer", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("hide_system_navigation_bar", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("hide_system_status_bar", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("screen_orientation", SettingsBackupType.STRING),
+        SettingsBackupKey("file_picker", SettingsBackupType.STRING),
         SettingsBackupKey("lock_screen_art", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("lock_screen_style", SettingsBackupType.STRING),
+        SettingsBackupKey("system_keyboard_size", SettingsBackupType.STRING),
         SettingsBackupKey("icon_pack", SettingsBackupType.STRING),
         SettingsBackupKey("system_icon_position", SettingsBackupType.STRING),
         SettingsBackupKey("system_icon_padding", SettingsBackupType.STRING),
@@ -70,13 +71,16 @@ object SettingsBackupKeys {
 
     private val BACKGROUND = listOf(
         SettingsBackupKey("background_blur", SettingsBackupType.INT),
+        SettingsBackupKey("home_art_blur", SettingsBackupType.INT),
         SettingsBackupKey("background_saturation", SettingsBackupType.INT),
         SettingsBackupKey("background_opacity", SettingsBackupType.INT),
         SettingsBackupKey("use_game_background", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("home_background_mode", SettingsBackupType.STRING),
         SettingsBackupKey("video_wallpaper_enabled", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("video_wallpaper_muted", SettingsBackupType.BOOLEAN),
-        SettingsBackupKey("video_wallpaper_delay_seconds", SettingsBackupType.INT)
+        SettingsBackupKey("video_wallpaper_delay_seconds", SettingsBackupType.INT),
+        SettingsBackupKey("video_wallpaper_style", SettingsBackupType.STRING),
+        SettingsBackupKey("video_wallpaper_dim", SettingsBackupType.STRING)
     )
 
     private val HOME_AND_LIBRARY = listOf(
@@ -90,10 +94,14 @@ object SettingsBackupKeys {
         SettingsBackupKey("show_status_clock", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("show_status_battery", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("show_status_network", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("compact_status_bar", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("library_default_platform", SettingsBackupType.STRING),
         SettingsBackupKey("library_default_players", SettingsBackupType.STRING),
         SettingsBackupKey("library_layout", SettingsBackupType.STRING),
-        SettingsBackupKey("library_list_style", SettingsBackupType.STRING),
+        SettingsBackupKey("game_set_layout", SettingsBackupType.STRING),
+        SettingsBackupKey("game_set_density", SettingsBackupType.STRING),
+        SettingsBackupKey("library_show_titles", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("library_details_pane", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("library_default_sort", SettingsBackupType.STRING),
         SettingsBackupKey("library_default_sort_desc", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("library_default_source", SettingsBackupType.STRING),
@@ -110,6 +118,8 @@ object SettingsBackupKeys {
      */
     private val APP_SHELVES = listOf(
         SettingsBackupKey("app_order", SettingsBackupType.STRING),
+        SettingsBackupKey("game_apps", SettingsBackupType.STRING),
+        SettingsBackupKey("non_game_apps", SettingsBackupType.STRING),
         SettingsBackupKey("hidden_apps", SettingsBackupType.STRING),
         SettingsBackupKey("visible_system_apps", SettingsBackupType.STRING),
         SettingsBackupKey("secondary_home_apps", SettingsBackupType.STRING)
@@ -136,13 +146,20 @@ object SettingsBackupKeys {
         SettingsBackupKey("nintendo_button_layout", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("swap_xy", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("swap_start_select", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("button_icons", SettingsBackupType.STRING),
         SettingsBackupKey("select_l_combo", SettingsBackupType.STRING),
         SettingsBackupKey("select_r_combo", SettingsBackupType.STRING),
         SettingsBackupKey("select_swap_mode", SettingsBackupType.STRING),
+        SettingsBackupKey("game_confirm_action", SettingsBackupType.STRING),
+        SettingsBackupKey("game_buttons", SettingsBackupType.STRING),
+        SettingsBackupKey("game_buttons_home", SettingsBackupType.STRING),
+        SettingsBackupKey("game_buttons_library", SettingsBackupType.STRING),
+        SettingsBackupKey("game_buttons_collections", SettingsBackupType.STRING),
         SettingsBackupKey("open_navigation_key", SettingsBackupType.INT),
         SettingsBackupKey("open_quick_panel_key", SettingsBackupType.INT),
         SettingsBackupKey("quick_panel_in_emulators", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("nav_ring_routes", SettingsBackupType.STRING),
+        SettingsBackupKey("drawer_hidden_pages", SettingsBackupType.STRING),
         SettingsBackupKey("quick_navigation", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("nav_bar_auto_hide", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("ignore_controller_touchpad", SettingsBackupType.BOOLEAN),
@@ -150,6 +167,7 @@ object SettingsBackupKeys {
         SettingsBackupKey("home_button_in_games", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("system_home_combo", SettingsBackupType.STRING),
         SettingsBackupKey("system_back_combo", SettingsBackupType.STRING),
+        SettingsBackupKey("system_screenshot_combo", SettingsBackupType.STRING),
         SettingsBackupKey("grip_reserve_enabled", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("grip_reserve_mode", SettingsBackupType.STRING),
         SettingsBackupKey("grip_reserve_percent", SettingsBackupType.INT)
@@ -175,13 +193,17 @@ object SettingsBackupKeys {
         SettingsBackupKey("builtin_filter", SettingsBackupType.STRING),
         SettingsBackupKey("builtin_shader", SettingsBackupType.STRING),
         SettingsBackupKey("builtin_shader_chain", SettingsBackupType.STRING),
+        SettingsBackupKey("builtin_shader_sources", SettingsBackupType.STRING),
         SettingsBackupKey("builtin_rotation", SettingsBackupType.INT),
         SettingsBackupKey("builtin_portrait_position", SettingsBackupType.STRING),
         SettingsBackupKey("builtin_overscan_crop", SettingsBackupType.INT),
         SettingsBackupKey("builtin_black_frame_insertion", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("builtin_blurred_fill", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("builtin_skip_duplicate_frames", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("builtin_force_software_timing", SettingsBackupType.BOOLEAN),
-        SettingsBackupKey("builtin_frames_enabled", SettingsBackupType.BOOLEAN)
+        SettingsBackupKey("builtin_frames_enabled", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("ds_screen_layout_upright", SettingsBackupType.STRING),
+        SettingsBackupKey("ds_screen_layout_sideways", SettingsBackupType.STRING)
     )
 
     private val BUILTIN_AUDIO = listOf(
@@ -234,7 +256,19 @@ object SettingsBackupKeys {
         SettingsBackupKey("builtin_hud_show_clock", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("builtin_hud_show_fps", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("builtin_hud_show_last_save", SettingsBackupType.BOOLEAN),
-        SettingsBackupKey("builtin_hud_show_playtime", SettingsBackupType.BOOLEAN)
+        SettingsBackupKey("builtin_hud_show_playtime", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("builtin_hud_detail", SettingsBackupType.STRING),
+        SettingsBackupKey("builtin_hud_style", SettingsBackupType.STRING),
+        SettingsBackupKey("builtin_hud_draggable", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("builtin_hud_show_cpu_gpu", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("builtin_hud_show_frame_pacing", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("builtin_hud_stats_floating", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("builtin_hud_stats_offset_x", SettingsBackupType.FLOAT),
+        SettingsBackupKey("builtin_hud_stats_offset_y", SettingsBackupType.FLOAT),
+        SettingsBackupKey("builtin_hud_performance_corner", SettingsBackupType.STRING),
+        SettingsBackupKey("builtin_hud_performance_floating", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("builtin_hud_performance_offset_x", SettingsBackupType.FLOAT),
+        SettingsBackupKey("builtin_hud_performance_offset_y", SettingsBackupType.FLOAT)
     )
 
     private val BUILTIN_SPEEDRUN = listOf(
@@ -286,6 +320,11 @@ object SettingsBackupKeys {
         SettingsBackupKey("jellyfin_max_streaming_bitrate", SettingsBackupType.STRING)
     )
 
+    private val METADATA_PROVIDERS = listOf(
+        SettingsBackupKey("metadata_hasheous_enabled", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("metadata_libretro_thumbnails_enabled", SettingsBackupType.BOOLEAN)
+    )
+
     private val UPDATES = listOf(
         SettingsBackupKey("beta_updates_enabled", SettingsBackupType.BOOLEAN)
     )
@@ -301,7 +340,8 @@ object SettingsBackupKeys {
         SettingsBackupKey("notify_downloads_finished", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("notify_battery", SettingsBackupType.BOOLEAN),
         SettingsBackupKey("notify_charging", SettingsBackupType.BOOLEAN),
-        SettingsBackupKey("notify_controllers", SettingsBackupType.BOOLEAN)
+        SettingsBackupKey("notify_controllers", SettingsBackupType.BOOLEAN),
+        SettingsBackupKey("notice_corner", SettingsBackupType.STRING)
     )
 
     private val NOW_PLAYING = listOf(
@@ -314,7 +354,8 @@ object SettingsBackupKeys {
         APPEARANCE + BACKDROP + BOX_ART + BACKGROUND + HOME_AND_LIBRARY + APP_SHELVES +
             FEEDBACK + NAVIGATION + BUILTIN_GENERAL + BUILTIN_VIDEO + BUILTIN_AUDIO +
             BUILTIN_MOTION + BUILTIN_INPUT + BUILTIN_TOUCH + BUILTIN_HUD + BUILTIN_SPEEDRUN +
-            DOWNLOADS_AND_CACHES + SYNC_FILTERS + MEDIA_PLAYBACK + UPDATES + SESSIONS + NOTIFICATIONS +
+            DOWNLOADS_AND_CACHES + SYNC_FILTERS + MEDIA_PLAYBACK + METADATA_PROVIDERS + UPDATES + SESSIONS +
+            NOTIFICATIONS +
             NOW_PLAYING
 
     val BY_NAME: Map<String, SettingsBackupKey> = EXPORTED.associateBy { it.name }

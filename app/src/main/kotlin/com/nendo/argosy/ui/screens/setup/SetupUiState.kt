@@ -1,11 +1,14 @@
 package com.nendo.argosy.ui.screens.setup
 
 import androidx.annotation.StringRes
+import com.nendo.argosy.core.input.ControllerProfile
 import com.nendo.argosy.data.local.entity.PlatformEntity
+import com.nendo.argosy.data.preferences.BackdropPreset
 import com.nendo.argosy.data.preferences.BoxArtShape
 import com.nendo.argosy.data.preferences.LibraryLayout
 import com.nendo.argosy.data.preferences.ThemeMode
 import com.nendo.argosy.domain.model.HomeLayoutSettings
+import com.nendo.argosy.ui.controls.ControlsGuideState
 import com.nendo.argosy.ui.screens.common.ClientCertState
 import com.nendo.argosy.ui.screens.settings.ScreenAssignment
 import com.nendo.argosy.ui.screens.setup.components.ButtonCheckState
@@ -16,11 +19,55 @@ import com.nendo.argosy.domain.model.PermissionAvailability
 import com.nendo.argosy.domain.model.PermissionSnapshot
 import com.nendo.argosy.domain.model.SetupFacts
 import com.nendo.argosy.ui.screens.setup.components.SetupDirection
+import com.nendo.argosy.ui.theme.backdrop.BackdropConfig
 import com.nendo.argosy.util.PlatformFilterLogic
 
 enum class LibraryView { CHOICE, ADDRESS, APPROVE, PAIRING, SIGNED_IN }
 
-enum class SetupField { SERVER_ADDRESS, PAIRING_CODE }
+enum class LibraryChoice { ROMM, LOCAL }
+
+enum class SetupField { SERVER_ADDRESS, PAIRING_CODE, IGDB_CLIENT_ID, IGDB_SECRET, RA_WEB_API_KEY }
+
+enum class ProviderField(val setupField: SetupField) {
+    IGDB_CLIENT_ID(SetupField.IGDB_CLIENT_ID),
+    IGDB_SECRET(SetupField.IGDB_SECRET),
+    RA_WEB_API_KEY(SetupField.RA_WEB_API_KEY)
+}
+
+enum class ProvidersError {
+    IGDB_INCOMPLETE,
+    IGDB_INVALID,
+    IGDB_UNREACHABLE,
+    RA_REJECTED,
+    RA_UNREACHABLE
+}
+
+/**
+ * The metadata providers page: credentials typed so far, whether Next is checking them, and the
+ * failure that kept the page open.
+ */
+data class SetupProvidersState(
+    val igdbClientId: String = "",
+    val igdbSecret: String = "",
+    val raWebApiKey: String = "",
+    val checking: Boolean = false,
+    val error: ProvidersError? = null
+) {
+    fun valueOf(field: ProviderField): String = when (field) {
+        ProviderField.IGDB_CLIENT_ID -> igdbClientId
+        ProviderField.IGDB_SECRET -> igdbSecret
+        ProviderField.RA_WEB_API_KEY -> raWebApiKey
+    }
+}
+
+/**
+ * The local metadata scan started when the folder page was left on the local path.
+ */
+data class SetupMetadataScan(
+    val running: Boolean = false,
+    val evaluated: Int = 0,
+    val total: Int = 0
+)
 
 /**
  * A sign-in failure to show on the library page. Either app-authored text, held as [textRes] plus
@@ -201,10 +248,19 @@ data class SetupPlatformsState(
 data class SetupLookState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val primaryColor: Int? = null,
+    val backdrop: BackdropConfig = BackdropConfig(),
     val homeLayout: HomeLayoutSettings = HomeLayoutSettings(),
     val libraryLayout: LibraryLayout = LibraryLayout.GRID,
     val boxArtShape: BoxArtShape = BoxArtShape.STANDARD
-)
+) {
+    val backdropChoice: BackdropPreset? get() = backdrop.preset.takeIf { backdrop.enabled }
+}
+
+/**
+ * The backdrops setup offers. Null switches the backdrop off.
+ */
+val SETUP_BACKDROPS: List<BackdropPreset?> =
+    listOf(BackdropPreset.COVER_GLOW, BackdropPreset.DOTS, BackdropPreset.HEX, null)
 
 val SETUP_BOX_ART_SHAPES: List<BoxArtShape> = listOf(BoxArtShape.TALL, BoxArtShape.STANDARD, BoxArtShape.SQUARE)
 
@@ -214,6 +270,9 @@ data class SetupUiState(
     val offers: SetupOffers = SetupOffers(),
     val focused: SetupTarget? = null,
     val openField: SetupField? = null,
+    val libraryChoice: LibraryChoice = LibraryChoice.ROMM,
+    val providers: SetupProvidersState = SetupProvidersState(),
+    val metadataScan: SetupMetadataScan = SetupMetadataScan(),
     val saveSyncOn: Boolean = true,
     val facts: SetupFacts = SetupFacts(),
     val loaded: Boolean = false,
@@ -225,15 +284,19 @@ data class SetupUiState(
     val screens: List<ScreenAssignment> = emptyList(),
     val gamepadConnected: Boolean = false,
     val controllerNintendo: Boolean = false,
+    val buttonIcons: String = ControllerProfile.ICONS_POSITION,
     val buttonCheck: ButtonCheckState = ButtonCheckState(),
-    val look: SetupLookState = SetupLookState()
+    val look: SetupLookState = SetupLookState(),
+    val controls: ControlsGuideState = ControlsGuideState()
 ) {
     val plan: List<SetupPage> get() = setupPlan(offers)
 
     fun withPersonal(personal: SetupPersonalizeState): SetupUiState = copy(
         gamepadConnected = personal.gamepadConnected,
         controllerNintendo = personal.controllerNintendo,
+        buttonIcons = personal.buttonIcons,
         buttonCheck = personal.buttonCheck,
-        look = personal.look
+        look = personal.look,
+        controls = personal.controls
     )
 }

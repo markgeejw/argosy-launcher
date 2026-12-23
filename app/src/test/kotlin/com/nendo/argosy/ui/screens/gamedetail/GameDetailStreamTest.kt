@@ -3,8 +3,8 @@ package com.nendo.argosy.ui.screens.gamedetail
 import com.nendo.argosy.data.local.entity.GameEntity
 import com.nendo.argosy.data.model.GameSource
 import com.nendo.argosy.data.model.stream.StreamSettings
-import com.nendo.argosy.ui.screens.gamedetail.components.MenuItem
-import com.nendo.argosy.ui.screens.gamedetail.components.menuLayout
+import com.nendo.argosy.R
+import com.nendo.argosy.ui.gameoptions.GameOptionId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -49,13 +49,15 @@ class GameDetailStreamTest {
     }
 
     @Test
-    fun `moonlight offer appears immediately below play`() {
+    fun `a secondary moonlight offer is an options row and a leading one is not`() {
         val offer = com.nendo.argosy.ui.screens.stream.StreamOffer(
             "", false, kind = com.nendo.argosy.data.stream.StreamKind.MOONLIGHT
         )
-        val layout = GameDetailUiState(game = detail(), stream = offer).menuLayoutState
-        assertEquals(offer, layout.stream)
-        assertEquals(MenuItem.Stream, menuLayout.itemAtFocusIndex(menuLayout.focusIndexOf(MenuItem.Play, layout) + 1, layout))
+        fun streamRow(offer: com.nendo.argosy.ui.screens.stream.StreamOffer) = moreOptionRows(
+            GameDetailUiState(game = detail(), stream = offer).moreOptionsContext(hasSteamBackups = false)
+        ).firstOrNull { it.id == GameOptionId.STREAM }
+        assertEquals(R.string.kaegr_gamedetail_menu_stream_moonlight, streamRow(offer)?.label?.res)
+        assertNull(streamRow(offer.copy(leads = true)))
     }
 
     @Test
@@ -106,6 +108,6 @@ class GameDetailStreamTest {
 
     @Test
     fun `without a game there is no stream row`() {
-        assertNull(GameDetailUiState().menuLayoutState.stream)
+        assertNull(GameDetailUiState().moreOptionsContext(hasSteamBackups = false).secondaryStream)
     }
 }

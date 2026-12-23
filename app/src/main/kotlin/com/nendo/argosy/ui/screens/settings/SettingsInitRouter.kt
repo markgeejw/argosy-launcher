@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.viewModelScope
 import com.nendo.argosy.core.emulator.EmulatorDownloadState
 import com.nendo.argosy.data.cache.GradientPreset
+import com.nendo.argosy.data.emulator.BUILTIN_SAVES_TOKEN
+import com.nendo.argosy.data.emulator.BiosPathRegistry
 import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.RetroArchConfigSource
 import com.nendo.argosy.data.platform.PlatformDefinitions
@@ -16,8 +18,12 @@ import com.nendo.argosy.core.input.DetectedLayout
 import com.nendo.argosy.ui.screens.settings.delegates.StorageSettingsDelegate
 import com.nendo.argosy.ui.screens.settings.sections.steamMaxFocusIndex
 import com.nendo.argosy.util.AppPaths
+import com.nendo.argosy.util.RootShell
+import com.nendo.argosy.util.isTelevision
 import com.nendo.argosy.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -26,6 +32,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal fun routeObserveDelegateStates(vm: SettingsViewModel) {
     vm.displayDelegate.state.onEach { display ->
@@ -48,7 +55,9 @@ internal fun routeObserveDelegateStates(vm: SettingsViewModel) {
         vm._uiState.update { it.copy(previewGame = previewGame) }
     }.launchIn(vm.viewModelScope)
 
-    vm.controlsDelegate.state.onEach { controls ->
+    combine(vm.controlsDelegate.state, vm.virtualControllers.state) { controls, virtualControllers ->
+        controls.copy(virtualControllers = virtualControllers)
+    }.onEach { controls ->
         vm._uiState.update { it.copy(controls = controls) }
     }.launchIn(vm.viewModelScope)
 
@@ -60,6 +69,33 @@ internal fun routeObserveDelegateStates(vm: SettingsViewModel) {
         vm._uiState.update { it.copy(streaming = streaming) }
     }.launchIn(vm.viewModelScope)
     vm.streamingDelegate.observe(vm.viewModelScope)
+    routeObserveCustomEmulators(vm)
+
+    vm.argosyKeyboardDelegate.state.onEach { keyboard ->
+        vm._uiState.update { state ->
+            val updated = state.copy(argosyKeyboard = keyboard)
+            if (state.currentSection == SettingsSection.INTERFACE) {
+                updated.copy(focusedIndex = updated.focusedIndex.coerceIn(0, routeMaxFocusIndexOf(vm, updated)))
+            } else {
+                updated
+            }
+        }
+    }.launchIn(vm.viewModelScope)
+
+    vm.dsScreenLayoutDelegate.state.onEach { layouts ->
+        vm._uiState.update { it.copy(dsScreenLayout = layouts) }
+    }.launchIn(vm.viewModelScope)
+
+    vm.performanceProfilesDelegate.state.onEach { performance ->
+        vm._uiState.update { state ->
+            val updated = state.copy(performanceProfiles = performance)
+            when {
+                state.currentSection == SettingsSection.PERFORMANCE_PROFILES ->
+                    updated.copy(focusedIndex = updated.focusedIndex.coerceIn(0, routeMaxFocusIndexOf(vm, updated)))
+                else -> updated
+            }
+        }
+    }.launchIn(vm.viewModelScope)
 
     vm.soundsDelegate.state.onEach { sounds ->
         vm._uiState.update { it.copy(sounds = sounds) }
@@ -74,6 +110,23 @@ internal fun routeObserveDelegateStates(vm: SettingsViewModel) {
         vm._uiState.update { it.copy(emulators = emulators) }
     }.launchIn(vm.viewModelScope)
 
+    vm.overlayLayoutRepository.universal.onEach { layout ->
+        vm._uiState.update { state ->
+            val updated = state.withOverlayLayout(layout)
+            when (state.currentSection) {
+                SettingsSection.INTERFACE, SettingsSection.BUILTIN_EMULATOR ->
+                    updated.copy(focusedIndex = updated.focusedIndex.coerceIn(0, routeMaxFocusIndexOf(vm, updated)))
+                else -> updated
+            }
+        }
+    }.launchIn(vm.viewModelScope)
+
+    vm.viewModelScope.launch {
+        val canDrag = !vm.context.isTelevision()
+        val hasRoot = withContext(Dispatchers.IO) { RootShell.isAvailable }
+        vm._uiState.update { it.copy(overlay = it.overlay.copy(canDrag = canDrag, hasRoot = hasRoot)) }
+    }
+
     vm.emulatorDelegate.observeCoreUpdateCount().onEach { count ->
         vm.emulatorDelegate.updateCoreUpdatesAvailable(count)
     }.launchIn(vm.viewModelScope)
@@ -87,6 +140,7 @@ internal fun routeObserveDelegateStates(vm: SettingsViewModel) {
         if (progress != null) {
             vm.emulatorDelegate.updatePickerDownloadState(progress.emulatorId, progress.state)
             vm.emulatorDelegate.updateUpdateModalProgress(progress.emulatorId, progress.state)
+            if (progress.state is EmulatorDownloadState.Installed) vm.refreshEmulators()
         } else {
             vm.emulatorDelegate.updatePickerDownloadState(null, EmulatorDownloadState.Idle)
         }
@@ -145,9 +199,7 @@ internal fun routeObserveDelegateStates(vm: SettingsViewModel) {
                     )
                 val clampedFocus = state.focusedIndex.coerceAtMost(maxIndex).coerceAtLeast(0)
                 val focusedBuckets = storagePlatformGames.visibleGames.getOrNull(clampedFocus)?.buckets?.size ?: 0
-                val clampedCategory = storagePlatformGames.highlightedCategoryIndex
-                    .coerceAtMost((focusedBuckets - 1).coerceAtLeast(0))
-                    .coerceAtLeast(0)
+                val clampedCategory = storagePlatformGames.highlightedCategoryIndex.coerceIn(0, focusedBuckets)
                 updated.copy(
                     focusedIndex = clampedFocus,
                     storagePlatformGames = storagePlatformGames.copy(highlightedCategoryIndex = clampedCategory)
@@ -202,6 +254,14 @@ internal fun routeObserveDelegateStates(vm: SettingsViewModel) {
 
     vm.raDelegate.state.onEach { ra ->
         vm._uiState.update { it.copy(retroAchievements = ra) }
+    }.launchIn(vm.viewModelScope)
+
+    vm.metadataProvidersDelegate.state.onEach { providers ->
+        vm._uiState.update { it.copy(metadataProviders = providers) }
+    }.launchIn(vm.viewModelScope)
+
+    vm.missingRomsDelegate.state.onEach { missing ->
+        vm._uiState.update { it.copy(missingRoms = missing) }
     }.launchIn(vm.viewModelScope)
 
     vm.clientCertDelegate.state.onEach { clientCert ->
@@ -302,15 +362,8 @@ internal fun routeObserveDelegateEvents(vm: SettingsViewModel) {
 }
 
 internal fun routeObserveConnectionState(vm: SettingsViewModel) {
-    vm.romMRepository.connectionState.onEach { connectionState ->
-        val status = when (connectionState) {
-            is ConnectionState.Connected -> ConnectionStatus.ONLINE
-            else -> {
-                val prefs = vm.preferencesRepository.userPreferences.first()
-                if (prefs.rommBaseUrl.isNullOrBlank()) ConnectionStatus.NOT_CONFIGURED
-                else ConnectionStatus.OFFLINE
-            }
-        }
+    combine(vm.romMRepository.connectionState, vm.romMRepository.serverState, ::Pair).onEach { (connectionState, serverState) ->
+        val status = serverState.toConnectionStatus()
         val connected = connectionState as? ConnectionState.Connected
         val version = connected?.version
         val capabilities = connected?.capabilities
@@ -341,8 +394,13 @@ internal fun routeObserveConnectionState(vm: SettingsViewModel) {
 }
 
 internal fun routeObservePlatformLibretroSettings(vm: SettingsViewModel) {
-    vm.libretroSettingsRepo.observeAll().onEach { settingsList ->
-        val settingsMap = settingsList.associateBy { it.platformId }
+    combine(
+        vm.libretroSettingsRepo.observeAll(),
+        vm.platformRepository.observeSettingsPlatformIds()
+    ) { settingsList, settingsRows ->
+        val byRow = settingsList.associateBy { it.platformId }
+        settingsRows.mapNotNull { (platformId, settingsRow) -> byRow[settingsRow]?.let { platformId to it } }.toMap()
+    }.onEach { settingsMap ->
         vm._uiState.update { current ->
             val platformContext = current.builtinVideo.currentPlatformContext
             val hasControlOverrides = platformContext?.let {
@@ -407,6 +465,52 @@ internal fun reindexPlatformContext(
     return if (found >= 0) found + offset else 0
 }
 
+private suspend fun routeExtraSavePathEntries(
+    vm: SettingsViewModel,
+    platformId: Long,
+    platformSlug: String,
+    effectivePackage: String?,
+    effectiveSaveConfigId: String?,
+    installedPackages: Set<String>,
+    builtinEnabled: Boolean
+): List<ExtraSavePathEntry> =
+    vm.emulatorConfigRepo.getGameOverridePackages(platformId)
+        .filter { it.packageName != effectivePackage && it.packageName in installedPackages }
+        .filter { builtinEnabled || it.packageName != EmulatorRegistry.BUILTIN_PACKAGE }
+        .mapNotNull { override ->
+            val def = vm.emulatorDetector.getByPackage(override.packageName) ?: return@mapNotNull null
+            val request = com.nendo.argosy.data.emulator.savepath.SavePathRequest(
+                platformSlug = platformSlug,
+                emulatorId = def.id,
+                emulatorPackage = def.packageName,
+                platformId = platformId
+            )
+            val saveConfig = vm.savePathAuthority.configFor(request) ?: return@mapNotNull null
+            if (saveConfig.emulatorId == effectiveSaveConfigId) return@mapNotNull null
+            if (vm.savePathAuthority.isRetroArchManaged(saveConfig)) return@mapNotNull null
+            val resolution = vm.savePathAuthority.resolve(request)
+            ExtraSavePathEntry(
+                emulatorId = def.id,
+                saveConfigId = saveConfig.emulatorId,
+                emulatorPackage = def.packageName,
+                emulatorName = def.displayName,
+                effectiveSavePath = resolution.basePath,
+                isUserOverride = resolution.source ==
+                    com.nendo.argosy.data.emulator.savepath.SavePathSource.USER_OVERRIDE,
+                gameCount = override.gameCount
+            )
+        }
+        .distinctBy { it.saveConfigId }
+
+private fun builtinSaveLayoutFor(platformSlug: String): String? =
+    SavePathRegistry.getConfigForPlatform(EmulatorRegistry.BUILTIN_ID, platformSlug)
+        ?.defaultPaths
+        ?.firstOrNull()
+        ?.takeIf { it.startsWith("$BUILTIN_SAVES_TOKEN/") }
+        ?.removePrefix("$BUILTIN_SAVES_TOKEN/")
+        ?.trim('/')
+        ?.takeIf { it.isNotEmpty() }
+
 internal fun routeStartControllerDetectionPolling(vm: SettingsViewModel) {
     vm.viewModelScope.launch {
         while (true) {
@@ -421,6 +525,7 @@ internal fun routeObserveModalResetSignal(vm: SettingsViewModel) {
         vm.emulatorDelegate.dismissEmulatorPicker()
         vm.emulatorDelegate.dismissSavePathModal()
         vm.storageDelegate.closePlatformSettingsModal()
+        vm.biosDelegate.closeEmulatorFolderEditor()
         vm.soundsDelegate.dismissSoundPicker()
         vm.syncDelegate.dismissRegionPicker()
         vm.syncDelegate.dismissRegionPriority()
@@ -428,13 +533,15 @@ internal fun routeObserveModalResetSignal(vm: SettingsViewModel) {
     }.launchIn(vm.viewModelScope)
 }
 
-internal fun routeLoadSettings(vm: SettingsViewModel) {
+internal fun routeLoadSettings(vm: SettingsViewModel): kotlinx.coroutines.Job =
     vm.viewModelScope.launch {
         val prefs = vm.preferencesRepository.preferences.first()
+        vm.customEmulatorRepository.reload()
         val installedEmulators = vm.emulatorDetector.detectEmulators()
         val platforms = vm.platformRepository.observeAllPlatforms().first()
 
         val installedPackages = installedEmulators.map { it.def.packageName }.toSet()
+        val customBiosFolders = vm.biosRepository.customBiosFolders()
 
         val platformConfigs = platforms
             .map { platform ->
@@ -446,9 +553,12 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
             val isUserConfigured = defaultConfig != null
 
             val recommended = EmulatorRegistry.getRecommendedEmulators()[canonicalSlug] ?: emptyList()
-            val downloadable = recommended
-                .mapNotNull { EmulatorRegistry.getById(it) }
-                .filter { it.packageName !in installedPackages && it.downloadUrl != null }
+            val downloadable = (
+                recommended.mapNotNull { EmulatorRegistry.getById(it) } +
+                    EmulatorRegistry.getCustomForPlatform(canonicalSlug)
+                )
+                .distinctBy { it.id }
+                .filter { it.packageName !in installedPackages && EmulatorRegistry.offersDownload(it) }
 
             val rawSelectedEmulatorDef = defaultConfig?.packageName?.let { vm.emulatorDetector.getByPackage(it) }
             val selectedEmulatorDef = if (!prefs.builtinLibretroEnabled && rawSelectedEmulatorDef?.id == EmulatorRegistry.BUILTIN_ID) {
@@ -530,8 +640,28 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
             val savesBesideRom = savePathConfig != null && retroArchSave == null &&
                 vm.emulatorDelegate.savesBesideRom(savePathConfig, platform.slug)
 
+            val extraSavePaths = routeExtraSavePathEntries(
+                vm = vm,
+                platformId = platform.id,
+                platformSlug = platform.slug,
+                effectivePackage = effectiveEmulatorDef?.packageName ?: adHocConfig?.packageName,
+                effectiveSaveConfigId = effectiveSaveConfigId,
+                installedPackages = installedPackages,
+                builtinEnabled = prefs.builtinLibretroEnabled
+            )
+
             val extensionOptions = EmulatorRegistry.getExtensionOptionsForPlatform(platform.slug)
             val selectedExtension = vm.emulatorDelegate.getPreferredExtension(platform.id)
+
+            val biosEmulator = if (BiosPathRegistry.hasBiosRequirements(platform.slug)) {
+                vm.biosRepository.launchEmulatorForBios(platform.id, platform.slug)
+            } else {
+                null
+            }
+            val biosFolder = biosEmulator
+                ?.takeIf { vm.biosRepository.hasChoosableBiosFolder(it.emulatorId, platform.slug) }
+                ?.let { vm.biosRepository.effectiveBiosFolder(it.emulatorId, customBiosFolders) }
+                ?.let(PlatformBiosFolder::of)
 
             PlatformEmulatorConfig(
                 platform = platform,
@@ -567,16 +697,17 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
                 selectedExtension = selectedExtension,
                 useFileUri = defaultConfig?.useFileUri ?: false,
                 displayTarget = EmulatorDisplayTarget.fromString(defaultConfig?.displayTarget),
-                hasSecondaryDisplay = vm.displayAffinityHelper.hasSecondaryDisplay
+                hasSecondaryDisplay = vm.displayAffinityHelper.hasSecondaryDisplay,
+                biosEmulatorId = biosEmulator?.emulatorId,
+                biosEmulatorName = biosEmulator?.displayName,
+                biosFolder = biosFolder,
+                extraSavePaths = extraSavePaths,
+                builtinSaveLayout = builtinSaveLayoutFor(platform.slug)
             )
         }
 
         val connectionState = vm.romMRepository.connectionState.value
-        val connectionStatus = when {
-            prefs.rommBaseUrl.isNullOrBlank() -> ConnectionStatus.NOT_CONFIGURED
-            connectionState is ConnectionState.Connected -> ConnectionStatus.ONLINE
-            else -> ConnectionStatus.OFFLINE
-        }
+        val connectionStatus = vm.romMRepository.serverState.value.toConnectionStatus()
         val rommVersion = (connectionState as? ConnectionState.Connected)?.version
         val rommCapabilities = (connectionState as? ConnectionState.Connected)?.capabilities
 
@@ -589,124 +720,130 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
         val iconPacks = vm.iconPackRepository.installedPacks()
 
         vm.displayDelegate.updateState(DisplayState(
-            themeMode = prefs.themeMode,
-            primaryColor = prefs.primaryColor,
-            secondaryColor = prefs.secondaryColor,
-            surfaceTintBleed = prefs.surfaceTintBleed,
+            themeMode = prefs.display.themeMode,
+            primaryColor = prefs.display.primaryColor,
+            surfaceTintBleed = prefs.display.surfaceTintBleed,
+            surfaceMaterial = prefs.display.surfaceMaterial,
+            surfaceMaterialStrength = prefs.display.surfaceMaterialStrength,
             surfaceBackdrop = com.nendo.argosy.ui.theme.backdrop.BackdropConfig(
-                enabled = prefs.backdropEnabled,
-                preset = prefs.backdropPreset,
-                cellSize = prefs.backdropCellSize,
-                scatter = prefs.backdropScatter,
-                scaleJitter = prefs.backdropScaleJitter,
-                strength = prefs.backdropStrength,
-                edgeStyle = prefs.backdropEdgeStyle,
-                vertexIcons = prefs.backdropVertexIcons,
-                seed = prefs.backdropSeed,
-                motion = prefs.backdropMotion,
-                motionSpeed = prefs.backdropMotionSpeed,
-                driftAngle = prefs.backdropDriftAngle
+                enabled = prefs.display.backdropEnabled,
+                preset = prefs.display.backdropPreset,
+                cellSize = prefs.display.backdropCellSize,
+                scatter = prefs.display.backdropScatter,
+                scaleJitter = prefs.display.backdropScaleJitter,
+                strength = prefs.display.backdropStrength,
+                edgeStyle = prefs.display.backdropEdgeStyle,
+                vertexIcons = prefs.display.backdropVertexIcons,
+                seed = prefs.display.backdropSeed,
+                motion = prefs.display.backdropMotion,
+                motionSpeed = prefs.display.backdropMotionSpeed,
+                driftAngle = prefs.display.backdropDriftAngle
             ),
-            displayFontName = prefs.displayFontName,
-            bodyFontName = prefs.bodyFontName,
-            displayFontScale = prefs.displayFontScale,
-            bodyFontScale = prefs.bodyFontScale,
-            gridDensity = prefs.gridDensity,
-            libraryLayout = prefs.libraryLayout,
-            libraryListStyle = prefs.libraryListStyle,
-            backgroundBlur = prefs.backgroundBlur,
-            backgroundSaturation = prefs.backgroundSaturation,
-            backgroundOpacity = prefs.backgroundOpacity,
-            useGameBackground = prefs.useGameBackground,
-            customBackgroundPath = prefs.customBackgroundPath,
-            homeBackgroundMode = prefs.homeBackgroundMode,
-            homeLayout = prefs.homeLayout,
-            presentationStyle = prefs.presentationStyle,
-            presentationBackgroundBlur = prefs.presentationBackgroundBlur,
+            displayFontName = prefs.display.displayFontName,
+            bodyFontName = prefs.display.bodyFontName,
+            displayFontScale = prefs.display.displayFontScale,
+            bodyFontScale = prefs.display.bodyFontScale,
+            gridDensity = prefs.display.gridDensity,
+            libraryLayout = prefs.display.libraryLayout,
+            homeArtBlur = prefs.display.homeArtBlur,
+            backgroundSaturation = prefs.display.backgroundSaturation,
+            backgroundOpacity = prefs.display.backgroundOpacity,
+            useGameBackground = prefs.display.useGameBackground,
+            customBackgroundPath = prefs.display.customBackgroundPath,
+            homeBackgroundMode = prefs.display.homeBackgroundMode,
+            homeLayout = prefs.display.homeLayout,
+            presentationStyle = prefs.display.presentationStyle,
+            presentationBackgroundBlur = prefs.display.presentationBackgroundBlur,
             box3dCapableGames = box3dCapableGames,
-            libraryBoxArt3d = prefs.libraryBoxArt3d,
-            useAccentColorFooter = prefs.useAccentColorFooter,
-            compactFooter = prefs.compactFooter,
-            hideSystemNavigationBar = prefs.hideSystemNavigationBar,
-            hideSystemStatusBar = prefs.hideSystemStatusBar,
-            screenOrientation = prefs.screenOrientation,
-            quickPanelInEmulators = prefs.quickPanelInEmulators,
-            lockScreenArt = prefs.lockScreenArt,
-            homeAppAvailable = prefs.homeAppAvailable,
+            libraryBoxArt3d = prefs.display.libraryBoxArt3d,
+            hideSystemNavigationBar = prefs.display.hideSystemNavigationBar,
+            hideSystemStatusBar = prefs.display.hideSystemStatusBar,
+            screenOrientation = prefs.display.screenOrientation,
+            filePicker = com.nendo.argosy.data.preferences.FilePickerMode.resolve(
+                prefs.display.filePicker,
+                vm.context.isTelevision()
+            ),
+            quickPanelInEmulators = prefs.controls.quickPanelInEmulators,
+            lockScreen = prefs.display.lockScreen,
+            homeAppAvailable = prefs.display.homeAppAvailable,
             isDefaultHome = vm.displayDelegate.isDefaultHome(),
-            preLaunchRecaps = prefs.preLaunchRecapsEnabled,
-            monthlyRecap = prefs.monthlyRecapEnabled,
-            notificationsEnabled = prefs.notificationsEnabled,
-            notifyDownloadsFinished = prefs.notifyDownloadsFinished,
-            notifyBattery = prefs.notifyBattery,
-            notifyCharging = prefs.notifyCharging,
-            notifyControllers = prefs.notifyControllers,
-            iconPack = prefs.iconPack,
+            preLaunchRecaps = prefs.app.preLaunchRecapsEnabled,
+            monthlyRecap = prefs.app.monthlyRecapEnabled,
+            notificationsEnabled = prefs.app.notificationsEnabled,
+            notifyDownloadsFinished = prefs.app.notifyDownloadsFinished,
+            notifyBattery = prefs.app.notifyBattery,
+            notifyCharging = prefs.app.notifyCharging,
+            notifyControllers = prefs.app.notifyControllers,
+            noticeCorner = prefs.app.noticeCorner,
+            iconPack = prefs.display.iconPack,
             iconPacks = iconPacks,
-            boxArtShape = prefs.boxArtShape,
-            boxArtCornerRadius = prefs.boxArtCornerRadius,
-            boxArtBorderThickness = prefs.boxArtBorderThickness,
-            boxArtBorderStyle = prefs.boxArtBorderStyle,
-            glassBorderTint = prefs.glassBorderTint,
-            boxArtGlowStrength = prefs.boxArtGlowStrength,
-            boxArtOuterEffect = prefs.boxArtOuterEffect,
-            boxArtOuterEffectThickness = prefs.boxArtOuterEffectThickness,
-            glowColorMode = prefs.glowColorMode,
-            boxArtInnerEffect = prefs.boxArtInnerEffect,
-            boxArtInnerEffectThickness = prefs.boxArtInnerEffectThickness,
-            gradientPreset = prefs.gradientPreset,
-            gradientAdvancedMode = prefs.gradientAdvancedMode,
-            systemIconPosition = prefs.systemIconPosition,
-            systemIconPadding = prefs.systemIconPadding,
-            platformIndicatorStyle = prefs.platformIndicatorStyle,
-            platformIndicatorContent = prefs.platformIndicatorContent,
-            libraryDefaultSort = prefs.libraryDefaultSort,
-            libraryDefaultSortDescending = prefs.libraryDefaultSortDescending,
-            sortInstalledFirst = prefs.sortInstalledFirst,
-            sortFavoritesFirst = prefs.sortFavoritesFirst,
-            libraryDefaultSource = prefs.libraryDefaultSource,
-            libraryDefaultPlatformId = prefs.libraryDefaultPlatformId,
-            libraryDefaultRegions = prefs.libraryDefaultRegions,
-            libraryDefaultPlayers = prefs.libraryDefaultPlayers,
+            boxArtShape = prefs.display.boxArtShape,
+            boxArtCornerRadius = prefs.display.boxArtCornerRadius,
+            boxArtBorderThickness = prefs.display.boxArtBorderThickness,
+            boxArtBorderStyle = prefs.display.boxArtBorderStyle,
+            glassBorderTint = prefs.display.glassBorderTint,
+            boxArtGlowStrength = prefs.display.boxArtGlowStrength,
+            boxArtOuterEffect = prefs.display.boxArtOuterEffect,
+            boxArtOuterEffectThickness = prefs.display.boxArtOuterEffectThickness,
+            glowColorMode = prefs.display.glowColorMode,
+            boxArtInnerEffect = prefs.display.boxArtInnerEffect,
+            boxArtInnerEffectThickness = prefs.display.boxArtInnerEffectThickness,
+            gradientPreset = prefs.display.gradientPreset,
+            gradientAdvancedMode = prefs.display.gradientAdvancedMode,
+            systemIconPosition = prefs.display.systemIconPosition,
+            systemIconPadding = prefs.display.systemIconPadding,
+            platformIndicatorStyle = prefs.display.platformIndicatorStyle,
+            platformIndicatorContent = prefs.display.platformIndicatorContent,
+            libraryDefaultSort = prefs.display.libraryDefaultSort,
+            libraryDefaultSortDescending = prefs.display.libraryDefaultSortDescending,
+            sortInstalledFirst = prefs.display.sortInstalledFirst,
+            sortFavoritesFirst = prefs.display.sortFavoritesFirst,
+            libraryDefaultSource = prefs.display.libraryDefaultSource,
+            libraryDefaultPlatformId = prefs.display.libraryDefaultPlatformId,
+            libraryDefaultRegions = prefs.display.libraryDefaultRegions,
+            libraryDefaultPlayers = prefs.display.libraryDefaultPlayers,
             libraryRegionOptions = libraryRegionOptions,
-            videoWallpaperEnabled = prefs.videoWallpaperEnabled,
-            videoWallpaperDelaySeconds = prefs.videoWallpaperDelaySeconds,
-            videoWallpaperMuted = prefs.videoWallpaperMuted,
-            uiScale = prefs.uiScale,
-            reduceAnimations = prefs.reduceAnimations,
-            gripReserveMode = prefs.gripReserveMode,
-            gripReservePercent = prefs.gripReservePercent,
-            gripAutoControllers = prefs.gripAutoControllers,
-            ambientLedEnabled = prefs.ambientLedEnabled,
-            ambientLedBrightness = prefs.ambientLedBrightness,
-            ambientLedAudioBrightness = prefs.ambientLedAudioBrightness,
-            ambientLedAudioColors = prefs.ambientLedAudioColors,
-            ambientLedColorMode = prefs.ambientLedColorMode,
-            ambientLedCoverArtEnabled = prefs.ambientLedCoverArtEnabled,
-            ambientLedCustomColor = prefs.ambientLedCustomColor,
-            ambientLedCustomColorHue = prefs.ambientLedCustomColorHue,
-            ambientLedTransitionMs = prefs.ambientLedTransitionMs,
-            ambientLedScreenEnabled = prefs.ambientLedScreenEnabled,
-            ambientLedAchievementFlash = prefs.ambientLedAchievementFlash,
+            videoWallpaperEnabled = prefs.display.videoWallpaperEnabled,
+            videoWallpaperDelaySeconds = prefs.display.videoWallpaperDelaySeconds,
+            videoWallpaperMuted = prefs.display.videoWallpaperMuted,
+            videoWallpaperStyle = prefs.display.videoWallpaperStyle,
+            videoWallpaperDim = prefs.display.videoWallpaperDim,
+            uiScaleStep = prefs.display.uiScaleStep,
+            reduceAnimations = prefs.display.reduceAnimations,
+            gripReserveMode = prefs.display.gripReserveMode,
+            gripReservePercent = prefs.display.gripReservePercent,
+            gripAutoControllers = prefs.display.gripAutoControllers,
+            ambientLedEnabled = prefs.display.ambientLedEnabled,
+            ambientLedBrightness = prefs.display.ambientLedBrightness,
+            ambientLedAudioBrightness = prefs.display.ambientLedAudioBrightness,
+            ambientLedAudioColors = prefs.display.ambientLedAudioColors,
+            ambientLedColorMode = prefs.display.ambientLedColorMode,
+            ambientLedCoverArtEnabled = prefs.display.ambientLedCoverArtEnabled,
+            ambientLedCustomColor = prefs.display.ambientLedCustomColor,
+            ambientLedCustomColorHue = prefs.display.ambientLedCustomColorHue,
+            ambientLedTransitionMs = prefs.display.ambientLedTransitionMs,
+            ambientLedScreenEnabled = prefs.display.ambientLedScreenEnabled,
+            ambientLedAchievementFlash = prefs.display.ambientLedAchievementFlash,
             ambientLedAvailable = vm.displayDelegate.isAmbientLedAvailable(),
             hasScreenCapturePermission = vm.displayDelegate.hasScreenCapturePermission(),
             hasSecondaryDisplay = vm.displayAffinityHelper.hasSecondaryDisplay,
             hasPhysicalSecondaryDisplay = vm.displayAffinityHelper.hasPhysicalSecondaryDisplay,
             lidSleepSupported = vm.lidSleepGuard.isSupported,
-            lidSleepEnabled = prefs.lidSleepEnabled,
-            dualScreenEnabled = prefs.dualScreenEnabled,
+            lidSleepEnabled = prefs.display.lidSleepEnabled,
+            dualScreenEnabled = prefs.display.dualScreenEnabled,
             dualScreenMatchSize = vm.libretroSettingsRepo.getBuiltinEmulatorSettings().first().dualScreenMatchSize,
             dualScreenMatchSizeAvailable = vm.displayAffinityHelper.hasPhysicalSecondaryDisplay &&
                 com.nendo.argosy.libretro.KnownPanels.forModel().isNotEmpty(),
-            displayRoleOverride = prefs.displayRoleOverride,
-            gamesLaunchTarget = prefs.gamesDisplayTarget,
-            appsLaunchTarget = prefs.appsDisplayTarget,
-            installedOnlyHome = prefs.installedOnlyHome,
-            recentNewGamesLimit = prefs.recentNewGamesLimit,
-            newBadgePlacement = prefs.newBadgePlacement,
-            showStatusClock = prefs.showStatusClock,
-            showStatusBattery = prefs.showStatusBattery,
-            showStatusNetwork = prefs.showStatusNetwork
+            displayRoleOverride = vm.preferencesRepository.preferences.first().display.displayRoleOverride,
+            gamesLaunchTarget = prefs.display.gamesDisplayTarget,
+            appsLaunchTarget = prefs.display.appsDisplayTarget,
+            installedOnlyHome = prefs.display.installedOnlyHome,
+            recentNewGamesLimit = prefs.display.recentNewGamesLimit,
+            newBadgePlacement = prefs.display.newBadgePlacement,
+            showStatusClock = prefs.statusBar.showClock,
+            showStatusBattery = prefs.statusBar.showBattery,
+            showStatusNetwork = prefs.statusBar.showNetwork,
+            compactStatusBar = prefs.statusBar.compact
         ))
         routeRefreshLaunchTargets(vm)
         routeRefreshScreenPins(vm)
@@ -719,46 +856,53 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
         }
         val activeController = vm.controlsDelegate.activeControllerProfile(prefs)
         vm.controlsDelegate.updateState(ControlsState(
-            hapticEnabled = prefs.hapticEnabled,
-            vibrationStrength = prefs.hapticStrength,
+            hapticEnabled = prefs.controls.hapticEnabled,
+            vibrationStrength = prefs.controls.hapticStrength,
             controllerLayout = activeController.profile.controllerLayout,
             detectedLayout = detectedLayoutName,
             detectedDeviceName = detectionResult.deviceName,
             swapAB = activeController.profile.swapAB,
             swapXY = activeController.profile.swapXY,
             swapStartSelect = activeController.profile.swapStartSelect,
+            buttonIcons = activeController.profile.buttonIcons,
             controllerProfileSaved = activeController.saved,
-            selectLCombo = prefs.selectLCombo,
-            selectRCombo = prefs.selectRCombo,
+            selectLCombo = prefs.controls.selectLCombo,
+            selectRCombo = prefs.controls.selectRCombo,
             hasSecondaryDisplay = vm.displayAffinityHelper.hasSecondaryDisplay,
-            menuWrapMode = prefs.menuWrapMode,
-            selectSwapMode = prefs.selectSwapMode,
-            openNavigationKey = prefs.openNavigationKey,
-            openQuickPanelKey = prefs.openQuickPanelKey,
-            navRingRoutes = com.nendo.argosy.ui.navigation.NavRing.resolve(prefs.navRingRoutes),
-            quickNavigation = prefs.quickNavigation,
-            navBarAutoHide = prefs.navBarAutoHide,
-            ignoreControllerTouchpad = prefs.ignoreControllerTouchpad,
-            systemHotkeysEnabled = prefs.systemHotkeysEnabled,
-            homeButtonInGames = prefs.homeButtonInGames,
-            systemHomeCombo = prefs.systemHomeCombo,
-            systemBackCombo = prefs.systemBackCombo
+            menuWrapMode = prefs.controls.menuWrapMode,
+            selectSwapMode = prefs.controls.selectSwapMode,
+            gameButtons = prefs.controls.gameButtons,
+            openNavigationKey = prefs.controls.openNavigationKey,
+            openQuickPanelKey = prefs.controls.openQuickPanelKey,
+            navRingRoutes = com.nendo.argosy.ui.navigation.NavRing.resolve(prefs.controls.navRingRoutes),
+            navRingHidden = vm.controlsDelegate.navRingHiddenNow(),
+            drawerHiddenPages = com.nendo.argosy.ui.navigation.NavRing.resolveHiddenPages(
+                prefs.controls.drawerHiddenPages
+            ),
+            quickNavigation = prefs.controls.quickNavigation,
+            navBarAutoHide = prefs.controls.navBarAutoHide,
+            ignoreControllerTouchpad = prefs.controls.ignoreControllerTouchpad,
+            systemHotkeysEnabled = prefs.controls.systemHotkeysEnabled,
+            homeButtonInGames = prefs.controls.homeButtonInGames,
+            systemHomeCombo = prefs.controls.systemHomeCombo,
+            systemBackCombo = prefs.controls.systemBackCombo,
+            systemScreenshotCombo = prefs.controls.systemScreenshotCombo
         ))
         vm.controlsDelegate.refreshUsageStatsPermission()
 
         vm.soundsDelegate.updateState(SoundState(
-            enabled = prefs.soundEnabled,
-            volume = prefs.soundVolume,
-            soundConfigs = prefs.soundConfigs,
+            enabled = prefs.controls.soundEnabled,
+            volume = prefs.controls.soundVolume,
+            soundConfigs = prefs.controls.soundConfigs,
             musicApiSupported = rommCapabilities?.supportsMusicApi == true
         ))
 
         vm.ambientAudioDelegate.updateState(AmbientAudioState(
-            enabled = prefs.ambientAudioEnabled,
-            volume = prefs.ambientAudioVolume,
-            gameVolume = prefs.ambientAudioGameVolume,
-            shuffle = prefs.ambientAudioShuffle,
-            gameDetailThemeEnabled = prefs.gameDetailThemeEnabled,
+            enabled = prefs.controls.ambientAudioEnabled,
+            volume = prefs.controls.ambientAudioVolume,
+            gameVolume = prefs.controls.ambientAudioGameVolume,
+            shuffle = prefs.controls.ambientAudioShuffle,
+            gameDetailThemeEnabled = prefs.controls.gameDetailThemeEnabled,
             currentTrackName = vm.ambientAudioDelegate.state.value.currentTrackName,
             playlistEntryCount = vm.ambientAudioDelegate.state.value.playlistEntryCount,
             musicDirPath = vm.ambientAudioDelegate.state.value.musicDirPath,
@@ -768,7 +912,6 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
 
         val filteredPlatformConfigs = platformConfigs.inPlatformsListOrder { it.platform }
 
-        val currentEmulatorState = vm.emulatorDelegate.state.value
         val anchoredPlatformId = vm._uiState.value.emulators.platforms
             .getOrNull(vm._uiState.value.platformDetail.platformIndex)?.platform?.id
         val archOverride = vm.libretroSettingsRepo.getArchitectureOverride().first()
@@ -776,25 +919,20 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
         val externalGamesStayOpen = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             vm.keepAlivePolicy.isSupported
         }
+        val currentEmulatorState = vm.emulatorDelegate.state.value
         vm.emulatorDelegate.updateState(EmulatorState(
             platforms = filteredPlatformConfigs,
             installedEmulators = installedEmulators,
             platformSubFocusIndex = currentEmulatorState.platformSubFocusIndex,
             builtinLibretroEnabled = prefs.builtinLibretroEnabled,
-            closeEmulatorOnSessionEnd = prefs.closeEmulatorOnSessionEnd,
+            closeEmulatorOnSessionEnd = prefs.app.closeEmulatorOnSessionEnd,
             externalGamesStayOpen = externalGamesStayOpen,
             architectureDisplay = architectureAbiToDisplay(archOverride),
             ingameMenuTwoColumn = builtinSettings.ingameMenuTwoColumn,
-            hudEnabled = builtinSettings.hudEnabled,
-            hudCorner = builtinSettings.hudCorner,
-            hudShowBattery = builtinSettings.hudShowBattery,
-            hudShowClock = builtinSettings.hudShowClock,
-            hudShowPlaytime = builtinSettings.hudShowPlaytime,
-            hudShowFps = builtinSettings.hudShowFps,
-            hudShowLastSave = builtinSettings.hudShowLastSave,
             emulatorUpdateVersions = currentEmulatorState.emulatorUpdateVersions,
             coreUpdatesAvailable = currentEmulatorState.coreUpdatesAvailable
         ))
+        vm.emulatorDelegate.reopenPickerAfterReload(currentEmulatorState, filteredPlatformConfigs)
         vm.emulatorDelegate.updateCoreCounts()
         anchoredPlatformId?.let { anchorId ->
             val reanchored = filteredPlatformConfigs.indexOfFirst { it.platform.id == anchorId }
@@ -807,26 +945,26 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
 
         vm.serverDelegate.updateState(ServerState(
             connectionStatus = connectionStatus,
-            rommUrl = prefs.rommBaseUrl ?: "",
-            rommUsername = prefs.rommUsername ?: "",
+            rommUrl = prefs.sync.rommBaseUrl ?: "",
+            rommUsername = prefs.sync.rommUsername ?: "",
             rommVersion = rommVersion,
-            lastRommSync = prefs.lastRommSync,
-            syncScreenshotsEnabled = prefs.syncScreenshotsEnabled,
-            uploadScreenshotsEnabled = prefs.uploadScreenshotsEnabled,
-            boxArtCacheEnabled = prefs.boxArtCacheEnabled,
+            lastRommSync = prefs.sync.lastRommSync,
+            syncScreenshotsEnabled = prefs.sync.syncScreenshotsEnabled,
+            uploadScreenshotsEnabled = prefs.sync.uploadScreenshotsEnabled,
+            boxArtCacheEnabled = prefs.sync.boxArtCacheEnabled,
             screenshotUploadSupported = rommCapabilities?.supportsScreenshotUpload == true,
             musicApiSupported = rommCapabilities?.supportsMusicApi == true,
             deviceInstallSupported = rommCapabilities?.supportsDeviceInstall == true,
             streamingAvailable = vm.streamingConfigStore.isEnabled(),
-            notOnDeviceAction = prefs.notOnDeviceAction
+            notOnDeviceAction = prefs.sync.notOnDeviceAction
         ))
 
         val jellyfinInFlight = vm.jellyfinDelegate.state.value
         vm.jellyfinDelegate.updateState(JellyfinState(
-            serverUrl = prefs.jellyfinServerUrl ?: "",
-            configUrl = prefs.jellyfinServerUrl ?: "",
+            serverUrl = prefs.jellyfin.serverUrl ?: "",
+            configUrl = prefs.jellyfin.serverUrl ?: "",
             isSignedIn = prefs.isJellyfinSignedIn,
-            userName = prefs.jellyfinUserName ?: "",
+            userName = prefs.jellyfin.userName ?: "",
             quickConnectRequested = jellyfinInFlight.quickConnectRequested,
             quickConnectCode = jellyfinInFlight.quickConnectCode,
             quickConnectAvailable = jellyfinInFlight.quickConnectAvailable,
@@ -842,14 +980,14 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
             loginFocusField = jellyfinInFlight.loginFocusField,
             showSignOutConfirm = jellyfinInFlight.showSignOutConfirm,
             pendingMediaRelocation = jellyfinInFlight.pendingMediaRelocation,
-            downloadQuality = prefs.mediaDownloadQuality,
-            streamingQuality = prefs.mediaStreamingQuality,
-            audioLanguage = prefs.mediaAudioLanguage,
-            subtitleMode = prefs.mediaSubtitleMode,
-            subtitleLanguage = prefs.mediaSubtitleLanguage,
-            burnInImageSubtitles = prefs.mediaBurnInImageSubtitles,
-            confirmPlayerExit = prefs.mediaConfirmPlayerExit,
-            sharePresence = prefs.shareMediaPresence,
+            downloadQuality = prefs.jellyfin.downloadQuality,
+            streamingQuality = prefs.jellyfin.streamingQuality,
+            audioLanguage = prefs.jellyfin.audioLanguage,
+            subtitleMode = prefs.jellyfin.subtitleMode,
+            subtitleLanguage = prefs.jellyfin.subtitleLanguage,
+            burnInImageSubtitles = prefs.jellyfin.burnInImageSubtitles,
+            confirmPlayerExit = prefs.jellyfin.confirmPlayerExit,
+            sharePresence = prefs.jellyfin.shareMediaPresence,
             mediaDirPath = jellyfinInFlight.mediaDirPath,
             isSyncingLibrary = jellyfinInFlight.isSyncingLibrary,
             lastLibrarySync = jellyfinInFlight.lastLibrarySync,
@@ -859,22 +997,23 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
         vm.navidromeDelegate.hydrate()
 
         vm.storageDelegate.updateState(StorageState(
-            romStoragePath = prefs.romStoragePath ?: "",
+            romStoragePath = prefs.storage.romStoragePath ?: "",
             downloadedGamesSize = downloadedSize,
             downloadedGamesCount = downloadedCount,
             localOnlyGamesCount = localOnlyCount,
-            maxConcurrentDownloads = prefs.maxConcurrentDownloads,
-            allowRemoteInstalls = prefs.allowRemoteInstalls,
-            autoStartDownloads = prefs.autoStartDownloads,
-            instantDownloadThresholdMb = prefs.instantDownloadThresholdMb,
-            stageDownloadsInternally = prefs.stageDownloadsInternally,
-            folderNameFromRom = prefs.folderNameFromRom,
-            platformFoldersFromServer = prefs.platformFoldersFromServer,
+            maxConcurrentDownloads = prefs.storage.maxConcurrentDownloads,
+            allowRemoteInstalls = prefs.storage.allowRemoteInstalls,
+            autoStartDownloads = prefs.storage.autoStartDownloads,
+            instantDownloadThresholdMb = prefs.storage.instantDownloadThresholdMb,
+            stageDownloadsInternally = prefs.storage.stageDownloadsInternally,
+            folderNameFromRom = prefs.storage.folderNameFromRom,
+            platformFoldersFromServer = prefs.storage.platformFoldersFromServer,
             availableSpace = availableSpace,
-            screenDimmerEnabled = prefs.screenDimmerEnabled,
-            screenDimmerTimeoutMinutes = prefs.screenDimmerTimeoutMinutes,
-            screenDimmerLevel = prefs.screenDimmerLevel,
-            weeklyIntegrityCheckEnabled = prefs.weeklyIntegrityCheckEnabled
+            screenDimmerEnabled = prefs.display.screenDimmerEnabled,
+            screenDimmerTimeoutMinutes = prefs.display.screenDimmerTimeoutMinutes,
+            screenDimmerLevel = prefs.display.screenDimmerLevel,
+            weeklyIntegrityCheckEnabled = prefs.storage.weeklyIntegrityCheckEnabled,
+            peanutsBuildPath = prefs.storage.peanutsBuildPath
         ))
         vm.storageDelegate.checkAllFilesAccess()
         val platformEmulatorInfoMap = mutableMapOf<Long, StorageSettingsDelegate.PlatformEmulatorInfo>()
@@ -958,13 +1097,13 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
         vm.storageDelegate.loadPlatformConfigs(vm.viewModelScope)
 
         vm.syncDelegate.updateState(SyncSettingsState(
-            syncFilters = prefs.syncFilters,
-            regionPriority = prefs.regionPriority,
-            secureSaves = prefs.secureSaves,
-            stateCacheEnabled = prefs.stateCacheEnabled,
-            saveCacheLimit = prefs.saveCacheLimit,
+            syncFilters = prefs.sync.syncFilters,
+            regionPriority = prefs.sync.regionPriority,
+            secureSaves = prefs.sync.secureSaves,
+            stateCacheEnabled = prefs.sync.stateCacheEnabled,
+            saveCacheLimit = prefs.sync.saveCacheLimit,
             pendingUploadsCount = vm.saveCacheDao.countNeedingRemoteSync(),
-            imageCachePath = prefs.imageCachePath,
+            imageCachePath = prefs.sync.imageCachePath,
             defaultImageCachePath = vm.imageCacheManager.getDefaultCachePath()
         ))
 
@@ -974,13 +1113,13 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
         val refreshRate = display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
         vm._uiState.update {
             it.copy(
-                betaUpdatesEnabled = prefs.betaUpdatesEnabled,
-                debugUpdateChecksEnabled = prefs.debugUpdateChecksEnabled,
-                appLanguage = prefs.appLanguage,
-                fileLoggingEnabled = prefs.fileLoggingEnabled,
-                fileLoggingPath = prefs.fileLoggingPath,
-                fileLogLevel = prefs.fileLogLevel,
-                saveDebugLoggingEnabled = prefs.saveDebugLoggingEnabled,
+                betaUpdatesEnabled = prefs.app.betaUpdatesEnabled,
+                debugUpdateChecksEnabled = prefs.app.debugUpdateChecksEnabled,
+                appLanguage = prefs.app.appLanguage,
+                fileLoggingEnabled = prefs.app.fileLoggingEnabled,
+                fileLoggingPath = prefs.app.fileLoggingPath,
+                fileLogLevel = prefs.app.fileLogLevel,
+                saveDebugLoggingEnabled = prefs.sync.saveDebugLoggingEnabled,
                 builtinVideo = it.builtinVideo.copy(
                     shader = refreshSettings.shader,
                     shaderChainJson = refreshSettings.shaderChainJson,
@@ -989,6 +1128,8 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
                     portraitPosition = refreshSettings.portraitPosition,
                     skipDuplicateFrames = refreshSettings.skipDuplicateFrames,
                     blackFrameInsertion = refreshSettings.blackFrameInsertion,
+                    framesEnabled = refreshSettings.framesEnabled,
+                    blurredFill = refreshSettings.blurredFill,
                     displayRefreshRate = refreshRate,
                     fastForwardEnabled = refreshSettings.fastForwardEnabled,
                     fastForwardSpeed = refreshSettings.fastForwardSpeedDisplay,
@@ -1045,9 +1186,8 @@ internal fun routeLoadSettings(vm: SettingsViewModel) {
             )
         }
 
-        vm.soundManager.setVolume(prefs.soundVolume)
+        vm.soundManager.setVolume(prefs.controls.soundVolume)
 
         vm.permissionsDelegate.refreshPermissions()
         vm.biosDelegate.init(vm.viewModelScope)
     }
-}

@@ -33,8 +33,25 @@
     <string name="notif_storage_hardreset_failed">Zurücksetzen fehlgeschlagen - %1$s</string>
     <string name="notif_storage_hardreset_failed_default_detail">erneut versuchen</string>
 
-    <string name="notif_social_presence_playing_title">Spielt</string>
-    <string name="notif_social_presence_online_title">Online</string>
+    <string name="notif_social_presence_playing">%1$s spielt</string>
+    <plurals name="notif_social_presence_playing_same_game">
+        <item quantity="one">%1$s und %2$d weiterer spielen</item>
+        <item quantity="other">%1$s und %2$d weitere spielen</item>
+    </plurals>
+    <plurals name="notif_social_presence_playing_friends">
+        <item quantity="one">%1$d Freund spielt</item>
+        <item quantity="other">%1$d Freunde spielen</item>
+    </plurals>
+    <string name="notif_social_presence_game_with_platform">%1$s [%2$s]</string>
+    <string name="notif_social_presence_games_two">%1$s, %2$s</string>
+    <string name="notif_social_presence_games_more">%1$s, %2$s +%3$d</string>
+    <string name="notif_social_presence_is_online">%1$s ist online</string>
+    <plurals name="notif_social_presence_friends_online">
+        <item quantity="one">%1$d Freund online</item>
+        <item quantity="other">%1$d Freunde online</item>
+    </plurals>
+    <string name="notif_social_presence_friends_two">%1$s, %2$s</string>
+    <string name="notif_social_presence_friends_more">%1$s, %2$s +%3$d</string>
 
     <string name="notif_settings_cache_validate_title">Bild-Cache wird überprüft</string>
     <string name="notif_settings_cache_validate_starting">Wird gestartet…</string>
@@ -128,6 +145,7 @@
     <string name="notif_gamelaunch_busy_launching">Ein anderes Spiel wird noch gestartet</string>
     <string name="notif_gamelaunch_running_copy_not_closed">Dieses Spiel ist noch geöffnet und konnte nicht geschlossen werden</string>
     <string name="notif_gamelaunch_no_rom_file">ROM-Datei nicht gefunden</string>
+    <string name="notif_gamelaunch_needs_original">Hier ist nur der native Build dieses Spiels. Dieser Emulator braucht die Originaldatei.</string>
     <string name="notif_gamelaunch_no_steam_launcher">Steam-Launcher nicht installiert</string>
     <string name="notif_gamelaunch_no_steam_launcher_installed">Kein Steam-Launcher installiert. Installiere einen unter Einstellungen &gt; Steam.</string>
     <string name="notif_steam_link_no_launcher_installed">Kein Steam-Launcher installiert. Installiere einen unter Einstellungen &gt; Steam.</string>
@@ -138,9 +156,10 @@
     <string name="notif_gamelaunch_missing_discs">Fehlende Discs: %1$s. Öffnen Sie die Spieldetails zur Reparatur.</string>
     <string name="notif_gamelaunch_missing_bios_files">%1$s kann ohne BIOS nicht starten: %2$s. Argosy hat keine dieser Dateien in seinem BIOS-Ordner gefunden. Lade die Firmware für %1$s unter Einstellungen > BIOS-Dateien von deinem RomM-Server herunter und starte erneut.</string>
     <string name="notif_gamelaunch_missing_bios_folder">%1$s kann ohne BIOS-Dump nicht starten. Argosy hat im BIOS-Ordner %2$s keine Datei gefunden. Lade die Firmware für %1$s unter Einstellungen > BIOS-Dateien von deinem RomM-Server herunter und starte erneut.</string>
+    <string name="notif_gamelaunch_missing_bios_files_local">%1$s kann ohne BIOS nicht starten: %2$s. Lege die Datei in einen Ordner namens bios in deinem Spieleordner und wähle dann Einstellungen > BIOS-Dateien > BIOS-Dateien auf diesem Gerät suchen.</string>
+    <string name="notif_gamelaunch_missing_bios_folder_local">%1$s kann ohne BIOS-Dump nicht starten. Argosy hat im BIOS-Ordner %2$s keine Datei gefunden. Lege den Dump in einen Ordner namens bios im Ordner der Plattform in deinem Spieleordner und wähle dann Einstellungen > BIOS-Dateien > BIOS-Dateien auf diesem Gerät suchen.</string>
     <string name="notif_gamelaunch_no_scummvm_id">Fehlende .scummvm-Datei für %1$s</string>
-    <string name="notif_gamelaunch_no_android_app">Android-App nicht installiert: %1$s</string>
-    <string name="notif_gamelaunch_disc_launch_failed">Disc-Start fehlgeschlagen</string>
+    <string name="notif_gamelaunch_no_android_app">Android-App nicht installiert: %1$s</string>    <string name="notif_gamelaunch_disc_launch_failed">Disc-Start fehlgeschlagen</string>
     <string name="notif_gamelaunch_launch_failed">Start fehlgeschlagen</string>
 
     <string name="notif_social_share_screenshot_soon_quickaction">Screenshot-Freigabe kommt bald</string>

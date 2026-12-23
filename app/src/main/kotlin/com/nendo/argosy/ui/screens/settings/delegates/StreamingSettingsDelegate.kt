@@ -1,7 +1,7 @@
 package com.nendo.argosy.ui.screens.settings.delegates
 
 import com.nendo.argosy.data.model.stream.StreamSettings
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.StreamPreferencesRepository
 import com.nendo.argosy.ui.components.TEXT_ENTRY_CANCEL_BUTTON
 import com.nendo.argosy.ui.components.TEXT_ENTRY_CONFIRM_BUTTON
 import com.nendo.argosy.ui.components.TextEntryFocus
@@ -24,14 +24,14 @@ data class StreamingState(
 )
 
 class StreamingSettingsDelegate @Inject constructor(
-    private val repository: UserPreferencesRepository
+    private val repository: StreamPreferencesRepository
 ) {
     private val _state = MutableStateFlow(StreamingState())
     val state: StateFlow<StreamingState> = _state.asStateFlow()
 
     fun observe(scope: CoroutineScope) {
-        repository.userPreferences.onEach { prefs ->
-            _state.update { it.copy(settings = prefs.streamSettings) }
+        repository.settings.onEach { settings ->
+            _state.update { it.copy(settings = settings) }
         }.launchIn(scope)
     }
 
@@ -73,7 +73,7 @@ class StreamingSettingsDelegate @Inject constructor(
 
     fun submitHost(scope: CoroutineScope) {
         val host = _state.value.hostDraft.trim()
-        scope.launch { repository.setStreamHost(host) }
+        scope.launch { repository.setHost(host) }
         dismissHostModal()
     }
 
@@ -86,7 +86,7 @@ class StreamingSettingsDelegate @Inject constructor(
     fun setClient(scope: CoroutineScope, packageName: String) {
         if (packageName !in StreamSettings.CLIENTS) return
         _state.update { it.copy(settings = it.settings.copy(moonlightPackage = packageName)) }
-        scope.launch { repository.setStreamMoonlightPackage(packageName) }
+        scope.launch { repository.setMoonlightPackage(packageName) }
     }
 
     fun togglePlatform(scope: CoroutineScope, slug: String) {
@@ -95,6 +95,6 @@ class StreamingSettingsDelegate @Inject constructor(
             val platforms = state.settings.platforms
             state.copy(settings = state.settings.copy(platforms = if (enable) platforms + slug else platforms - slug))
         }
-        scope.launch { repository.setStreamPlatformEnabled(slug, enable) }
+        scope.launch { repository.setPlatformEnabled(slug, enable) }
     }
 }

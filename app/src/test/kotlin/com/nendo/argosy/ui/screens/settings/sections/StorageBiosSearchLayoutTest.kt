@@ -13,12 +13,12 @@ class StorageBiosSearchLayoutTest {
         StorageLayoutState(steamVisible = false, mediaVisible = false, remoteInstallsLocked = locked)
 
     @Test
-    fun `a locked remote installs row is shown without taking focus`() {
+    fun `a locked remote installs row is shown as a focus stop`() {
         val state = storageState(locked = true)
 
         assertTrue(storageLayout.visibleItems(state).contains(StorageItem.RemoteInstallsLocked))
         assertFalse(storageLayout.visibleItems(state).contains(StorageItem.RemoteInstalls))
-        assertFalse(storageLayout.focusableItems(state).contains(StorageItem.RemoteInstallsLocked))
+        assertTrue(storageLayout.focusableItems(state).contains(StorageItem.RemoteInstallsLocked))
     }
 
     @Test
@@ -30,11 +30,34 @@ class StorageBiosSearchLayoutTest {
     }
 
     @Test
-    fun `locking remote installs drops exactly one focus stop`() {
+    fun `locking remote installs keeps every focus stop`() {
         assertEquals(
-            storageLayout.focusableItems(storageState(locked = false)).size - 1,
+            storageLayout.focusableItems(storageState(locked = false)).size,
             storageLayout.focusableItems(storageState(locked = true)).size
         )
+    }
+
+    @Test
+    fun `every caches information row is a focus stop`() {
+        val state = StorageCachesLayoutState(steamVisible = true, pendingUploadsVisible = false)
+        val infoRows = storageCachesLayout.visibleItems(state).filterIsInstance<StorageCachesItem.InfoRow>()
+
+        assertEquals(7, infoRows.size)
+        assertTrue(storageCachesLayout.focusableItems(state).containsAll(infoRows))
+    }
+
+    @Test
+    fun `no caches setting sits between rows that clear`() {
+        val state = StorageCachesLayoutState(steamVisible = false, pendingUploadsVisible = true)
+        val rows = storageCachesLayout.focusableItems(state)
+        val settings = listOf(
+            StorageCachesItem.StateCacheToggle,
+            StorageCachesItem.ScreenshotsToggle,
+            StorageCachesItem.BoxArtToggle,
+            StorageCachesItem.SaveCacheLimit
+        )
+
+        assertEquals(settings, rows.take(settings.size))
     }
 
     @Test
@@ -53,7 +76,7 @@ class StorageBiosSearchLayoutTest {
 
         listOf(-1, 0).forEach { expanded ->
             val live = createBiosLayoutInfo(groups, expanded)
-            listOf(BiosItem.Summary, BiosItem.BiosPath).forEach { row ->
+            listOf(BiosItem.Summary, BiosItem.BiosPath, BiosItem.FindLocal).forEach { row ->
                 assertEquals(
                     biosSettingsLayout.focusIndexOf(row, Unit),
                     live.layout.focusIndexOf(row, Unit)
@@ -65,7 +88,7 @@ class StorageBiosSearchLayoutTest {
     @Test
     fun `the bios search layout holds only labelled rows`() {
         assertEquals(
-            listOf<BiosItem>(BiosItem.Summary, BiosItem.BiosPath),
+            listOf<BiosItem>(BiosItem.Summary, BiosItem.BiosPath, BiosItem.FindLocal),
             biosSettingsLayout.focusableItems(Unit)
         )
     }

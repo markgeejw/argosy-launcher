@@ -6,7 +6,8 @@ import com.nendo.argosy.R
 import com.nendo.argosy.core.input.ConnectedControllerTracker
 import com.nendo.argosy.core.input.SoundType
 import com.nendo.argosy.core.input.actsAsGamepad
-import com.nendo.argosy.core.input.controllerIdOf
+import com.nendo.argosy.core.input.heldDeviceOf
+import com.nendo.argosy.core.input.seatedControllerIdOf
 import com.nendo.argosy.core.notification.NotificationDuration
 import com.nendo.argosy.core.notification.NotificationManager
 import com.nendo.argosy.core.notification.NotificationText
@@ -68,9 +69,9 @@ data class AboutToolsState(
 )
 
 /**
- * The tools in Settings > About > Debug: the controller test, display info, the diagnostics
- * export, running setup again, the update prompt on demand and the one-time notice reset. Each
- * open tool holds the input stack through its own handler.
+ * The tools in Settings > About > Debug: controller test, display info, diagnostics export, setup
+ * rerun, update prompt and notice reset. Each open tool holds the input stack through its own
+ * handler.
  */
 class AboutToolsDelegate @Inject constructor(
     private val activeControllerProfiles: ActiveControllerProfiles,
@@ -131,10 +132,11 @@ class AboutToolsDelegate @Inject constructor(
 
     private suspend fun readPad(deviceId: Int): ControllerTestPad? = withContext(Dispatchers.IO) {
         val device = InputDevice.getDevice(deviceId)?.takeIf { it.actsAsGamepad() } ?: return@withContext null
-        val controllerId = controllerIdOf(device)
+        val controllerId = seatedControllerIdOf(device)
+        val held = heldDeviceOf(device)
         ControllerTestPad(
             deviceId = deviceId,
-            name = device.name.orEmpty(),
+            name = if (held === device) device.name.orEmpty() else "${device.name} / ${held.name}",
             vendorId = device.vendorId,
             productId = device.productId,
             controllerId = controllerId,

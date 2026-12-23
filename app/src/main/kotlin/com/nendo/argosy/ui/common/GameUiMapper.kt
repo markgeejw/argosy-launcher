@@ -1,6 +1,7 @@
 package com.nendo.argosy.ui.common
 
 import androidx.compose.ui.graphics.Color
+import com.nendo.argosy.data.emulator.hasRemovableOriginal
 import com.nendo.argosy.data.local.entity.GameEntity
 import com.nendo.argosy.data.local.entity.GameListItem
 import com.nendo.argosy.data.model.GameSource
@@ -13,7 +14,7 @@ import java.time.temporal.ChronoUnit
 
 private const val NEW_GAME_THRESHOLD_HOURS = 24L
 
-internal suspend fun GameEntity.resolveDownloaded(
+private suspend fun GameEntity.resolveLocalContent(
     downloadStatus: DownloadFileStatusRepository
 ): Boolean = when {
     source == GameSource.ANDROID_APP -> true
@@ -21,13 +22,17 @@ internal suspend fun GameEntity.resolveDownloaded(
     else -> localPath != null
 }
 
-private suspend fun GameListItem.resolveDownloaded(
+private suspend fun GameListItem.resolveLocalContent(
     downloadStatus: DownloadFileStatusRepository
 ): Boolean = when {
     source == GameSource.ANDROID_APP -> true
     steamAppId != null -> downloadStatus.isSteamInstalled(isExternallyManaged, localPath)
     else -> localPath != null
 }
+
+internal suspend fun GameEntity.resolveDownloaded(
+    downloadStatus: DownloadFileStatusRepository
+): Boolean = resolveLocalContent(downloadStatus) || playableInPeanuts
 
 suspend fun GameEntity.toHomeGameUi(
     downloadStatus: DownloadFileStatusRepository,
@@ -39,7 +44,8 @@ suspend fun GameEntity.toHomeGameUi(
     platformShortName: String? = null
 ): HomeGameUi {
     val effectiveBackground = art?.backgroundPath ?: firstScreenshotUrl ?: art?.coverPath
-    val downloaded = resolveDownloaded(downloadStatus)
+    val localContent = resolveLocalContent(downloadStatus)
+    val downloaded = localContent || playableInPeanuts
     val displayName = platformDisplayName ?: platformSlug
     return HomeGameUi(
         id = id,
@@ -62,8 +68,11 @@ suspend fun GameEntity.toHomeGameUi(
         genre = genre,
         isFavorite = isFavorite,
         isDownloaded = downloaded,
+        playableWithoutFile = !localContent && playableInPeanuts,
+        canRemoveOriginal = localContent && hasRemovableOriginal(playableInPeanuts, localPath),
         isRommGame = isRommGame,
         rommId = rommId,
+        isUserLibrary = source.isUserLibrary,
         canRemoveFromLibrary = canRemoveFromLibrary,
         isSteamGame = isSteamGame,
         rating = rating,
@@ -106,28 +115,33 @@ suspend fun GameEntity.toLibraryGameUi(
     gradientColors: Pair<Color, Color>? = null,
     emulatorName: String? = null,
     isHidden: Boolean = false
-): LibraryGameUi = LibraryGameUi(
-    id = id,
-    title = title,
-    sortTitle = sortTitle,
-    platformId = platformId,
-    platformSlug = platformSlug,
-    platformDisplayName = platformDisplayName ?: platformSlug,
-    coverPath = art?.coverPath,
-    boxSpinePath = art?.boxSpinePath?.takeIf { it.startsWith("/") },
-    box3dPath = art?.box3dPath?.takeIf { it.startsWith("/") },
-    gradientColors = gradientColors,
-    source = source,
-    isFavorite = isFavorite,
-    isDownloaded = resolveDownloaded(downloadStatus),
-    isRommGame = isRommGame,
-    canRemoveFromLibrary = canRemoveFromLibrary,
-    isAndroidApp = isAndroidApp,
-    emulatorName = emulatorName,
-    needsInstall = needsAndroidInstall,
-    isHidden = isHidden,
-    listDetails = listDetails
-)
+): LibraryGameUi {
+    val localContent = resolveLocalContent(downloadStatus)
+    return LibraryGameUi(
+        id = id,
+        title = title,
+        sortTitle = sortTitle,
+        platformId = platformId,
+        platformSlug = platformSlug,
+        platformDisplayName = platformDisplayName ?: platformSlug,
+        coverPath = art?.coverPath,
+        boxSpinePath = art?.boxSpinePath?.takeIf { it.startsWith("/") },
+        box3dPath = art?.box3dPath?.takeIf { it.startsWith("/") },
+        gradientColors = gradientColors,
+        source = source,
+        isFavorite = isFavorite,
+        isDownloaded = localContent || playableInPeanuts,
+        playableWithoutFile = !localContent && playableInPeanuts,
+        canRemoveOriginal = localContent && hasRemovableOriginal(playableInPeanuts, localPath),
+        isRommGame = isRommGame,
+        canRemoveFromLibrary = canRemoveFromLibrary,
+        isAndroidApp = isAndroidApp,
+        emulatorName = emulatorName,
+        needsInstall = needsAndroidInstall,
+        isHidden = isHidden,
+        listDetails = listDetails
+    )
+}
 
 suspend fun GameListItem.toHomeGameUi(
     downloadStatus: DownloadFileStatusRepository,
@@ -135,7 +149,8 @@ suspend fun GameListItem.toHomeGameUi(
     platformDisplayName: String? = null,
     newThreshold: Instant = Instant.now().minus(NEW_GAME_THRESHOLD_HOURS, ChronoUnit.HOURS)
 ): HomeGameUi {
-    val downloaded = resolveDownloaded(downloadStatus)
+    val localContent = resolveLocalContent(downloadStatus)
+    val downloaded = localContent || playableInPeanuts
     val displayName = platformDisplayName ?: platformSlug
     return HomeGameUi(
         id = id,
@@ -151,8 +166,11 @@ suspend fun GameListItem.toHomeGameUi(
         genre = genre,
         isFavorite = isFavorite,
         isDownloaded = downloaded,
+        playableWithoutFile = !localContent && playableInPeanuts,
+        canRemoveOriginal = localContent && hasRemovableOriginal(playableInPeanuts, localPath),
         isRommGame = rommId != null,
         rommId = rommId,
+        isUserLibrary = source.isUserLibrary,
         canRemoveFromLibrary = canRemoveFromLibrary,
         isSteamGame = steamAppId != null,
         rating = rating,
@@ -184,25 +202,30 @@ suspend fun GameListItem.toLibraryGameUi(
     platformDisplayName: String? = null,
     gradientColors: Pair<Color, Color>? = null,
     emulatorName: String? = null
-): LibraryGameUi = LibraryGameUi(
-    id = id,
-    title = title,
-    sortTitle = sortTitle,
-    platformId = platformId,
-    platformSlug = platformSlug,
-    platformDisplayName = platformDisplayName ?: platformSlug,
-    coverPath = art?.coverPath,
-    boxSpinePath = art?.boxSpinePath?.takeIf { it.startsWith("/") },
-    box3dPath = art?.box3dPath?.takeIf { it.startsWith("/") },
-    gradientColors = gradientColors,
-    source = source,
-    isFavorite = isFavorite,
-    isDownloaded = resolveDownloaded(downloadStatus),
-    isRommGame = isRommGame,
-    canRemoveFromLibrary = canRemoveFromLibrary,
-    isAndroidApp = isAndroidApp,
-    emulatorName = emulatorName,
-    needsInstall = needsAndroidInstall,
-    isHidden = isHidden,
-    listDetails = listDetails
-)
+): LibraryGameUi {
+    val localContent = resolveLocalContent(downloadStatus)
+    return LibraryGameUi(
+        id = id,
+        title = title,
+        sortTitle = sortTitle,
+        platformId = platformId,
+        platformSlug = platformSlug,
+        platformDisplayName = platformDisplayName ?: platformSlug,
+        coverPath = art?.coverPath,
+        boxSpinePath = art?.boxSpinePath?.takeIf { it.startsWith("/") },
+        box3dPath = art?.box3dPath?.takeIf { it.startsWith("/") },
+        gradientColors = gradientColors,
+        source = source,
+        isFavorite = isFavorite,
+        isDownloaded = localContent || playableInPeanuts,
+        playableWithoutFile = !localContent && playableInPeanuts,
+        canRemoveOriginal = localContent && hasRemovableOriginal(playableInPeanuts, localPath),
+        isRommGame = isRommGame,
+        canRemoveFromLibrary = canRemoveFromLibrary,
+        isAndroidApp = isAndroidApp,
+        emulatorName = emulatorName,
+        needsInstall = needsAndroidInstall,
+        isHidden = isHidden,
+        listDetails = listDetails
+    )
+}

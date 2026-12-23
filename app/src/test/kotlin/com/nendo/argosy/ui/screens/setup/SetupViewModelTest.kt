@@ -1,15 +1,31 @@
 package com.nendo.argosy.ui.screens.setup
 
 import android.app.Application
+import androidx.lifecycle.ViewModelStore
 import com.nendo.argosy.DualScreenManager
 import com.nendo.argosy.DualScreenManagerHolder
 import com.nendo.argosy.R
 import com.nendo.argosy.core.input.ActivePad
 import com.nendo.argosy.core.input.ConnectedControllerTracker
 import com.nendo.argosy.core.input.ConnectedPad
+import com.nendo.argosy.core.input.ControllerProfile
 import com.nendo.argosy.core.input.SoundType
+import com.nendo.argosy.data.metadata.IgdbCredentialVerifier
+import com.nendo.argosy.data.metadata.LocalMetadataProgress
+import com.nendo.argosy.data.metadata.LocalMetadataService
 import com.nendo.argosy.data.permissions.PermissionRegistry
 import com.nendo.argosy.data.preferences.ActiveControllerProfiles
+import com.nendo.argosy.data.preferences.BackdropEdgeStyle
+import com.nendo.argosy.data.preferences.BackdropPreset
+import com.nendo.argosy.data.preferences.BackdropVertexIcon
+import com.nendo.argosy.data.preferences.MetadataProviderPreferencesRepository
+import com.nendo.argosy.data.repository.RAWebApiKeyRepository
+import com.nendo.argosy.data.preferences.ControlsPreferences
+import com.nendo.argosy.data.preferences.ControlsPreferencesRepository
+import com.nendo.argosy.data.preferences.DisplayPreferences
+import com.nendo.argosy.data.preferences.DisplayPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferences
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.preferences.UserPreferences
 import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.data.remote.romm.ConnectionState
@@ -37,6 +53,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -59,6 +76,9 @@ class SetupViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val application = mockk<Application>(relaxed = true)
     private val preferences = mockk<UserPreferencesRepository>(relaxed = true)
+    private val syncPreferences = mockk<SyncPreferencesRepository>(relaxed = true)
+    private val displayPreferences = mockk<DisplayPreferencesRepository>(relaxed = true)
+    private val controlsPreferences = mockk<ControlsPreferencesRepository>(relaxed = true)
     private val setupState = mockk<SetupStateRepository>(relaxed = true)
     private val registry = mockk<PermissionRegistry>(relaxed = true)
     private val romM = mockk<RomMRepository>(relaxed = true)
@@ -69,6 +89,11 @@ class SetupViewModelTest {
     private val platformRepository = mockk<PlatformRepository>(relaxed = true)
     private val controllerTracker = mockk<ConnectedControllerTracker>(relaxed = true)
     private val pads = MutableStateFlow<List<ConnectedPad>>(emptyList())
+    private val providerPrefs = mockk<MetadataProviderPreferencesRepository>(relaxed = true)
+    private val verifier = mockk<IgdbCredentialVerifier>(relaxed = true)
+    private val raKeys = mockk<RAWebApiKeyRepository>(relaxed = true)
+    private val metadataService = mockk<LocalMetadataService>(relaxed = true)
+    private val facts = MutableStateFlow(SetupFacts())
 
     private val requiredMet = SetupFacts(
         librarySignedIn = true,
@@ -78,7 +103,7 @@ class SetupViewModelTest {
         notifications = true,
         romFolderPresent = true,
         romFolderConfirmed = true,
-        pagesSeen = setOf("accessibility")
+        pagesSeen = setOf("accessibility", "metadata_providers")
     )
 
     @Before
@@ -87,6 +112,9 @@ class SetupViewModelTest {
         every { certStore.certs } returns MutableStateFlow(emptyList())
         every { clientCertStore.info } returns MutableStateFlow(null)
         every { preferences.userPreferences } returns flowOf(UserPreferences())
+        every { syncPreferences.preferences } returns flowOf(SyncPreferences())
+        every { displayPreferences.preferences } returns flowOf(DisplayPreferences())
+        every { controlsPreferences.preferences } returns flowOf(ControlsPreferences())
         every { coreDownloads.progress } returns MutableStateFlow(CoreDownloadProgress())
         every { coreDownloads.missingCoreIds(any()) } returns emptyList()
         every { registry.snapshot(any()) } returns PermissionSnapshot()
@@ -94,39 +122,54 @@ class SetupViewModelTest {
         every { registry.restrictedSettingsApply() } returns false
         coEvery { romM.getLibrarySummary() } returns RomMResult.Success(3 to 40)
         coEvery { romM.fetchAndStorePlatforms(any()) } returns RomMResult.Success(emptyList())
-        coEvery { setupState.answerSaveSync(any()) } returns true
+        coEvery { setupState.answerSaveSync(any()) } coAnswers {
+            facts.value = facts.value.copy(saveSyncAnswered = true)
+            true
+        }
         every { registry.accessibilityScreen() } returns null
         every { controllerTracker.controllers } returns pads
         every { controllerTracker.activePad } returns MutableStateFlow(ActivePad(controllerId = null, layout = null))
         every { controllerTracker.activeController } returns MutableStateFlow(null)
         every { romM.connectionState } returns connection
+        every { metadataService.progress } returns MutableStateFlow(LocalMetadataProgress(running = false, evaluated = 0, total = 0))
+        coEvery { raKeys.storedKey() } returns null
     }
 
     private val connection = MutableStateFlow<ConnectionState>(ConnectionState.Connected("4.0.0"))
 
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        viewModels.clear()
+        Dispatchers.resetMain()
+    }
 
+    private val viewModels = ViewModelStore()
     private val handoff = SetupHandoff()
 
-    private fun viewModel(facts: SetupFacts): SetupViewModel {
-        every { setupState.facts } returns flowOf(facts)
+    private fun viewModel(initialFacts: SetupFacts): SetupViewModel {
+        facts.value = initialFacts
+        every { setupState.facts } returns facts
         return SetupViewModel(
             application = application,
-            preferencesRepository = preferences,
+            syncPreferencesRepository = syncPreferences,
+            displayPreferencesRepository = displayPreferences,
             setupStateRepository = setupState,
             coreDownloads = coreDownloads,
             signIn = RommSignInDelegate(application, romM, certStore, ClientCertDelegate(clientCertStore)),
             access = SetupAccessDelegate(application, registry, setupState).also { it.ioDispatcher = dispatcher },
-            folders = SetupFoldersDelegate(probe, preferences, setupState).also { it.ioDispatcher = dispatcher },
+            folders = SetupFoldersDelegate(probe, preferences, syncPreferences, setupState).also { it.ioDispatcher = dispatcher },
             platforms = SetupPlatformsDelegate(romM, platformRepository, coreDownloads).also { it.ioDispatcher = dispatcher },
             personalize = SetupPersonalizeDelegate(
                 preferences,
+                displayPreferences,
                 controllerTracker,
-                ActiveControllerProfiles(preferences, controllerTracker)
+                ActiveControllerProfiles(controlsPreferences, controllerTracker)
             ),
+            providers = SetupProvidersDelegate(preferences, providerPrefs, verifier, raKeys)
+                .also { it.ioDispatcher = dispatcher },
+            metadataService = metadataService,
             handoff = handoff
-        )
+        ).also { viewModels.put(it.toString(), it) }
     }
 
     @Test
@@ -240,11 +283,15 @@ class SetupViewModelTest {
     }
 
     @Test
-    fun `a dual-screen device already home goes from save sync straight to screens`() = runTest(dispatcher) {
+    fun `a dual-screen device already home goes from the providers page straight to screens`() = runTest(dispatcher) {
         val vm = viewModel(requiredMet.copy(dualScreenDevice = true, defaultHome = true))
         advanceUntilIdle()
         assertEquals(SetupPage.SAVE_SYNC, vm.currentState().page)
         assertEquals(false, SetupPage.DEFAULT_HOME in vm.currentState().plan)
+
+        vm.tap(SetupTarget.Action(SetupActionId.PRIMARY))
+        advanceUntilIdle()
+        assertEquals(SetupPage.METADATA_PROVIDERS, vm.currentState().page)
 
         vm.tap(SetupTarget.Action(SetupActionId.PRIMARY))
         advanceUntilIdle()
@@ -278,6 +325,7 @@ class SetupViewModelTest {
         assertEquals(SetupTarget.RommSource, focusedTarget(vm.currentState()))
 
         vm.move(SetupMove.DOWN)
+        vm.move(SetupMove.DOWN)
         vm.confirm()
         assertEquals(LibraryView.ADDRESS, vm.currentState().signIn.view)
         assertEquals(SetupTarget.ServerField, focusedTarget(vm.currentState()))
@@ -295,6 +343,7 @@ class SetupViewModelTest {
         val vm = viewModel(SetupFacts())
         advanceUntilIdle()
         vm.confirm()
+        vm.move(SetupMove.DOWN)
         vm.move(SetupMove.DOWN)
         vm.confirm()
 
@@ -334,8 +383,8 @@ class SetupViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { setupState.answerSaveSync(false) }
-        coVerify(exactly = 0) { preferences.setSaveSyncEnabled(any()) }
-        assertEquals(SetupPage.CONTROLLER, vm.currentState().page)
+        coVerify(exactly = 0) { syncPreferences.setSaveSyncEnabled(any()) }
+        assertEquals(SetupPage.METADATA_PROVIDERS, vm.currentState().page)
     }
 
     @Test
@@ -359,7 +408,9 @@ class SetupViewModelTest {
 
     @Test
     fun `skip customization jumps to done and marks all three pages seen`() = runTest(dispatcher) {
-        val vm = viewModel(requiredMet.copy(saveSyncAnswered = true, pagesSeen = setOf("accessibility", "controller")))
+        val vm = viewModel(
+            requiredMet.copy(saveSyncAnswered = true, pagesSeen = setOf("accessibility", "metadata_providers", "controller"))
+        )
         advanceUntilIdle()
         assertEquals(SetupPage.THEME, vm.currentState().page)
 
@@ -398,6 +449,62 @@ class SetupViewModelTest {
     }
 
     @Test
+    fun `the controller page walks from the layouts through the button icons to next and back`() = runTest(dispatcher) {
+        pads.value = listOf(mockk(relaxed = true))
+        val vm = viewModel(requiredMet.copy(saveSyncAnswered = true))
+        advanceUntilIdle()
+        assertEquals(SetupTarget.ControllerLayoutChoice(false), focusedTarget(vm.currentState()))
+
+        vm.move(SetupMove.DOWN)
+        assertEquals(SetupTarget.ButtonIcons, focusedTarget(vm.currentState()))
+        vm.move(SetupMove.DOWN)
+        assertEquals(SetupTarget.Action(SetupActionId.PRIMARY), focusedTarget(vm.currentState()))
+        vm.move(SetupMove.UP)
+        assertEquals(SetupTarget.ButtonIcons, focusedTarget(vm.currentState()))
+        vm.move(SetupMove.UP)
+        assertEquals(SetupTarget.ControllerLayoutChoice(false), focusedTarget(vm.currentState()))
+    }
+
+    @Test
+    fun `right on the button icons picks letters and left at the first stops`() = runTest(dispatcher) {
+        pads.value = listOf(mockk(relaxed = true))
+        val edit = slot<(ControllerProfile) -> ControllerProfile>()
+        coEvery { controlsPreferences.editControllerProfile(any(), capture(edit)) } returns Unit
+        val vm = viewModel(requiredMet.copy(saveSyncAnswered = true))
+        advanceUntilIdle()
+        vm.move(SetupMove.DOWN)
+
+        assertEquals(SoundType.BOUNDARY, vm.move(SetupMove.LEFT).soundOverride)
+        vm.move(SetupMove.RIGHT)
+        advanceUntilIdle()
+
+        assertEquals(ControllerProfile.ICONS_LETTERS, edit.captured(ControllerProfile()).buttonIcons)
+    }
+
+    @Test
+    fun `the theme page opens its backdrop on Cover Glow and writes each choice`() = runTest(dispatcher) {
+        val vm = viewModel(
+            requiredMet.copy(saveSyncAnswered = true, pagesSeen = setOf("accessibility", "metadata_providers", "controller"))
+        )
+        advanceUntilIdle()
+        assertEquals(BackdropPreset.COVER_GLOW, vm.currentState().look.backdropChoice)
+        vm.move(SetupMove.DOWN)
+        vm.move(SetupMove.DOWN)
+        assertEquals(SetupTarget.Backdrop, focusedTarget(vm.currentState()))
+
+        vm.move(SetupMove.RIGHT)
+        advanceUntilIdle()
+        coVerify(exactly = 1) {
+            displayPreferences.setBackdropPreset(BackdropPreset.DOTS, BackdropEdgeStyle.NONE, BackdropVertexIcon.NONE)
+        }
+        coVerify(exactly = 1) { displayPreferences.setBackdropEnabled(true) }
+
+        vm.setBackdrop(null)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { displayPreferences.setBackdropEnabled(false) }
+    }
+
+    @Test
     fun `declining home on a dual-screen device records it and skips screens`() = runTest(dispatcher) {
         val dual = requiredMet.copy(saveSyncAnswered = true, dualScreenDevice = true)
         val vm = viewModel(dual)
@@ -408,7 +515,7 @@ class SetupViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { setupState.declineDefaultHome() }
-        coVerify(exactly = 0) { preferences.setDualScreenEnabled(any()) }
+        coVerify(exactly = 0) { displayPreferences.setDualScreenEnabled(any()) }
         assertEquals(SetupPage.CONTROLLER, vm.currentState().page)
         assertEquals(false, SetupPage.SCREENS in vm.currentState().plan)
     }
@@ -450,7 +557,92 @@ class SetupViewModelTest {
         vm.startPress()
         advanceUntilIdle()
         coVerify(exactly = 1) { setupState.answerSaveSync(true) }
-        assertEquals(SetupPage.CONTROLLER, vm.currentState().page)
+        assertEquals(SetupPage.METADATA_PROVIDERS, vm.currentState().page)
+    }
+
+    private val localRequiredMet: SetupFacts get() = requiredMet.copy(
+        librarySignedIn = false,
+        librarySourceConfirmed = false,
+        libraryLocal = true
+    )
+
+    @Test
+    fun `choosing games on this device records it and moves on to permissions`() = runTest(dispatcher) {
+        val vm = viewModel(SetupFacts())
+        advanceUntilIdle()
+        vm.confirm()
+        vm.move(SetupMove.DOWN)
+        assertEquals(SetupTarget.LocalSource, focusedTarget(vm.currentState()))
+
+        vm.confirm()
+        assertEquals(LibraryChoice.LOCAL, vm.currentState().libraryChoice)
+        vm.move(SetupMove.DOWN)
+        vm.confirm()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { setupState.confirmLocalLibrary() }
+        coVerify(exactly = 0) { setupState.confirmLibrarySource() }
+        assertEquals(SetupPage.PERMISSIONS, vm.currentState().page)
+        assertFalse(SetupPage.SAVE_SYNC in vm.currentState().plan)
+    }
+
+    @Test
+    fun `next on an empty providers page moves on without checking anything`() = runTest(dispatcher) {
+        val vm = viewModel(localRequiredMet.copy(romFolderConfirmed = false, pagesSeen = emptySet()))
+        advanceUntilIdle()
+        assertEquals(SetupPage.FOLDERS, vm.currentState().page)
+        vm.back()
+        assertEquals(SetupPage.METADATA_PROVIDERS, vm.currentState().page)
+
+        vm.tap(SetupTarget.Action(SetupActionId.PRIMARY))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { verifier.verify(any(), any()) }
+        coVerify(exactly = 0) { raKeys.validateAndSave(any()) }
+        assertEquals(SetupPage.FOLDERS, vm.currentState().page)
+    }
+
+    @Test
+    fun `an IGDB client id without a secret keeps the providers page open`() = runTest(dispatcher) {
+        val vm = viewModel(localRequiredMet.copy(romFolderConfirmed = false))
+        advanceUntilIdle()
+        vm.back()
+        assertEquals(SetupPage.METADATA_PROVIDERS, vm.currentState().page)
+
+        vm.setProviderValue(ProviderField.IGDB_CLIENT_ID, "client")
+        vm.tap(SetupTarget.Action(SetupActionId.PRIMARY))
+        advanceUntilIdle()
+
+        assertEquals(ProvidersError.IGDB_INCOMPLETE, vm.currentState().providers.error)
+        assertEquals(SetupPage.METADATA_PROVIDERS, vm.currentState().page)
+    }
+
+    @Test
+    fun `leaving the folder page on the local path starts the scan of that folder`() = runTest(dispatcher) {
+        every { probe.internalRomPath() } returns "/roms"
+        every { probe.prepareWritable(any()) } returns true
+        val vm = viewModel(localRequiredMet.copy(romFolderConfirmed = false))
+        advanceUntilIdle()
+        assertEquals(SetupPage.FOLDERS, vm.currentState().page)
+
+        vm.tap(SetupTarget.Action(SetupActionId.PRIMARY))
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { metadataService.scanAndEnrich("/roms") }
+    }
+
+    @Test
+    fun `leaving the folder page on the RomM path starts no scan`() = runTest(dispatcher) {
+        every { probe.internalRomPath() } returns "/roms"
+        every { probe.prepareWritable(any()) } returns true
+        val vm = viewModel(requiredMet.copy(romFolderConfirmed = false))
+        advanceUntilIdle()
+        assertEquals(SetupPage.FOLDERS, vm.currentState().page)
+
+        vm.tap(SetupTarget.Action(SetupActionId.PRIMARY))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { metadataService.scanAndEnrich(any()) }
     }
 
     @Test
@@ -467,6 +659,10 @@ class SetupViewModelTest {
         assertEquals(SetupPage.BUTTON_CHECK, vm.currentState().page)
 
         vm.startPress()
+        advanceUntilIdle()
+        assertEquals(SetupPage.CONTROLS, vm.currentState().page)
+
+        vm.tap(SetupTarget.Action(SetupActionId.PRIMARY))
         advanceUntilIdle()
         assertEquals(SetupPage.THEME, vm.currentState().page)
     }
@@ -501,6 +697,8 @@ class SetupViewModelTest {
         DualScreenManagerHolder.instance = manager
         try {
             val vm = viewModel(requiredMet.copy(dualScreenDevice = true, defaultHome = true))
+            advanceUntilIdle()
+            vm.tap(SetupTarget.Action(SetupActionId.PRIMARY))
             advanceUntilIdle()
             vm.tap(SetupTarget.Action(SetupActionId.PRIMARY))
             advanceUntilIdle()

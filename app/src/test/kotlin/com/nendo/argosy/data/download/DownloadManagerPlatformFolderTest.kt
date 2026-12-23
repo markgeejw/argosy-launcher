@@ -9,8 +9,10 @@ import com.nendo.argosy.data.local.entity.PlatformEntity
 import com.nendo.argosy.data.model.FileOrigin
 import com.nendo.argosy.data.model.GameSource
 import com.nendo.argosy.data.platform.PlatformFolderResolver
-import com.nendo.argosy.data.preferences.UserPreferences
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.DisplayPreferences
+import com.nendo.argosy.data.preferences.DisplayPreferencesRepository
+import com.nendo.argosy.data.preferences.StoragePreferences
+import com.nendo.argosy.data.preferences.StoragePreferencesRepository
 import com.nendo.argosy.data.remote.romm.ConnectionState
 import com.nendo.argosy.data.remote.romm.RomMRepository
 import io.mockk.coEvery
@@ -70,10 +72,12 @@ class DownloadManagerPlatformFolderTest {
         val romMRepository = mockk<RomMRepository>(relaxed = true)
         every { romMRepository.isConnected() } returns false
         every { romMRepository.connectionState } returns MutableStateFlow(ConnectionState.Disconnected)
-        val preferences = mockk<UserPreferencesRepository>(relaxed = true)
-        every { preferences.userPreferences } returns flowOf(
-            UserPreferences(autoStartDownloads = false, romStoragePath = storageRoot.absolutePath)
+        val preferences = mockk<StoragePreferencesRepository>(relaxed = true)
+        every { preferences.preferences } returns flowOf(
+            StoragePreferences(autoStartDownloads = false, romStoragePath = storageRoot.absolutePath)
         )
+        val displayPreferences = mockk<DisplayPreferencesRepository>(relaxed = true)
+        every { displayPreferences.preferences } returns flowOf(DisplayPreferences())
 
         manager = DownloadManager(
             gameDao = gameDao,
@@ -82,7 +86,8 @@ class DownloadManagerPlatformFolderTest {
             downloadQueueDao = downloadQueueDao,
             platformDao = platformDao,
             romMRepository = romMRepository,
-            preferencesRepository = preferences,
+            storagePreferencesRepository = preferences,
+            displayPreferencesRepository = displayPreferences,
             soundManager = mockk(relaxed = true),
             m3uManager = mockk(relaxed = true),
             thermalManager = dagger.Lazy { mockk(relaxed = true) },
@@ -109,21 +114,24 @@ class DownloadManagerPlatformFolderTest {
     fun `a game on the overridden platform downloads into the override`() = runTest {
         enqueue(PACKAGE_GAME)
 
-        assertEquals(packagesFolder, File(inserted.captured.tempFilePath!!).parentFile)
+        assertEquals(PACKAGE_GAME, inserted.captured.gameId)
+        assertEquals(packagesFolder, manager.getDownloadPath(PACKAGE_GAME, "ps3", "game.pkg")?.parentFile)
     }
 
     @Test
     fun `a game on the same-slug platform without an override downloads into the slug folder`() = runTest {
         enqueue(DISC_GAME)
 
-        assertEquals(File(storageRoot, "ps3"), File(inserted.captured.tempFilePath!!).parentFile)
+        assertEquals(DISC_GAME, inserted.captured.gameId)
+        assertEquals(File(storageRoot, "ps3"), manager.getDownloadPath(DISC_GAME, "ps3", "game.pkg")?.parentFile)
     }
 
     @Test
     fun `a game with no platform row downloads into the slug folder`() = runTest {
         enqueue(ORPHAN_GAME)
 
-        assertEquals(File(storageRoot, "ps3"), File(inserted.captured.tempFilePath!!).parentFile)
+        assertEquals(ORPHAN_GAME, inserted.captured.gameId)
+        assertEquals(File(storageRoot, "ps3"), manager.getDownloadPath(ORPHAN_GAME, "ps3", "game.pkg")?.parentFile)
     }
 
     private suspend fun enqueue(gameId: Long) = manager.enqueueDownload(

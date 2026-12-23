@@ -5,37 +5,39 @@ import com.nendo.argosy.R
 import com.nendo.argosy.data.local.entity.PageAudioKind
 import com.nendo.argosy.data.local.entity.PageBackgroundKind
 import com.nendo.argosy.data.repository.HomeTileRepository
+import com.nendo.argosy.domain.model.CustomGridConfig
 import com.nendo.argosy.domain.model.CustomGridLayout
 import com.nendo.argosy.domain.model.CustomGridShape
 import com.nendo.argosy.domain.model.FeatureTileKind
 import com.nendo.argosy.domain.model.FolderAppearance
-import com.nendo.argosy.domain.model.FolderBackdropStyle
-import com.nendo.argosy.domain.model.FolderCoverStyle
 import com.nendo.argosy.domain.model.FolderMemberSize
 import com.nendo.argosy.domain.model.GridCell
 import com.nendo.argosy.domain.model.HomeGridKind
 import com.nendo.argosy.domain.model.HomeScrollAxis
 import com.nendo.argosy.domain.model.HomeTile
 import com.nendo.argosy.domain.model.HomeTileTargetRef
-import com.nendo.argosy.domain.model.LibraryLinkFilters
 import com.nendo.argosy.domain.model.SCROLL_AXIS_BOUND
-import com.nendo.argosy.domain.model.TileCoverScale
+import com.nendo.argosy.domain.model.TileImageSource
 import com.nendo.argosy.domain.model.TilePlacement
 import com.nendo.argosy.domain.model.TileRect
-import com.nendo.argosy.domain.model.acceptsCustomCover
 import com.nendo.argosy.domain.model.customCover
 import com.nendo.argosy.domain.model.folderMembers
 import com.nendo.argosy.domain.model.gridKindFor
 import com.nendo.argosy.domain.model.isDecor
+import com.nendo.argosy.domain.model.measureFillRows
+import com.nendo.argosy.domain.model.mergeTargetFor
+import com.nendo.argosy.domain.model.newSectionStart as sectionStartAtCursor
 import com.nendo.argosy.domain.model.placeScrollTiles
 import com.nendo.argosy.domain.model.placeTiles
+import com.nendo.argosy.domain.model.sectionHolding
+import com.nendo.argosy.domain.model.sectionLines
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 
 /**
  * Whether a tile of this target draws a game's cover, and so can choose how that cover sits in
  * its cell. A random or continue tile shows whichever game it currently resolves to.
  */
-private fun HomeTileTargetRef.showsGameCover(): Boolean = when (this) {
+internal fun HomeTileTargetRef.showsGameCover(): Boolean = when (this) {
     is HomeTileTargetRef.Game -> true
     is HomeTileTargetRef.Feature -> kind != FeatureTileKind.RA_SUMMARY
     is HomeTileTargetRef.Folder -> true
@@ -43,79 +45,26 @@ private fun HomeTileTargetRef.showsGameCover(): Boolean = when (this) {
     else -> false
 }
 
-enum class CustomTileMenuAction {
-    ARRANGE,
-    RECURATE,
-    FIT_COVER,
-    CROP_COVER,
-    SHOW_NAME,
-    HIDE_NAME,
-    COVER_PICTURE,
-    DEFAULT_COVER,
-    EDIT_FILTERS,
-    EDIT_TILE,
-    BROWSE_ACHIEVEMENTS,
-    MOVE_TO_FOLDER,
-    RENAME_FOLDER,
-    FOLDER_APPEARANCE,
-    STICKER_OUTLINE_ON,
-    STICKER_OUTLINE_OFF,
-    STICKER_OUTLINE_WIDTH,
-    STICKER_OUTLINE_COLOR,
-    REMOVE,
-    START_GAME_QUEUE,
-    SET_FOCUS_GAME,
-    ADVANCE_FOCUS_GAME,
-    HIDDEN_TILES,
-    EDIT_DECOR,
-    FINISH_DECOR,
-    PAGE_BACKDROP,
-    PAGE_MUSIC,
-    DELETE_PAGE;
-
-    @get:StringRes
-    val labelRes: Int
-        get() = when (this) {
-            ARRANGE -> R.string.custom_tile_menu_action_arrange
-            RECURATE -> R.string.custom_tile_menu_action_recurate
-            FIT_COVER -> R.string.custom_tile_menu_action_fit_cover
-            CROP_COVER -> R.string.custom_tile_menu_action_crop_cover
-            SHOW_NAME -> R.string.custom_tile_menu_action_show_name
-            HIDE_NAME -> R.string.custom_tile_menu_action_hide_name
-            COVER_PICTURE -> R.string.custom_tile_menu_action_cover_picture
-            DEFAULT_COVER -> R.string.custom_tile_menu_action_default_cover
-            EDIT_FILTERS -> R.string.custom_tile_menu_action_edit_filters
-            EDIT_TILE -> R.string.custom_tile_menu_action_edit_tile
-            BROWSE_ACHIEVEMENTS -> R.string.custom_tile_menu_action_browse_achievements
-            MOVE_TO_FOLDER -> R.string.custom_tile_menu_action_move_to_folder
-            RENAME_FOLDER -> R.string.custom_tile_menu_action_rename_folder
-            FOLDER_APPEARANCE -> R.string.custom_tile_menu_action_folder_appearance
-            STICKER_OUTLINE_ON -> R.string.custom_tile_menu_action_sticker_outline_on
-            STICKER_OUTLINE_OFF -> R.string.custom_tile_menu_action_sticker_outline_off
-            STICKER_OUTLINE_WIDTH -> R.string.custom_tile_menu_action_sticker_outline_width
-            STICKER_OUTLINE_COLOR -> R.string.custom_tile_menu_action_sticker_outline_color
-            REMOVE -> R.string.custom_tile_menu_action_remove
-            START_GAME_QUEUE -> R.string.custom_tile_menu_action_start_game_queue
-            SET_FOCUS_GAME -> R.string.custom_tile_menu_action_set_focus_game
-            ADVANCE_FOCUS_GAME -> R.string.custom_tile_menu_action_advance_focus_game
-            HIDDEN_TILES -> R.string.custom_tile_menu_action_hidden_tiles
-            EDIT_DECOR -> R.string.custom_tile_menu_action_edit_decor
-            FINISH_DECOR -> R.string.custom_tile_menu_action_finish_decor
-            PAGE_BACKDROP -> R.string.custom_tile_menu_action_page_backdrop
-            PAGE_MUSIC -> R.string.custom_tile_menu_action_page_music
-            DELETE_PAGE -> R.string.custom_tile_menu_action_delete_page
-        }
-}
+/**
+ * The tile menu's own rows. [OPEN_ALL] opens the full list behind a card-stack row and is first;
+ * [EDIT_HOME] is always last.
+ */
+enum class CustomTileMenuAction { OPEN_ALL, EDIT_HOME }
 
 /**
  * A folder opened over the grid. [autoMembers] holds an auto-folder's matching games as tiles, and is
  * null for a hand-filled folder, whose members are read from the grid's own tiles.
+ *
+ * [heldMemberId] is the member lifted in edit mode, and [draftOrder] the member ids in the order the
+ * lift has moved them to; both are null while nothing is lifted.
  */
 data class FolderOverlayState(
     val folderId: Long,
     val focusIndex: Int = 0,
     val autoMembers: List<HomeTile>? = null,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val heldMemberId: Long? = null,
+    val draftOrder: List<Long>? = null
 )
 
 /**
@@ -125,14 +74,11 @@ data class FolderOverlayState(
 data class FolderChooserState(val tileId: Long, val focusIndex: Int = 0)
 
 /**
- * Naming a folder. [folderId] null places a new folder holding [rule] on the cursor's cell, then
- * moves [moveTileId] into it when one is waiting.
+ * Renaming the folder [folderId], starting from [initialName].
  */
 data class FolderNamingState(
-    val folderId: Long?,
-    val initialName: String,
-    val rule: LibraryLinkFilters? = null,
-    val moveTileId: Long? = null
+    val folderId: Long,
+    val initialName: String
 )
 
 /**
@@ -142,35 +88,15 @@ enum class DecorKind { IMAGE, STICKER }
 
 /**
  * Where a picture chosen through the decoration chooser lands: a new image or sticker tile on the
- * cursor's cell, one of a folder's two pictures, or the cover of a collection or library link tile.
+ * cursor's cell, one of a folder's two pictures, the cover of a collection or library link tile, or
+ * the picture an image or sticker tile already on the grid shows.
  */
 sealed interface PicturePurpose {
     data class Decor(val kind: DecorKind) : PicturePurpose
     data class FolderCover(val folderId: Long) : PicturePurpose
     data class FolderBackdrop(val folderId: Long) : PicturePurpose
     data class TileCover(val tileId: Long) : PicturePurpose
-}
-
-enum class FolderAppearanceRow {
-    COVER,
-    COVER_PICTURE,
-    COVER_OUTLINE,
-    SHOW_NAME,
-    BACKDROP,
-    BACKDROP_PICTURE,
-    ACCENT,
-    MEMBER_SIZE
-}
-
-fun folderAppearanceRows(appearance: FolderAppearance): List<FolderAppearanceRow> = buildList {
-    add(FolderAppearanceRow.COVER)
-    if (appearance.cover != FolderCoverStyle.MOSAIC) add(FolderAppearanceRow.COVER_PICTURE)
-    if (appearance.cover == FolderCoverStyle.STICKER) add(FolderAppearanceRow.COVER_OUTLINE)
-    add(FolderAppearanceRow.SHOW_NAME)
-    add(FolderAppearanceRow.BACKDROP)
-    if (appearance.backdrop == FolderBackdropStyle.IMAGE) add(FolderAppearanceRow.BACKDROP_PICTURE)
-    add(FolderAppearanceRow.ACCENT)
-    add(FolderAppearanceRow.MEMBER_SIZE)
+    data class DecorPicture(val tileId: Long) : PicturePurpose
 }
 
 val FolderMemberSize.columns: Int
@@ -179,8 +105,6 @@ val FolderMemberSize.columns: Int
         FolderMemberSize.MEDIUM -> ComponentDefaults.CustomGrid.folderColumns
         FolderMemberSize.LARGE -> ComponentDefaults.CustomGrid.folderColumnsLarge
     }
-
-data class FolderAppearanceEditor(val folderId: Long, val focusIndex: Int = 0)
 
 /**
  * Which of a page's two decorations is being chosen. Both are picked the same way, so they share a
@@ -202,29 +126,38 @@ sealed interface PageChooserAction {
     data class UseFocusGame(val gameId: Long) : PageChooserAction
     data object UseTileAudio : PageChooserAction
     data object UseLauncherMusic : PageChooserAction
+    data object UseSilence : PageChooserAction
     data object ClearBackdrop : PageChooserAction
+    data object UseCoverGlow : PageChooserAction
+    data object UseBackdropForAllPages : PageChooserAction
+    data object UseDefaultBackdrop : PageChooserAction
+    data object ClearDefaultBackdrop : PageChooserAction
     data class UseDecorArt(val slot: com.nendo.argosy.domain.model.TileArtSlot) : PageChooserAction
 }
 
 /**
- * A row in the page chooser. A header labels the group beneath it and is skipped by the cursor, so
- * a long list reads as sections rather than one run of rows.
+ * A row in the page chooser. A header labels the group beneath it and is skipped by the cursor.
+ * [themeLabel] and [themeSubtitle] replace [label] and [subtitle] while the theme draws a backdrop.
  */
 data class PageChooserEntry(
     val label: String,
     val subtitle: String? = null,
     val previewPath: String? = null,
     val isHeader: Boolean = false,
-    val action: PageChooserAction? = null
+    val action: PageChooserAction? = null,
+    val themeLabel: String? = null,
+    val themeSubtitle: String? = null
 )
 
 /**
  * Choosing what a page shows or plays. [gameId] is set once a game has been opened, which is what
- * tells Back whether to leave the chooser or step back to the list of games.
+ * tells Back whether to leave the chooser or step back to the list of games. [sectionStart] names
+ * the section of a scrolling grid the choice lands on, and is null on a paged grid.
  */
 data class PageChooserState(
     val kind: PageChooserKind,
     val page: Int,
+    val sectionStart: Int? = null,
     val entries: List<PageChooserEntry> = emptyList(),
     val focusIndex: Int = 0,
     val query: String = "",
@@ -265,22 +198,83 @@ data class PageChooserState(
 /**
  * What a page shows behind its tiles and what it does about sound. Held per page rather than per
  * position, so an arrangement keeps its look when the pages around it move.
+ *
+ * [blurPercent] null draws the default page blur; [dimPercent] null draws no dim.
  */
 data class GridPageSettings(
     val backgroundKind: PageBackgroundKind = PageBackgroundKind.NONE,
     val backgroundPath: String? = null,
     val backgroundGameId: Long? = null,
     val audioKind: PageAudioKind = PageAudioKind.GLOBAL,
-    val audioPath: String? = null
+    val audioPath: String? = null,
+    val blurPercent: Int? = null,
+    val dimPercent: Int? = null
 ) {
     val hasBackground: Boolean
         get() = backgroundKind != PageBackgroundKind.NONE && backgroundPath != null
+
+    val dimAlpha: Float
+        get() = (dimPercent ?: 0).coerceIn(0, PAGE_LOOK_PERCENT_MAX) / PAGE_LOOK_PERCENT_MAX.toFloat()
+
+    val backdropBlurPercent: Int
+        get() = blurPercent ?: ComponentDefaults.Background.blur
 
     /**
      * Whether the launcher's own music should stand aside while this page is shown.
      */
     val silencesGlobalAudio: Boolean
         get() = audioKind != PageAudioKind.GLOBAL
+}
+
+const val PAGE_LOOK_PERCENT_MAX = 100
+
+/**
+ * The backdrop every page and section without one of its own shows, with its blur and dim. One per
+ * account, shared by the paged and scrolling grids; it carries no sound.
+ */
+data class GridBackdrop(
+    val kind: PageBackgroundKind,
+    val path: String? = null,
+    val gameId: Long? = null,
+    val blurPercent: Int? = null,
+    val dimPercent: Int? = null
+)
+
+fun GridPageSettings.toBackdrop(): GridBackdrop = GridBackdrop(
+    kind = backgroundKind,
+    path = backgroundPath,
+    gameId = backgroundGameId,
+    blurPercent = blurPercent,
+    dimPercent = dimPercent
+)
+
+/**
+ * The look drawn for these settings. A page or section with a backdrop of its own keeps its own
+ * backdrop, blur and dim; one with none takes all three from [default]. Sound is never replaced.
+ */
+fun GridPageSettings.withDefaultBackdrop(default: GridBackdrop?): GridPageSettings {
+    if (backgroundKind != PageBackgroundKind.NONE || default == null) return this
+    return copy(
+        backgroundKind = default.kind,
+        backgroundPath = default.path,
+        backgroundGameId = default.gameId,
+        blurPercent = default.blurPercent,
+        dimPercent = default.dimPercent
+    )
+}
+
+/**
+ * The rows closing the backdrop chooser for a page or section holding [own], given the shared
+ * [default]: no backdrop while nothing is shared, sharing a backdrop the page owns that is not
+ * already the shared one, returning a page with its own backdrop to the shared one, and removing
+ * the shared one.
+ */
+fun sharedBackdropActions(own: GridPageSettings, default: GridBackdrop?): List<PageChooserAction> = buildList {
+    val ownsBackdrop = own.backgroundKind != PageBackgroundKind.NONE
+    if (default == null) add(PageChooserAction.ClearBackdrop)
+    if (ownsBackdrop && own.toBackdrop() != default) add(PageChooserAction.UseBackdropForAllPages)
+    if (ownsBackdrop && default != null) add(PageChooserAction.UseDefaultBackdrop)
+    if (default != null) add(PageChooserAction.ClearDefaultBackdrop)
 }
 
 /**
@@ -297,14 +291,17 @@ enum class TileEditMode { NONE, MOVE, RESIZE }
 enum class TilePickerPurpose { PLACE, TRACK_RA_GAME }
 
 /**
- * The little the grid has to know about the RetroAchievements tile's content to route a press:
- * whether anyone is signed in, whether the tile follows one game, and how many badges a browse can
- * step through. The content itself stays on the surface's own state.
+ * The little the grid has to know about one RetroAchievements tile's content to route a press and
+ * name it on the editor's card. [gameTitle], [earned] and [total] describe a followed game;
+ * [latestUnlockGame] is the game of the newest unlock, which a press on the account tile opens.
  */
 data class RaTileStatus(
     val signedIn: Boolean = false,
     val tracksGame: Boolean = false,
-    val browseCount: Int = 0
+    val gameTitle: String? = null,
+    val earned: Int = 0,
+    val total: Int = 0,
+    val latestUnlockGame: String? = null
 )
 
 /**
@@ -323,6 +320,10 @@ data class CustomGridState(
     val editMode: TileEditMode = TileEditMode.NONE,
     val editingTileId: Long? = null,
     val editingRect: TileRect? = null,
+    /**
+     * The lifted tile's fill-row flag while it is held, or null to keep the stored one.
+     */
+    val editingFillRow: Boolean? = null,
     val editingPage: Int? = null,
     val pendingPage: Int? = null,
     val autoFit: Boolean = true,
@@ -349,6 +350,12 @@ data class CustomGridState(
     val pickerFocusIndex: Int = 0,
     val pickerEntries: List<TilePickerEntry> = emptyList(),
     val pickerPurpose: TilePickerPurpose = TilePickerPurpose.PLACE,
+    val pickerTabsFocused: Boolean = false,
+    /**
+     * The tile a game named in the picker is given to, or null when the pick places a new tile.
+     */
+    val pickerTileId: Long? = null,
+    val filterPicker: FilterPickerState? = null,
     val mediaAvailable: Boolean = false,
     val supportsLocalVideo: Boolean = false,
     /**
@@ -357,7 +364,11 @@ data class CustomGridState(
      */
     val supportsRaTileSetup: Boolean = false,
     val supportsFolderRules: Boolean = false,
-    val raTile: RaTileStatus = RaTileStatus(),
+    /**
+     * Each RetroAchievements tile's status, keyed by tile id. A tile with no entry reads as signed
+     * out.
+     */
+    val raTiles: Map<Long, RaTileStatus> = emptyMap(),
     /**
      * The tile currently holding the d-pad, or null. An engaged tile plays with sound and takes
      * the directional keys for its own transport; Menu and system Back are never taken, so there
@@ -371,10 +382,19 @@ data class CustomGridState(
      */
     val engagedSeekTicks: Int = 0,
     /**
-     * Which badge an engaged RetroAchievements tile has under the cursor, as a position in its
-     * browse list. Meaningless for a playing tile, which has a clock rather than a list.
+     * The card on top of an engaged stack tile.
      */
     val engagedIndex: Int = 0,
+    /**
+     * How many games each stack tile holds, library link or collection, keyed by tile id. A tile
+     * absent here or at zero has no stack and draws its summary.
+     */
+    val libraryStackSizes: Map<Long, Int> = emptyMap(),
+    /**
+     * The card each stack tile was last left on, keyed by tile id. Held for as long as this
+     * screen is, and never stored.
+     */
+    val libraryStackPositions: Map<Long, Int> = emptyMap(),
     /**
      * Local files the media tiles on this page resolve to, keyed by tile id. Only tiles with an
      * entry here can preview; everything else draws its poster.
@@ -392,50 +412,77 @@ data class CustomGridState(
      * given either and draws the launcher's own background and music.
      */
     val pageSettings: Map<Int, GridPageSettings> = emptyMap(),
+    /**
+     * Per-section look and sound of the scrolling grid, keyed by the line along the scroll axis each
+     * section starts on. A section runs to the next section's start.
+     */
+    val sectionSettings: Map<Int, GridPageSettings> = emptyMap(),
+    /**
+     * The backdrop shown by every page and section without one of its own, or null when none is
+     * shared.
+     */
+    val defaultBackdrop: GridBackdrop? = null,
+    /**
+     * The section whose music a scrolling grid is playing, which trails [currentSectionStart].
+     */
+    val heardSectionStart: Int? = null,
     val pendingBackgroundPage: Int? = null,
+    val pendingBackgroundSection: Int? = null,
     val pageChooser: PageChooserState? = null,
     val mediaSetup: MediaTileSetup? = null,
-    val featureSetup: FeatureTileSetup? = null,
     val showFileBrowser: Boolean = false,
     val pendingAdd: TilePickerEntry? = null,
     val pendingAddFocusIndex: Int = 0,
     val scrollAxis: HomeScrollAxis? = null,
+    val gridConfig: CustomGridConfig = CustomGridConfig(),
     val folderOverlay: FolderOverlayState? = null,
     val folderChooser: FolderChooserState? = null,
     val folderNaming: FolderNamingState? = null,
-    /**
-     * Whether image and sticker tiles take the cursor. Outside this mode, and outside arranging a
-     * tile, the cursor steps over them and a tap on one does nothing.
-     */
-    val decorEditing: Boolean = false,
     val pendingPicture: PicturePurpose? = null,
-    val folderAppearance: FolderAppearanceEditor? = null
+    /**
+     * The edit mode, or null outside it. Image and sticker tiles take the cursor only while it is on.
+     */
+    val editor: GridEditorState? = null
 ) {
 
-    val appearanceFolder: HomeTile?
-        get() = folderAppearance?.let { editor -> tiles.firstOrNull { it.id == editor.folderId } }
+    /**
+     * Whether edit mode has zoomed into an opened hand folder, editing its members.
+     */
+    val isFolderZoomed: Boolean
+        get() = editor?.level == EditorLevel.FOLDER && folderOverlay != null
 
-    val appearanceOfEditedFolder: FolderAppearance
-        get() = (appearanceFolder?.target as? HomeTileTargetRef.Folder)?.appearance ?: FolderAppearance()
+    val isHoldingMember: Boolean
+        get() = folderOverlay?.heldMemberId != null
 
-    val appearanceRows: List<FolderAppearanceRow>
-        get() = if (folderAppearance == null) emptyList() else folderAppearanceRows(appearanceOfEditedFolder)
-
-    val focusedAppearanceRow: FolderAppearanceRow?
-        get() = folderAppearance?.let { appearanceRows.getOrNull(it.focusIndex) }
+    val editedTile: HomeTile?
+        get() = if (editor?.level == EditorLevel.FOLDER) focusedFolderMember else focusedTile
 
     /**
-     * Whether the appearance panel is what input reaches. It stands aside while its own picture is
-     * being chosen, and comes back once the chooser or file browser closes.
+     * The folder a lifted tile would be filed into if dropped now: a folder under the cursor, once the
+     * lift has moved the tile off where it was picked up. Null for a lifted folder or decoration, which
+     * never go inside one.
      */
-    val isFolderAppearanceShown: Boolean
-        get() = appearanceFolder != null && pageChooser == null && !showFileBrowser
+    val dropFolder: HomeTile?
+        get() {
+            if (!isEditing) return null
+            val heldId = editingTileId ?: return null
+            val stored = tiles.firstOrNull { it.id == heldId } ?: return null
+            if (stored.target is HomeTileTargetRef.Folder || stored.target.isDecor) return null
+            val draft = editingRect ?: return null
+            val moved = draft.columnIndex != stored.rect.columnIndex ||
+                draft.rowIndex != stored.rect.rowIndex ||
+                (editingPage ?: stored.pageIndex) != stored.pageIndex
+            if (!moved) return null
+            return tilesOnPage(page).firstOrNull {
+                it.id != heldId && it.target is HomeTileTargetRef.Folder && it.rect.covers(cell.columnIndex, cell.rowIndex)
+            }
+        }
 
     val openFolderAppearance: FolderAppearance
         get() = (openFolder?.target as? HomeTileTargetRef.Folder)?.appearance ?: FolderAppearance()
 
     val decorFocusable: Boolean
-        get() = decorEditing || isEditing
+        get() = isEditMode
 
     fun isFocusable(tile: HomeTile): Boolean = decorFocusable || !tile.target.isDecor
 
@@ -454,7 +501,10 @@ data class CustomGridState(
     val openFolderMembers: List<HomeTile>
         get() {
             val overlay = folderOverlay ?: return emptyList()
-            return overlay.autoMembers ?: folderMembers(tiles, overlay.folderId)
+            overlay.autoMembers?.let { return it }
+            val members = folderMembers(tiles, overlay.folderId)
+            val order = overlay.draftOrder ?: return members
+            return members.sortedBy { member -> order.indexOf(member.id).let { if (it < 0) order.size else it } }
         }
 
     val focusedFolderMember: HomeTile?
@@ -473,13 +523,6 @@ data class CustomGridState(
             val parent = tiles.firstOrNull { it.id == chooser.tileId }?.parentTileId
             return handFolders.filter { it.id != chooser.tileId && it.id != parent }
         }
-
-    /**
-     * Whether any image or sticker sits on the page being shown, which is what offers the menu row
-     * that lets the cursor reach them.
-     */
-    val pageHasDecor: Boolean
-        get() = tilesOnPage(page).any { it.target.isDecor }
 
     val isScrolling: Boolean
         get() = scrollAxis != null
@@ -502,6 +545,13 @@ data class CustomGridState(
 
     val layoutRows: Int
         get() = if (scrollAxis == HomeScrollAxis.VERTICAL) SCROLL_AXIS_BOUND else rows
+
+    /**
+     * The widest a tile starting at [columnIndex] may be: the columns left before the grid's edge, and
+     * never more than the screen shows when the columns scroll.
+     */
+    fun columnSpanCeiling(columnIndex: Int): Int =
+        minOf(layoutColumns - columnIndex, columns.coerceAtLeast(1)).coerceAtLeast(1)
 
     /**
      * Lines a scrolling grid draws along its scroll axis: the tiles plus one empty line after the
@@ -617,15 +667,88 @@ data class CustomGridState(
     val isOnAddPage: Boolean
         get() = !isScrolling && page >= pageCount
 
+    /**
+     * Whether a tile is lifted. Only true inside edit mode.
+     */
     val isEditing: Boolean
         get() = editMode != TileEditMode.NONE
 
+    val isEditMode: Boolean
+        get() = editor != null
+
+    /**
+     * Whether the grid draws its cursor: never under a picker, and in edit mode only at the tile and
+     * folder levels while the grid holds the d-pad.
+     */
+    val showsGridCursor: Boolean
+        get() {
+            if (activePicker != null) return false
+            val editor = editor ?: return true
+            val tileLevel = editor.level == EditorLevel.TILE || editor.level == EditorLevel.FOLDER
+            return tileLevel && editor.area == EditorArea.GRID
+        }
+
+    /**
+     * The lines of the section a scrolling grid highlights at the Section level while the grid holds
+     * the d-pad, in place of a cursor; null everywhere else.
+     */
+    val focusedSectionLines: IntRange?
+        get() {
+            if (activePicker != null) return null
+            val editor = editor ?: return null
+            if (editor.level != EditorLevel.PAGE || editor.area != EditorArea.GRID) return null
+            val start = currentSectionStart ?: return null
+            return sectionLines(start, sectionSettings.keys)
+        }
+
+    /**
+     * Whether edit mode draws its card strip: everywhere but the add-a-page stub below All pages.
+     */
+    val showsEditorStrip: Boolean
+        get() {
+            val editor = editor ?: return false
+            return !isOnAddPage || editor.level == EditorLevel.ALL
+        }
+
+    /**
+     * The card strip for the editor's current level; empty outside edit mode.
+     */
+    val editorStrip: List<EditorCard>
+        get() = if (editor == null) emptyList() else editorCards(this)
+
+    val focusedEditorCard: EditorCard?
+        get() {
+            val strip = editorStrip
+            if (strip.isEmpty()) return null
+            return strip[editor?.cardIndex?.coerceIn(0, strip.lastIndex) ?: 0]
+        }
+
+    /**
+     * The destructive card a held confirm would commit: the focused strip card when it is one and
+     * nothing is drawn over the strip.
+     */
+    val editorHoldTarget: EditorCardId?
+        get() {
+            val editor = editor ?: return null
+            if (editor.area != EditorArea.STRIP || editor.solo != null || isEditing || isHoldingMember) return null
+            val covered = showMenu || showPicker || showFileBrowser || pageChooser != null ||
+                folderChooser != null || folderNaming != null ||
+                filterPicker != null || mediaSetup != null || pendingAdd != null
+            if (covered) return null
+            return (focusedEditorCard as? EditorCard.Destructive)?.id
+        }
+
+    /**
+     * The mode tab a lifted tile wears, or null without one. A tile lifted by an engaged Width or
+     * Height card wears none.
+     */
     @get:StringRes
     val editLabelRes: Int?
-        get() = when (editMode) {
-            TileEditMode.MOVE -> R.string.ui_custom_grid_edit_move
-            TileEditMode.RESIZE -> R.string.ui_custom_grid_edit_resize
-            TileEditMode.NONE -> null
+        get() = when {
+            editor?.solo?.cardId?.let { it in SPAN_CARDS } == true -> null
+            editMode == TileEditMode.MOVE -> R.string.ui_custom_grid_edit_move
+            editMode == TileEditMode.RESIZE -> R.string.ui_custom_grid_edit_resize
+            else -> null
         }
 
     /**
@@ -636,12 +759,19 @@ data class CustomGridState(
     fun tilesOnPage(pageIndex: Int): List<HomeTile> {
         val shown = placementOnPage(pageIndex).placed
         val editingId = editingTileId
-        val rect = editingRect
-        if (editingId == null || rect == null) return shown
+        if (editingId == null || editingRect == null) return shown
         val withoutEditing = shown.filter { it.id != editingId }
         if (editingPage != pageIndex) return withoutEditing
-        val carried = tiles.firstOrNull { it.id == editingId } ?: return withoutEditing
-        return withoutEditing + carried.copy(rect = onScreen(rect), pageIndex = pageIndex)
+        val carried = draftOf(editingId, withoutEditing) ?: return withoutEditing
+        return withoutEditing + carried.copy(pageIndex = pageIndex)
+    }
+
+    private fun draftOf(id: Long, others: List<HomeTile>): HomeTile? {
+        val stored = tiles.firstOrNull { it.id == id } ?: return null
+        val rect = editingRect ?: return stored
+        val drafted = stored.copy(rect = onScreen(rect), fillRow = editingFillRow ?: stored.fillRow)
+        if (!drafted.fillRow) return drafted
+        return measureFillRows(others + drafted, layoutColumns).firstOrNull { it.id == id } ?: drafted
     }
 
     /**
@@ -671,8 +801,8 @@ data class CustomGridState(
      */
     val editingTile: HomeTile?
         get() = editingTileId?.let { id ->
-            tiles.firstOrNull { it.id == id }
-                ?.let { if (editingRect != null) it.copy(rect = onScreen(editingRect)) else it }
+            val page = editingPage ?: tiles.firstOrNull { it.id == id }?.pageIndex ?: return@let null
+            draftOf(id, placementOnPage(page).placed.filter { it.id != id })
         }
 
     /**
@@ -690,8 +820,105 @@ data class CustomGridState(
     val isCellOccupied: Boolean
         get() = tilesOnPage(page).any { it.rect.covers(cell.columnIndex, cell.rowIndex) }
 
+    /**
+     * The start line of the section holding the cursor on a scrolling grid, or null on a paged grid.
+     * Lines before every stored section belong to the first section, which starts at 0 whether or
+     * not it has been stored.
+     */
+    val currentSectionStart: Int?
+        get() {
+            val axis = scrollAxis ?: return null
+            return sectionHolding(cell.lineOn(axis), sectionSettings.keys)
+        }
+
+    /**
+     * The file the page or section waiting on a chosen backdrop file shows now, or null when it
+     * shows no file.
+     */
+    val pendingBackgroundFile: String?
+        get() {
+            val page = pendingBackgroundPage ?: return null
+            val section = pendingBackgroundSection
+            val settings = if (section != null) sectionSettings[section] else pageSettings[page]
+            return settings?.takeIf { it.backgroundKind == PageBackgroundKind.FILE }?.backgroundPath
+        }
+
+    /**
+     * The file the tile or folder waiting on [pendingPicture] shows now, or null when it shows no
+     * file or the picture is for a decoration not yet placed.
+     */
+    val pendingPictureFile: String?
+        get() {
+            val purpose = pendingPicture ?: return null
+            val target = when (purpose) {
+                is PicturePurpose.Decor -> return null
+                is PicturePurpose.TileCover -> tiles.firstOrNull { it.id == purpose.tileId }?.target
+                is PicturePurpose.DecorPicture -> tiles.firstOrNull { it.id == purpose.tileId }?.target
+                is PicturePurpose.FolderCover -> tiles.firstOrNull { it.id == purpose.folderId }?.target
+                is PicturePurpose.FolderBackdrop -> tiles.firstOrNull { it.id == purpose.folderId }?.target
+            }
+            val source = when {
+                purpose is PicturePurpose.TileCover -> target?.customCover
+                target is HomeTileTargetRef.Image -> target.source
+                target is HomeTileTargetRef.Sticker -> target.source
+                target is HomeTileTargetRef.Folder && purpose is PicturePurpose.FolderCover ->
+                    target.appearance.coverSource
+                target is HomeTileTargetRef.Folder && purpose is PicturePurpose.FolderBackdrop ->
+                    target.appearance.backdropSource
+                else -> null
+            }
+            return (source as? TileImageSource.File)?.path
+        }
+
+    /**
+     * The settings stored for the page shown, or for the section holding the cursor on a scrolling
+     * grid, before [defaultBackdrop] fills a missing backdrop.
+     */
+    val ownPageSettings: GridPageSettings
+        get() = if (isScrolling) {
+            currentSectionStart?.let { sectionSettings[it] } ?: GridPageSettings()
+        } else {
+            pageSettings[page] ?: GridPageSettings()
+        }
+
     val currentPageSettings: GridPageSettings
-        get() = if (isScrolling) GridPageSettings() else pageSettings[page] ?: GridPageSettings()
+        get() = ownPageSettings.withDefaultBackdrop(defaultBackdrop)
+
+    /**
+     * Whether the page or section holding the cursor shows [defaultBackdrop] for want of its own.
+     */
+    val followsDefaultBackdrop: Boolean
+        get() = defaultBackdrop != null && ownPageSettings.backgroundKind == PageBackgroundKind.NONE
+
+    /**
+     * The settings whose music plays: the page shown, or the section in [heardSectionStart].
+     */
+    val heardPageSettings: GridPageSettings
+        get() = if (isScrolling) {
+            heardSectionStart?.let { sectionSettings[it] } ?: GridPageSettings()
+        } else {
+            currentPageSettings
+        }
+
+    /**
+     * Where a section created at the cursor would begin, or null when one already begins there or
+     * the grid does not scroll.
+     */
+    val newSectionStart: Int?
+        get() {
+            val axis = scrollAxis ?: return null
+            if (isEditing) return null
+            return sectionStartAtCursor(cell.lineOn(axis), scrollBands, sectionSettings.keys)
+        }
+
+    /**
+     * Whether the section holding the cursor can be deleted: a stored section other than the first.
+     */
+    val canDeleteSection: Boolean
+        get() {
+            val start = currentSectionStart ?: return false
+            return !isEditing && start in sectionSettings && mergeTargetFor(start, sectionSettings.keys) != null
+        }
 
     val engagedTile: HomeTile?
         get() = engagedTileId?.let { id -> tiles.firstOrNull { it.id == id } }
@@ -702,24 +929,41 @@ data class CustomGridState(
     val engagedPlaybackPath: String?
         get() = engagedTileId?.let { tilePlayback[it] }
 
-    /**
-     * Whether the engaged tile is the RetroAchievements one, whose d-pad steps through badges
-     * rather than scrubbing a clock.
-     */
-    val engagedRaTile: Boolean
-        get() = engagedTile?.target.isRaSummary()
-
     val isFocusedRaTile: Boolean
         get() = focusedTile?.target.isRaSummary()
 
-    private fun HomeTileTargetRef?.isRaSummary(): Boolean =
-        (this as? HomeTileTargetRef.Feature)?.kind == FeatureTileKind.RA_SUMMARY
+    fun raTileStatusOf(tileId: Long?): RaTileStatus = tileId?.let { raTiles[it] } ?: RaTileStatus()
+
+    val focusedRaTileStatus: RaTileStatus
+        get() = raTileStatusOf(focusedTile?.id)
 
     /**
-     * Whether the focused tile carries a play mode, and so has curation worth reopening.
+     * Whether the secondary action opens the focused RetroAchievements tile's game on its
+     * achievements: a tile following a game, whose confirm plays that game.
      */
-    val isFocusedTileCurated: Boolean
-        get() = (focusedTile?.target as? HomeTileTargetRef.Media)?.playMode != null
+    val opensRaAchievementsOnSecondary: Boolean
+        get() = !isEditMode && isFocusedRaTile && focusedRaTileStatus.tracksGame
+
+    fun libraryStackCardsOf(tileId: Long): Int = libraryStackCardCount(libraryStackSizes[tileId] ?: 0)
+
+    fun libraryStackPosition(tileId: Long): Int =
+        clampLibraryStackIndex(libraryStackPositions[tileId] ?: 0, libraryStackCardsOf(tileId))
+
+    val engagedLibraryStack: Boolean
+        get() = engagedTileId?.let { libraryStackCardsOf(it) > 0 } == true
+
+    /**
+     * The position in its game list of the cover on top of the engaged stack, or null when the
+     * stack is not engaged or its trailing library card is on top.
+     */
+    val engagedLibraryStackGameIndex: Int?
+        get() {
+            val tileId = engagedTileId ?: return null
+            return engagedIndex.takeIf { it in 0 until (libraryStackSizes[tileId] ?: 0) }
+        }
+
+    private fun HomeTileTargetRef?.isRaSummary(): Boolean =
+        (this as? HomeTileTargetRef.Feature)?.kind == FeatureTileKind.RA_SUMMARY
 
     /**
      * The collection tile under the cursor, if it is one. A collection can be played through rather
@@ -763,18 +1007,23 @@ data class CustomGridState(
             is HomeTileTargetRef.Media -> R.string.ui_custom_grid_confirm_play
             is HomeTileTargetRef.LocalMedia -> R.string.ui_custom_grid_confirm_play
             is HomeTileTargetRef.App -> R.string.ui_custom_grid_confirm_open
-            is HomeTileTargetRef.Collection -> if (target.focusGameId != null) {
-                R.string.ui_custom_grid_confirm_play
-            } else {
-                R.string.ui_custom_grid_confirm_open
+            is HomeTileTargetRef.Collection -> when {
+                target.focusGameId != null -> R.string.ui_custom_grid_confirm_play
+                focusedTile?.let { libraryStackCardsOf(it.id) > 0 } == true -> R.string.ui_custom_grid_confirm_browse
+                else -> R.string.ui_custom_grid_confirm_open
             }
             is HomeTileTargetRef.VirtualCollection -> R.string.ui_custom_grid_confirm_open
             is HomeTileTargetRef.Feature -> when {
-                target.kind == FeatureTileKind.LIBRARY_LINK -> R.string.ui_custom_grid_confirm_open
+                target.kind == FeatureTileKind.LIBRARY_LINK ->
+                    if (focusedTile?.let { libraryStackCardsOf(it.id) > 0 } == true) {
+                        R.string.ui_custom_grid_confirm_browse
+                    } else {
+                        R.string.ui_custom_grid_confirm_open
+                    }
                 target.kind != FeatureTileKind.RA_SUMMARY -> R.string.ui_custom_grid_confirm_play
-                !raTile.signedIn -> R.string.ui_custom_grid_confirm_sign_in
-                raTile.tracksGame -> R.string.ui_custom_grid_confirm_play
-                raTile.browseCount > 0 -> R.string.ui_custom_grid_confirm_browse
+                !focusedRaTileStatus.signedIn -> R.string.ui_custom_grid_confirm_sign_in
+                focusedRaTileStatus.tracksGame -> R.string.ui_custom_grid_confirm_play
+                focusedRaTileStatus.latestUnlockGame != null -> R.string.ui_custom_grid_confirm_achievements
                 else -> R.string.ui_custom_grid_confirm_library
             }
             is HomeTileTargetRef.Folder -> R.string.ui_custom_grid_confirm_open
@@ -791,111 +1040,31 @@ data class CustomGridState(
         get() {
             if (!isEditing) return emptySet()
             val editing = editingTile ?: return emptySet()
+            val dropId = dropFolder?.id
             return tilesOnPage(page)
-                .filter { it.id != editing.id && it.rect.overlaps(editing.rect) }
+                .filter { it.id != editing.id && it.id != dropId && it.rect.overlaps(editing.rect) }
                 .map { it.id }
                 .toSet()
         }
 
     /**
-     * What the tile menu offers, in three zones: what this tile is, then this page, then the rows
-     * that destroy something. Within the tile's own zone the rows that act now come before the ones
-     * that reconfigure it. Deleting the page is listed even on an empty cell, because it acts on the
-     * page rather than on whatever the cursor happens to be sitting over.
+     * How many games the focused tile's card stack holds, zero for a tile that draws no stack.
      */
-    val menuActions: List<CustomTileMenuAction>
-        get() = buildList {
-            val focused = focusedTile
-            if (focused != null) {
-                val feature = focused.target as? HomeTileTargetRef.Feature
-                if (feature?.kind == FeatureTileKind.RA_SUMMARY &&
-                    raTile.tracksGame && raTile.browseCount > 0
-                ) {
-                    add(CustomTileMenuAction.BROWSE_ACHIEVEMENTS)
-                }
-                focusedCollection?.let { collection ->
-                    if (collection.focusGameId == null) {
-                        add(CustomTileMenuAction.START_GAME_QUEUE)
-                    } else {
-                        add(CustomTileMenuAction.ADVANCE_FOCUS_GAME)
-                        add(CustomTileMenuAction.SET_FOCUS_GAME)
-                    }
-                }
-                if (isFocusedTileCurated) add(CustomTileMenuAction.RECURATE)
-                if (feature?.kind == FeatureTileKind.RANDOM_GAME ||
-                    feature?.kind == FeatureTileKind.LIBRARY_LINK
-                ) {
-                    add(CustomTileMenuAction.EDIT_FILTERS)
-                }
-                if (feature?.kind == FeatureTileKind.RA_SUMMARY && supportsRaTileSetup) {
-                    add(CustomTileMenuAction.EDIT_TILE)
-                }
-                if (focused.target.acceptsCustomCover) {
-                    add(CustomTileMenuAction.COVER_PICTURE)
-                    if (focused.target.customCover != null) add(CustomTileMenuAction.DEFAULT_COVER)
-                }
-                if (focused.target.showsGameCover()) {
-                    add(
-                        if (focused.coverScale == TileCoverScale.FIT) {
-                            CustomTileMenuAction.CROP_COVER
-                        } else {
-                            CustomTileMenuAction.FIT_COVER
-                        }
-                    )
-                }
-                focusedCollection?.takeIf { it.coverSource != null && it.focusGameId == null }?.let {
-                    add(if (it.showName) CustomTileMenuAction.HIDE_NAME else CustomTileMenuAction.SHOW_NAME)
-                }
-                val folder = focused.target as? HomeTileTargetRef.Folder
-                if (folder != null) {
-                    add(CustomTileMenuAction.RENAME_FOLDER)
-                    add(CustomTileMenuAction.FOLDER_APPEARANCE)
-                    if (folder.rule != null && supportsFolderRules) add(CustomTileMenuAction.EDIT_FILTERS)
-                }
-                val sticker = focused.target as? HomeTileTargetRef.Sticker
-                if (sticker != null) {
-                    if (sticker.outline.enabled) {
-                        add(CustomTileMenuAction.STICKER_OUTLINE_WIDTH)
-                        add(CustomTileMenuAction.STICKER_OUTLINE_COLOR)
-                        add(CustomTileMenuAction.STICKER_OUTLINE_OFF)
-                    } else {
-                        add(CustomTileMenuAction.STICKER_OUTLINE_ON)
-                    }
-                }
-                add(CustomTileMenuAction.ARRANGE)
-                if (folder == null && !isEditing) add(CustomTileMenuAction.MOVE_TO_FOLDER)
-            }
-            if (!isOnAddPage) {
-                if (!isEditing && hiddenTiles.isNotEmpty()) add(CustomTileMenuAction.HIDDEN_TILES)
-                if (decorEditing) {
-                    add(CustomTileMenuAction.FINISH_DECOR)
-                } else if (!isEditing && pageHasDecor) {
-                    add(CustomTileMenuAction.EDIT_DECOR)
-                }
-                if (!isScrolling) {
-                    add(CustomTileMenuAction.PAGE_BACKDROP)
-                    add(CustomTileMenuAction.PAGE_MUSIC)
-                }
-            }
-            if (focused != null) add(CustomTileMenuAction.REMOVE)
-            if (canDeletePage) add(CustomTileMenuAction.DELETE_PAGE)
-        }
+    val focusedStackGameCount: Int
+        get() = focusedTile?.let { libraryStackSizes[it.id] } ?: 0
 
     /**
-     * Where the trailing run of destructive rows begins. Removing a tile is as destructive as
-     * deleting the page and now sits beside it, so the fence opens at whichever of the two the menu
-     * reaches first rather than at the page row alone.
+     * The rows the hold menu lists after its screen rows. Empty while the menu lists hidden tiles.
      */
+    val menuActions: List<CustomTileMenuAction>
+        get() = when {
+            menuListsHidden -> emptyList()
+            focusedStackGameCount > 0 -> listOf(CustomTileMenuAction.OPEN_ALL, CustomTileMenuAction.EDIT_HOME)
+            else -> listOf(CustomTileMenuAction.EDIT_HOME)
+        }
+
     val menuEntryCount: Int
         get() = if (menuListsHidden) hiddenTiles.size else menuScreens.size + menuActions.size
-
-    val menuDangerFromIndex: Int?
-        get() = if (menuListsHidden) null else menuActions
-            .indexOfFirst {
-                it == CustomTileMenuAction.REMOVE || it == CustomTileMenuAction.DELETE_PAGE
-            }
-            .takeIf { it >= 0 }
-            ?.plus(menuScreens.size)
 
     @get:StringRes
     val menuScreenLabelRes: Int
@@ -911,22 +1080,53 @@ data class CustomGridState(
     fun menuActionAt(index: Int): CustomTileMenuAction? =
         if (menuListsHidden) null else menuActions.getOrNull(index - menuScreens.size)
 
-    /**
-     * Whether the picker ends in the row that deletes the page. Naming a game for the
-     * RetroAchievements tile is a question about one tile, so that row stays out of it.
-     */
-    val pickerOffersDeletePage: Boolean
-        get() = canDeletePage && pickerPurpose == TilePickerPurpose.PLACE
-
-    /**
-     * Rows the picker can focus. Deleting the page sits after the entries rather than among them,
-     * so a search that empties the list still leaves it reachable.
-     */
     val pickerFocusCount: Int
-        get() = pickerEntries.size + if (pickerOffersDeletePage) 1 else 0
+        get() = pickerEntries.size
 
-    val isPickerDeletePageFocused: Boolean
-        get() = pickerOffersDeletePage && pickerFocusIndex >= pickerEntries.size
+    /**
+     * The full-screen picker input reaches, or null while none is open or something is drawn over
+     * it: the file browser, the media questions, the folder name dialog or the add prompt.
+     */
+    val activePicker: GridPickerKind?
+        get() = when {
+            showFileBrowser || mediaSetup != null || folderNaming != null || pendingAdd != null -> null
+            filterPicker != null -> GridPickerKind.FILTER
+            pageChooser != null -> GridPickerKind.PAGE
+            folderChooser != null -> GridPickerKind.FOLDER
+            showPicker -> GridPickerKind.TILE
+            else -> null
+        }
+
+    /**
+     * The page look drawn behind the grid: [currentPageSettings], with the backdrop the page
+     * chooser's cursor is on shown in its place while the chooser is open.
+     */
+    val shownPageSettings: GridPageSettings
+        get() {
+            val own = ownPageSettings
+            val stored = currentPageSettings
+            val chooser = pageChooser?.takeIf { it.kind == PageChooserKind.BACKDROP } ?: return stored
+            val entry = chooser.entries.getOrNull(chooser.focusIndex)?.takeIf { !chooser.searchFocused }
+                ?: return stored
+            val previewed = when (val action = entry.action) {
+                is PageChooserAction.UseArt -> own.copy(
+                    backgroundKind = PageBackgroundKind.GAME_ART,
+                    backgroundPath = action.path
+                )
+                PageChooserAction.UseGameBackground -> entry.previewPath?.let {
+                    own.copy(backgroundKind = PageBackgroundKind.GAME_ART, backgroundPath = it)
+                } ?: own
+                PageChooserAction.UseCoverGlow -> own.copy(backgroundKind = PageBackgroundKind.COVER_GLOW)
+                PageChooserAction.ClearBackdrop, PageChooserAction.UseDefaultBackdrop -> own.copy(
+                    backgroundKind = PageBackgroundKind.NONE,
+                    backgroundPath = null,
+                    backgroundGameId = null
+                )
+                PageChooserAction.ClearDefaultBackdrop -> return own
+                else -> own
+            }
+            return previewed.withDefaultBackdrop(defaultBackdrop)
+        }
 
     /**
      * Whether the media setup is the thing input should be reaching. The download notice is drawn as
@@ -935,14 +1135,6 @@ data class CustomGridState(
      */
     val isMediaSetupOpen: Boolean
         get() = mediaSetup != null && mediaSetup.notice == null
-
-    /**
-     * Whether the feature setup is the thing input should be reaching. While the setup has handed
-     * the screen to the picker to name a game, the setup is still there to come back to but is not
-     * what a press lands on.
-     */
-    val isFeatureSetupOpen: Boolean
-        get() = featureSetup != null && pickerPurpose == TilePickerPurpose.PLACE
 
     val mediaTileNotice: MediaTileNotice?
         get() = mediaSetup?.notice

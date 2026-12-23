@@ -20,13 +20,18 @@
     <string name="dual_dashboard_rail_trophies">Trophées</string>
     <string name="dual_dashboard_rail_manual">Manuel</string>
     <string name="dual_dashboard_rail_guide">Soluce</string>
+    <string name="dual_dashboard_rail_device">Device</string>
+    <string name="dual_dashboard_device_screen">Screen %1$d</string>
+    <string name="dual_dashboard_device_brightness">Brightness</string>
+    <string name="dual_dashboard_device_volume">Volume</string>
     <string name="dual_dashboard_rail_cheats">Codes</string>
     <string name="dual_dashboard_rail_settings">Réglages</string>
     <string name="dual_dashboard_rail_quit">Quitter</string>
     <string name="dual_dashboard_exit_return">Revenir à Argosy</string>
     <string name="dual_dashboard_exit_title">Quitter le jeu ?</string>
     <string name="dual_dashboard_exit_message">Revenir à Argosy laisse le jeu tourner en arrière-plan. Fermer le jeu l\'arrête, et tout ce qui n\'est pas sauvegardé dans le jeu est perdu.</string>
-    <string name="dual_dashboard_exit_message_return_only">Le jeu continue de tourner en arrière-plan pendant que vous êtes dans Argosy.</string>
+    <string name="dual_dashboard_exit_message_return_only">Revenir à Argosy met fin à cette session. Sauvegardez d\'abord dans le jeu.</string>
+    <string name="dual_dashboard_return_failed">Argosy n\'a pas trouvé l\'écran du jeu. Utilisez Accueil pour revenir.</string>
     <string name="dual_dashboard_exit_close">Fermer le jeu</string>
     <string name="dual_dashboard_rail_page">p. %1$d</string>
     <string name="dual_dashboard_rail_percent">%1$d%%</string>
@@ -125,24 +130,18 @@
     <string name="dual_home_hint_carousel_collections">Collections</string>
     <string name="dual_home_hint_carousel_library">Bibliothèque</string>
 
-    <!-- ===== Footer hints on the screen that only describes what the other one has focused ===== -->
-
-    <string name="dual_detail_hint_game_section">Section</string>
     <string name="dual_detail_hint_game_open">Ouvrir</string>
     <string name="dual_detail_hint_game_back">Retour</string>
 
-    <string name="dual_detail_hint_media_grid_library">Bibliothèque</string>
     <string name="dual_detail_hint_media_grid_resume">Reprendre</string>
     <string name="dual_detail_hint_media_grid_options">Options</string>
     <string name="dual_detail_hint_media_grid_play">Lecture</string>
     <string name="dual_detail_hint_media_grid_back">Retour</string>
 
-    <string name="dual_detail_hint_media_info_title">Titre préc./suiv.</string>
     <string name="dual_detail_hint_media_info_season">Saison</string>
     <string name="dual_detail_hint_media_info_watch">Regarder</string>
     <string name="dual_detail_hint_media_info_back">Retour</string>
 
-    <string name="dual_detail_hint_default_section">Section</string>
     <string name="dual_detail_hint_default_favorite">Favori</string>
     <string name="dual_detail_hint_default_options">Options</string>
     <string name="dual_detail_hint_default_play">Jouer</string>
@@ -292,7 +291,6 @@
     <string name="dual_library_grid_header">%1$s (%2$d)</string>
     <string name="dual_library_grid_active_filters_label">Filtres :</string>
     <string name="dual_library_grid_empty_title">Aucun jeu pour l\'instant</string>
-    <string name="dual_library_grid_empty_body">Synchronisez votre bibliothèque depuis Rom Manager dans les paramètres</string>
     <string name="dual_library_grid_empty_filtered_body">Filtré par %1$s</string>
     <string name="dual_library_grid_empty_filtered_hint">Modifier les filtres</string>
     <plurals name="dual_library_grid_filter_count">
@@ -503,7 +501,5 @@
     <string name="dual_showcase_running_in">En cours dans %1$s</string>
     <string name="dual_showcase_saving">Sauvegarde en cours</string>
     <string name="dual_showcase_running_with_time">En cours depuis %1$s</string>
-    <string name="dual_showcase_journey_header">Votre progression</string>
-    <string name="dual_showcase_journey_main">Histoire principale %1$s</string>
     <string name="dual_showcase_completionist">Complétionniste %1$s</string>
 </resources>

@@ -9,6 +9,21 @@ object LocalPlatformIds {
     const val GOG = -4L
     const val EPIC = -5L
     const val AMAZON = -6L
+    const val XBOX_PC = -7L
+    const val UBISOFT = -8L
+    const val EA = -9L
+    const val ROCKSTAR = -10L
+    const val BATTLENET = -11L
+    const val ITCH = -12L
+    const val GAMEJOLT = -13L
+
+    /**
+     * Highest id a platform row created by the local ROM scan can hold. Every id at or below it
+     * names a scanned ROM platform; the fixed ids above sit between it and RomM's positive ids.
+     */
+    const val LOCAL_ROM_CEILING = -1000L
+
+    fun isLocalRomPlatform(platformId: Long): Boolean = platformId <= LOCAL_ROM_CEILING
 }
 
 /**
@@ -48,7 +63,7 @@ object PlatformDefinitions {
     fun hasTitleId(platformSlug: String): Boolean =
         platformSlug.lowercase() in TITLE_ID_PLATFORMS || getCanonicalSlug(platformSlug) in TITLE_ID_PLATFORMS
 
-    private val FOLDER_TREE_PLATFORMS = setOf("windows", "pc", "dos", "scummvm")
+    private val FOLDER_TREE_PLATFORMS = setOf("windows", "win3x", "win9x", "pc", "dos", "scummvm")
 
     fun gamesAreFolderTrees(platformSlug: String): Boolean =
         platformSlug.lowercase() in FOLDER_TREE_PLATFORMS || getCanonicalSlug(platformSlug) in FOLDER_TREE_PLATFORMS
@@ -77,6 +92,8 @@ object PlatformDefinitions {
         "nintendo-switch" to "switch",
         "nintendoswitch2" to "switch2",
         "nintendo-switch-2" to "switch2",
+        "switch-2" to "switch2",
+        "switch_2" to "switch2",
         "new_nintendo3ds" to "3ds",
         "new-nintendo-3ds" to "3ds",
         "n3ds" to "3ds",
@@ -369,9 +386,8 @@ object PlatformDefinitions {
         "pc-9800-series" to "pc9800",
         "nec-pc-9801" to "pc9800",
         "win" to "windows",
-        "win3x" to "windows",
-        "win9x" to "windows",
-        "windows9x" to "windows",
+        "windows3x" to "win3x",
+        "windows9x" to "win9x",
         "super_nes" to "snes",
         "fb_alpha" to "fbneo",
         "hbmame" to "mame",
@@ -407,7 +423,17 @@ object PlatformDefinitions {
     private val localPlatformIdMap = mapOf(
         "android" to LocalPlatformIds.ANDROID,
         "steam" to LocalPlatformIds.STEAM,
-        "ios" to LocalPlatformIds.IOS
+        "ios" to LocalPlatformIds.IOS,
+        "gog" to LocalPlatformIds.GOG,
+        "epic" to LocalPlatformIds.EPIC,
+        "amazon" to LocalPlatformIds.AMAZON,
+        "xbox-pc" to LocalPlatformIds.XBOX_PC,
+        "ubisoft" to LocalPlatformIds.UBISOFT,
+        "ea" to LocalPlatformIds.EA,
+        "rockstar" to LocalPlatformIds.ROCKSTAR,
+        "battlenet" to LocalPlatformIds.BATTLENET,
+        "itch" to LocalPlatformIds.ITCH,
+        "gamejolt" to LocalPlatformIds.GAMEJOLT
     )
 
     fun getLocalPlatformId(slug: String): Long? = localPlatformIdMap[slug.lowercase()]
@@ -428,7 +454,7 @@ object PlatformDefinitions {
         PlatformDef("wii", "Wii", "Wii", setOf("wbfs", "iso", "rvz", "gcz", "ciso", "wia", "wad", "zip", "7z"), 120),
         PlatformDef("wiiu", "Wii U", "Wii U", setOf("wud", "wux", "rpx", "wua", "zip", "7z"), 125),
         PlatformDef("switch", "Switch", "Switch", setOf("nsp", "xci", "nsz", "xcz", "zip", "7z"), 130),
-        PlatformDef("switch2", "Switch 2", "Switch 2", setOf("nup"), 131),
+        PlatformDef("switch2", "Switch 2", "Switch 2", setOf("nsp", "xci", "nsz", "xcz", "nup"), 131),
 
         // =====================================================================
         // NINTENDO HANDHELDS (150-199) - Chronological order
@@ -481,7 +507,6 @@ object PlatformDefinitions {
         // SEGA ARCADE (360-379)
         // =====================================================================
         PlatformDef("naomi", "NAOMI", "NAOMI", setOf("zip", "7z", "chd", "gdi", "cdi", "bin", "cue"), 360),
-        PlatformDef("naomi2", "NAOMI 2", "NAOMI 2", setOf("zip", "7z", "chd"), 361),
         PlatformDef("atomiswave", "Atomiswave", "Atomiswave", setOf("zip", "7z", "chd"), 365),
 
         // =====================================================================
@@ -541,6 +566,7 @@ object PlatformDefinitions {
         // ARCADE (650-699) - Alphabetical by system name
         // =====================================================================
         PlatformDef("arcade", "Arcade", "Arcade", setOf("zip", "7z", "chd"), 650),
+        PlatformDef("cannonball", "Cannonball", "Cannonball", setOf("game"), 652),
         PlatformDef("cps1", "CPS-1", "CPS1", setOf("zip", "7z"), 655),
         PlatformDef("cps2", "CPS-2", "CPS2", setOf("zip", "7z"), 660),
         PlatformDef("cps3", "CPS-3", "CPS3", setOf("zip", "7z"), 665),
@@ -573,6 +599,8 @@ object PlatformDefinitions {
         PlatformDef("ti83", "TI-83", "TI-83", setOf("8xp", "8xk", "8xg", "zip", "7z"), 743),
         PlatformDef("j2me", "Java ME", "J2ME", setOf("jar", "jad", "jam", "zip", "7z"), 744),
         PlatformDef("windows", "Windows", "Windows", setOf("exe", "com", "bat", "iso", "cue", "img", "ima", "vhd", "dosz", "conf", "chd", "zip", "7z"), 746),
+        PlatformDef("win3x", "Windows 3.x", "Win 3.x", setOf("exe", "com", "bat", "iso", "cue", "img", "ima", "vhd", "dosz", "m3u", "m3u8", "conf", "chd", "zip", "7z"), 747),
+        PlatformDef("win9x", "Windows 9x", "Win 9x", setOf("exe", "com", "bat", "iso", "cue", "img", "ima", "vhd", "dosz", "jsdos", "m3u", "m3u8", "conf", "chd", "zip", "7z"), 748),
 
         // =====================================================================
         // OTHER CLASSIC (750-799) - Alphabetical by name
@@ -612,11 +640,21 @@ object PlatformDefinitions {
         PlatformDef("lowresnx", "LowRes NX", "LowRes NX", setOf("nx", "zip", "7z"), 894),
 
         // =====================================================================
-        // STREAMING / LAUNCHER (1-9) - Before console platforms
+        // STREAMING / LAUNCHER (1-13) - Before console platforms
         // =====================================================================
         PlatformDef("android", "Android", "Android", setOf("apk", "xapk"), 1),
         PlatformDef("steam", "Steam", "Steam", emptySet(), 2),
-        PlatformDef("ios", "iOS", "iOS", emptySet(), 3)
+        PlatformDef("ios", "iOS", "iOS", emptySet(), 3),
+        PlatformDef("gog", "GOG", "GOG", emptySet(), 4),
+        PlatformDef("epic", "Epic Games", "Epic Games", emptySet(), 5),
+        PlatformDef("amazon", "Amazon Games", "Amazon Games", emptySet(), 6),
+        PlatformDef("xbox-pc", "Xbox (PC)", "Xbox (PC)", emptySet(), 7),
+        PlatformDef("ubisoft", "Ubisoft Connect", "Ubisoft", emptySet(), 8),
+        PlatformDef("ea", "EA app", "EA", emptySet(), 9),
+        PlatformDef("rockstar", "Rockstar Games Launcher", "Rockstar", emptySet(), 10),
+        PlatformDef("battlenet", "Battle.net", "Battle.net", emptySet(), 11),
+        PlatformDef("itch", "itch.io", "itch.io", emptySet(), 12),
+        PlatformDef("gamejolt", "Game Jolt", "Game Jolt", emptySet(), 13)
     )
 
     private val platformMap: Map<String, PlatformDef>

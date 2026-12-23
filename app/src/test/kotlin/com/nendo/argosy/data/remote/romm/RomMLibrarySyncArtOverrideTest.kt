@@ -8,8 +8,8 @@ import com.nendo.argosy.data.local.entity.GameEntity
 import com.nendo.argosy.data.local.entity.PlatformEntity
 import com.nendo.argosy.data.model.ArtSlot
 import com.nendo.argosy.data.model.GameSource
-import com.nendo.argosy.data.preferences.UserPreferences
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferences
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.repository.GameUserOverlayWriter
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -78,8 +78,8 @@ class RomMLibrarySyncArtOverrideTest {
         platformDao = mockk(relaxed = true)
         overlayWriter = mockk(relaxed = true)
         val connectionManager = mockk<RomMConnectionManager>(relaxed = true)
-        val preferencesRepository = mockk<UserPreferencesRepository>(relaxed = true)
-        val preferences = mockk<UserPreferences>(relaxed = true)
+        val preferencesRepository = mockk<SyncPreferencesRepository>(relaxed = true)
+        val preferences = mockk<SyncPreferences>(relaxed = true)
 
         every { connectionManager.getApi() } returns mockk(relaxed = true)
         every { preferences.boxArtCacheEnabled } returns false
@@ -99,7 +99,7 @@ class RomMLibrarySyncArtOverrideTest {
         service = RomMLibrarySyncService(
             apiClient = apiClient,
             connectionManager = connectionManager,
-            userPreferencesRepository = preferencesRepository,
+            syncPreferencesRepository = preferencesRepository,
             database = inlineTransactionDatabase(),
             gameDao = gameDao,
             homeTileDao = mockk(relaxed = true),
@@ -109,8 +109,6 @@ class RomMLibrarySyncArtOverrideTest {
             saveCacheDao = mockk(relaxed = true),
             localRomFiles = mockk(relaxed = true),
             platformDao = platformDao,
-            emulatorConfigDao = mockk(relaxed = true),
-            platformLibretroSettingsDao = mockk(relaxed = true),
             playSessionDao = mockk(relaxed = true),
             firmwareDao = mockk(relaxed = true),
             controllerMappingDao = mockk(relaxed = true),
@@ -135,7 +133,8 @@ class RomMLibrarySyncArtOverrideTest {
             siblingGroupRepository = mockk(relaxed = true),
             variantFileCleanup = mockk(relaxed = true),
             gameArtDao = gameArtDao,
-            gameScreenshotDao = mockk(relaxed = true)
+            gameScreenshotDao = mockk(relaxed = true),
+            steamLibrarySync = mockk(relaxed = true)
         )
     }
 

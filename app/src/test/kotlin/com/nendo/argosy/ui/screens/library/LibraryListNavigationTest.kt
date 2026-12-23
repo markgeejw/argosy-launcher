@@ -3,6 +3,7 @@ package com.nendo.argosy.ui.screens.library
 import com.nendo.argosy.data.local.entity.GameListItem
 import com.nendo.argosy.data.model.GameSource
 import com.nendo.argosy.data.preferences.LibraryLayout
+import com.nendo.argosy.data.preferences.DisplayPreferences
 import com.nendo.argosy.data.preferences.UserPreferences
 import io.mockk.every
 import io.mockk.mockk
@@ -10,6 +11,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -55,14 +57,14 @@ class LibraryListNavigationTest {
         )
         every { mediaRepository.isSignedIn } returns flowOf(false)
         every { mediaRepository.observeLibraries() } returns flowOf(emptyList())
-        every { platformRepository.observeVisiblePlatforms() } returns MutableStateFlow(emptyList())
+        every { platformRepository.observePlatformSystemsWithGames() } returns MutableStateFlow(emptyList())
     }
 
     @After
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.loaded(layout: LibraryLayout): LibraryViewModel {
-        every { preferences.userPreferences } returns flowOf(UserPreferences(libraryLayout = layout))
+        every { preferences.userPreferences } returns flowOf(UserPreferences(display = DisplayPreferences(libraryLayout = layout)))
         val viewModel = viewModel()
         advanceUntilIdle()
         return viewModel
@@ -164,6 +166,11 @@ class LibraryListNavigationTest {
         homeTileRepository = mockk(relaxed = true),
         customGridShapeStore = mockk(relaxed = true),
         syncPreferencesRepository = mockk(relaxed = true),
+        controlsPreferencesRepository = mockk(relaxed = true),
+        displayPreferencesRepository = mockk<com.nendo.argosy.data.preferences.DisplayPreferencesRepository>(relaxed = true).also { display ->
+            every { display.preferences } answers { preferences.userPreferences.map { it.display } }
+        },
+        appPreferencesRepository = mockk(relaxed = true),
         soundManager = mockk(relaxed = true),
         gameActions = mockk(relaxed = true),
         gameLaunchDelegate = gameLaunchDelegate,
@@ -190,6 +197,7 @@ class LibraryListNavigationTest {
         launchProgressTracker = mockk { io.mockk.every { launchLive } returns MutableStateFlow(false) },
         runningGameMenu = mockk(relaxed = true),
         streamLaunch = com.nendo.argosy.ui.screens.stream.noStreamLaunch(),
-        filterMemory = LibraryFilterMemory()
+        filterMemory = LibraryFilterMemory(),
+        focusLeds = mockk(relaxed = true)
     ).also { it.listDispatcher = dispatcher }
 }

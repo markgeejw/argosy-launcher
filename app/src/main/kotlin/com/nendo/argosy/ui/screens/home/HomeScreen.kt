@@ -3,7 +3,6 @@ package com.nendo.argosy.ui.screens.home
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.Crossfade
@@ -14,10 +13,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import com.nendo.argosy.ui.util.clickableNoFocus
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -25,6 +20,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import com.nendo.argosy.ui.components.LocalFrostedBackdrop
 import com.nendo.argosy.ui.components.frostedBackdropSource
+import com.nendo.argosy.ui.components.materialColor
+import com.nendo.argosy.ui.components.surfaceMaterial
+import com.nendo.argosy.ui.theme.SurfaceRole
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,43 +32,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import com.nendo.argosy.ui.primitives.BusyIndicator
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.InstallMobile
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.nendo.argosy.ui.common.alwaysCrossfade
 import com.nendo.argosy.ui.common.backgroundBlurDp
-import com.nendo.argosy.ui.common.rememberFileImageModel
-import com.nendo.argosy.ui.common.stackedScreenshotBackdrop
+import com.nendo.argosy.ui.common.reservesOverlayChrome
+import com.nendo.argosy.ui.common.settingsSection
 import com.nendo.argosy.ui.common.color
 import com.nendo.argosy.ui.components.columns
-import com.nendo.argosy.ui.components.SectionBreadcrumb
 import com.nendo.argosy.ui.icons.InputIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -78,12 +52,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -91,12 +63,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.lerp
 import com.nendo.argosy.data.preferences.HomeBackgroundMode
-import com.nendo.argosy.ui.theme.LocalArgosyTheme
+import com.nendo.argosy.data.preferences.NoticeCorner
 import com.nendo.argosy.ui.theme.backdrop.BackdropRole
 import com.nendo.argosy.ui.theme.backdrop.LocalSurfaceBackdrop
 import com.nendo.argosy.ui.theme.backdrop.surfaceBackdrop
@@ -105,58 +74,52 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.platform.LocalContext
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.size.Size
 import com.nendo.argosy.R
+import com.nendo.argosy.data.model.GameButtonView
+import com.nendo.argosy.domain.model.GamesLayoutMode
+import com.nendo.argosy.ui.gamebuttons.cornerGameButtonHints
+import com.nendo.argosy.ui.input.LocalHintTapDispatch
 import com.nendo.argosy.ui.input.LocalInputDispatcher
 import com.nendo.argosy.ui.input.ModalInputEffect
-import com.nendo.argosy.ui.input.ModalPresenceEffect
 import com.nendo.argosy.ui.navigation.Screen
 import com.nendo.argosy.domain.model.RequiredAction
-import com.nendo.argosy.ui.components.FocusedScroll
+import com.nendo.argosy.domain.model.ReleaseOffer
+import com.nendo.argosy.ui.inputtour.InputTourInputHandler
+import com.nendo.argosy.ui.inputtour.InputTourModal
 import com.nendo.argosy.ui.components.AddToCollectionModal
 import com.nendo.argosy.ui.components.ChangelogModal
 import com.nendo.argosy.ui.components.CollectionItem
-import com.nendo.argosy.ui.components.FooterHint
 import com.nendo.argosy.ui.screens.collections.dialogs.CreateCollectionDialog
-import com.nendo.argosy.ui.components.CarouselAnchor
-import com.nendo.argosy.ui.components.CarouselItem
-import com.nendo.argosy.ui.components.CarouselMetrics
-import com.nendo.argosy.ui.components.CarouselOverrides
-import com.nendo.argosy.ui.components.CarouselRail
-import com.nendo.argosy.ui.components.HomeAutoGrid
+import com.nendo.argosy.ui.screens.home.games.HomeGamesSurface
 import com.nendo.argosy.ui.components.HomeCustomGridPage
-import com.nendo.argosy.ui.components.HomeTilePickerModal
-import com.nendo.argosy.ui.components.TileEditMode
-import com.nendo.argosy.domain.model.HomeFocusPosition
+import com.nendo.argosy.ui.components.pickerUi
 import com.nendo.argosy.domain.model.HomeLayoutKind
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.nendo.argosy.ui.screens.home.carousel.CarouselArt
+import com.nendo.argosy.ui.screens.home.carousel.CarouselArtLook
+import com.nendo.argosy.ui.screens.home.carousel.CarouselBackdrop
+import com.nendo.argosy.ui.screens.home.carousel.CarouselCoverActions
+import com.nendo.argosy.ui.screens.home.carousel.CarouselCoverStyle
+import com.nendo.argosy.ui.screens.home.carousel.CarouselFocusRow
+import com.nendo.argosy.ui.screens.home.carousel.CarouselScrim
+import com.nendo.argosy.ui.screens.home.carousel.CarouselTravel
+import com.nendo.argosy.ui.screens.home.carousel.HomeCarouselSurface
+import com.nendo.argosy.ui.screens.home.carousel.rememberCarouselSurfaceState
+import com.nendo.argosy.ui.screens.home.carousel.rememberCarouselTravel
 import com.nendo.argosy.ui.components.InputButton
 import com.nendo.argosy.ui.components.FooterHints
-import com.nendo.argosy.ui.components.FooterSpacer
+import com.nendo.argosy.ui.components.NavBarClearanceSpacer
 import com.nendo.argosy.ui.components.withNavBarClearance
-import com.nendo.argosy.ui.components.NEW_BADGE_TOP_OVERFLOW
-import com.nendo.argosy.ui.components.FooterVariant
 import com.nendo.argosy.ui.components.DiscPickerModal
 import com.nendo.argosy.ui.components.MemcardPickerModal
 import com.nendo.argosy.ui.components.SystemStatusBar
@@ -166,20 +129,11 @@ import com.nendo.argosy.ui.components.hasStatusBarContent
 import com.nendo.argosy.ui.components.GameVideoPlayer
 import com.nendo.argosy.ui.input.ChangelogInputHandler
 import com.nendo.argosy.ui.input.DiscPickerInputHandler
-import com.nendo.argosy.ui.screens.media.components.MediaSignedOutState
 import com.nendo.argosy.ui.screens.media.modals.MediaResumeModalHost
 import com.nendo.argosy.ui.screens.gamedetail.tryStartStream
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import com.nendo.argosy.ui.theme.Dimens
-import com.nendo.argosy.ui.theme.LocalBoxArtStyle
-import com.nendo.argosy.ui.theme.LocalUiScale
-import com.nendo.argosy.ui.theme.LocalLauncherTheme
 import com.nendo.argosy.ui.theme.Motion
-import com.nendo.argosy.ui.theme.animateModalBlur
 import com.nendo.argosy.ui.theme.generated.ColorTokens
-import com.nendo.argosy.ui.theme.modalScrim
 import com.nendo.argosy.ui.theme.motionSpec
 import com.nendo.argosy.ui.theme.reducedMotion
 import com.nendo.argosy.ui.navigation.LocalNavTransitionOrigin
@@ -189,7 +143,6 @@ import androidx.navigation.NavBackStackEntry
 import kotlinx.coroutines.launch
 
 private const val HOME_RETURN_ZOOM_SCALE = 1.04f
-private const val HOME_BACKGROUND_CROSSFADE_MS = 380
 
 @Composable
 fun HomeScreen(
@@ -208,10 +161,14 @@ fun HomeScreen(
     onNavigateToApps: () -> Unit = {},
     onPlayMedia: (itemId: String, startOver: Boolean) -> Unit = { _, _ -> },
     onMediaSelect: (String) -> Unit = {},
+    onOpenGameAchievements: (gameId: Long, achievementRaId: Long?) -> Unit = { _, _ -> },
     videoPreviewBlocked: Boolean = false,
+    videoPreviewMenuOpen: Boolean = false,
+    videoPreviewMuted: Boolean = false,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val videoMuted = uiState.muteVideoPreview || videoPreviewMuted
     val hasPresentationScreen by (
         com.nendo.argosy.DualScreenManagerHolder.instance?.hasPresentationScreen
             ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }
@@ -225,17 +182,19 @@ fun HomeScreen(
             ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }
         ).collectAsState()
     val dockOnControl = presentationShowsHints && !dockOnPresentation
-    var navigationPillWidth by remember { mutableStateOf(0.dp) }
+    val gridEditorRemote by (
+        com.nendo.argosy.DualScreenManagerHolder.instance?.gridEditorChromeOnPresentation
+            ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }
+        ).collectAsState()
     val downloadIndicators = viewModel.downloadIndicators.collectAsState()
     val streamFirst by viewModel.streamLauncher.streamFirst.collectAsState()
     val mediaDownloadProgress = viewModel.mediaDownloadProgress.collectAsState()
-    val listState = rememberLazyListState()
-    val gridState = rememberLazyGridState()
+    val isCarousel = uiState.layoutKind == HomeLayoutKind.CAROUSEL
     val isAutoGrid = uiState.layoutKind == HomeLayoutKind.AUTO_GRID
     val isCustomGrid = uiState.layoutKind == HomeLayoutKind.CUSTOM_GRID
     val isColumns = uiState.layoutKind == HomeLayoutKind.COLUMNS
+    val fillsScreen = isCarousel || isAutoGrid || isColumns
     val showDownloadedDot = !uiState.installedOnlyHome || uiState.currentRow == HomeRow.Recommendations
-    val quickNavigation by viewModel.quickNavigationEnabled.collectAsState()
     val dockReorder by viewModel.dockReorder.collectAsState()
     val dockIsRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val dockReorderInputHandler = remember(viewModel, dockIsRtl) {
@@ -250,16 +209,7 @@ fun HomeScreen(
         onInputLost = viewModel::cancelAppBarReorder
     )
     if (dockOnControl && dockReorder?.controller == true) com.nendo.argosy.ui.input.ModalPresenceEffect()
-    val rowButtons = if (presentationShowsHints || quickNavigation) InputButton.LT_RT else InputButton.LB_RB
     val scope = rememberCoroutineScope()
-    val overflowScrollState = rememberScrollState()
-    var overflowScrollEnabled by remember { mutableStateOf(false) }
-    var overflowViewportHeightPx by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(uiState.currentRow, overflowScrollEnabled) {
-        overflowScrollState.scrollTo(0)
-    }
-    var isProgrammaticScroll by remember { mutableStateOf(false) }
-    var skipNextProgrammaticScroll by remember { mutableStateOf(false) }
     var suppressVideoPreview by remember { mutableStateOf(false) }
     var videoPlayedForGameId by remember { mutableStateOf<Long?>(null) }
     val swipeThreshold = with(LocalDensity.current) { 50.dp.toPx() }
@@ -271,57 +221,6 @@ fun HomeScreen(
         }
     }
     val currentOnDrawerToggle by rememberUpdatedState(toggleDrawer)
-
-    LaunchedEffect(Unit) {
-        snapshotFlow { Triple(uiState.focusedGameIndex, uiState.currentRow, uiState.currentItems.size) }
-            .collectLatest { (focusedIndex, _, itemsSize) ->
-                if (itemsSize > 0) {
-                    if (skipNextProgrammaticScroll) {
-                        skipNextProgrammaticScroll = false
-                    } else {
-                        isProgrammaticScroll = true
-                        listState.animateScrollToItem(
-                            index = focusedIndex.coerceIn(0, itemsSize - 1),
-                            scrollOffset = CarouselAnchor.START.snapOffsetPx
-                        )
-                        snapshotFlow { listState.isScrollInProgress }.first { !it }
-                        isProgrammaticScroll = false
-                    }
-                }
-            }
-    }
-
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            Triple(
-                listState.isScrollInProgress,
-                isProgrammaticScroll,
-                listState.layoutInfo
-            )
-        }.collect { (isScrolling, programmatic, layoutInfo) ->
-            if (isScrolling && !programmatic) {
-                if (uiState.appBarFocused) viewModel.releaseAppBar()
-                val viewportStart = layoutInfo.viewportStartOffset
-                val visibleItems = layoutInfo.visibleItemsInfo
-                if (visibleItems.isNotEmpty()) {
-                    val landedOn = if (
-                        uiState.carouselConfig.focusPosition == HomeFocusPosition.CENTER
-                    ) {
-                        val centre = (viewportStart + layoutInfo.viewportEndOffset) / 2
-                        visibleItems.minByOrNull {
-                            kotlin.math.abs(it.offset + it.size / 2 - centre)
-                        }
-                    } else {
-                        visibleItems.filter { it.offset >= viewportStart }.minByOrNull { it.offset }
-                    }
-                    if (landedOn != null && landedOn.index != uiState.focusedGameIndex) {
-                        skipNextProgrammaticScroll = true
-                        viewModel.setFocusIndex(landedOn.index)
-                    }
-                }
-            }
-        }
-    }
 
     BackHandler(enabled = true) {
     }
@@ -356,6 +255,7 @@ fun HomeScreen(
                 HomeEvent.NavigateToApps -> onNavigateToApps()
                 is HomeEvent.PlayMedia -> onPlayMedia(event.itemId, event.startOver)
                 is HomeEvent.NavigateToMediaDetail -> onMediaSelect(event.itemId)
+                is HomeEvent.OpenGameAchievements -> onOpenGameAchievements(event.gameId, event.achievementRaId)
             }
         }
     }
@@ -367,21 +267,11 @@ fun HomeScreen(
             onGameSelect = onGameSelect,
             onNavigateToDefault = onNavigateToDefault,
             onDrawerToggle = toggleDrawer,
-            dockIsRtl = dockIsRtl,
-            onScrollOverflow = { direction ->
-                val canScroll = if (direction < 0) {
-                    overflowScrollState.canScrollBackward
-                } else {
-                    overflowScrollState.canScrollForward
-                }
-                if (overflowScrollEnabled && overflowViewportHeightPx > 0f && canScroll) {
-                    scope.launch { overflowScrollState.animateScrollBy(direction * overflowViewportHeightPx) }
-                    true
-                } else false
-            }
+            dockIsRtl = dockIsRtl
         )
     }
 
+    LaunchedEffect(viewModel) { viewModel.followFocusLeds() }
     val lifecycleOwner = LocalLifecycleOwner.current
     val returnZoom = remember { Animatable(1f) }
     var returnZoomPivot by remember { mutableStateOf(TransformOrigin.Center) }
@@ -427,17 +317,18 @@ fun HomeScreen(
     }
 
     val siblingChoiceOpen = viewModel.siblingChoiceState.collectAsState().value != null
-    val modalOpen = uiState.showGameMenu || uiState.syncOverlayState != null ||
-        uiState.changelogEntry != null || uiState.discPickerState != null ||
-        uiState.memcardPickerState != null || siblingChoiceOpen
-    val modalBlur by animateModalBlur(modalOpen)
-
     val changelogInputHandler = remember(viewModel) {
         ChangelogInputHandler(
             getEntry = { uiState.changelogEntry },
+            getFocus = { uiState.changelogFocus },
+            onFocusChange = viewModel::focusChangelogButton,
             onDismiss = { viewModel.dismissChangelog() },
             onAction = { action ->
                 onChangelogAction(viewModel.handleChangelogAction(action))
+            },
+            onOffer = { offer ->
+                viewModel.dismissChangelog()
+                onNavigateToSettings(offer.settingsSection.name)
             }
         )
     }
@@ -467,6 +358,27 @@ fun HomeScreen(
     ModalInputEffect(
         active = uiState.changelogEntry != null,
         handler = changelogInputHandler,
+        inputDispatcher = inputDispatcher
+    )
+
+    val finishInputTour: () -> Unit = remember(viewModel) { { viewModel.dismissChangelog() } }
+    val navigateToSettings by rememberUpdatedState(onNavigateToSettings)
+    val openControlsFromTour: () -> Unit = remember(viewModel) {
+        {
+            viewModel.dismissChangelog()
+            navigateToSettings(ReleaseOffer.SEE_CONTROLS.settingsSection.name)
+        }
+    }
+    val inputTourHandler = remember(viewModel) {
+        InputTourInputHandler(
+            tour = viewModel.inputTour,
+            onFinish = finishInputTour,
+            onOpenControls = openControlsFromTour
+        )
+    }
+    ModalInputEffect(
+        active = uiState.inputTourOpen,
+        handler = inputTourHandler,
         inputDispatcher = inputDispatcher
     )
 
@@ -503,12 +415,16 @@ fun HomeScreen(
         dsmForFocus?.focusPickerOpen
             ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }
         ).collectAsState()
-    val previewBlocked = videoPreviewBlocked || focusPickerOpen || uiState.showGameMenu ||
-        uiState.appBarMenu != null ||
-        uiState.showAddToCollectionModal || uiState.showCreateCollectionDialog ||
-        uiState.discPickerState != null || uiState.memcardPickerState != null ||
-        uiState.syncOverlayState != null || uiState.changelogEntry != null || siblingChoiceOpen ||
-        dockReorder != null
+    val launchTakeover = homeLaunchTakeover(enabled = isColumns || isCarousel)
+    val previewBlocked = homeVideoPreviewBlocked(
+        overlayOpen = videoPreviewBlocked || launchTakeover != null || focusPickerOpen ||
+            uiState.discPickerState != null || uiState.memcardPickerState != null ||
+            uiState.syncOverlayState != null || uiState.changelogEntry != null || uiState.inputTourOpen ||
+            siblingChoiceOpen || uiState.customGrid.isEditMode,
+        menuOpen = videoPreviewMenuOpen || uiState.showGameMenu || uiState.appBarMenu != null ||
+            uiState.showAddToCollectionModal || uiState.showCreateCollectionDialog || dockReorder != null,
+        style = uiState.videoWallpaperStyle
+    )
     val currentPreviewBlocked by rememberUpdatedState(previewBlocked)
     val videoReduced = reducedMotion()
 
@@ -516,6 +432,7 @@ fun HomeScreen(
         uiState.focusedGame?.id,
         uiState.focusedGame?.youtubeVideoId,
         uiState.focusedGame?.videoNormalizedPath,
+        uiState.focusedGame?.downloadIndicator?.isActive,
         uiState.videoWallpaperEnabled,
         uiState.videoWallpaperDelayMs,
         uiState.layoutKind,
@@ -546,6 +463,8 @@ fun HomeScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
+                Lifecycle.Event.ON_START -> viewModel.setHomeStarted(true)
+                Lifecycle.Event.ON_STOP -> viewModel.setHomeStarted(false)
                 Lifecycle.Event.ON_PAUSE -> {
                     viewModel.dismissAppBarTools()
                     viewModel.deactivateVideoPreview()
@@ -560,6 +479,7 @@ fun HomeScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.setHomeStarted(false)
         }
     }
 
@@ -587,37 +507,53 @@ fun HomeScreen(
         label = "railOffsetX"
     )
 
-    val columnsTakeoverProgress by animateFloatAsState(
-        targetValue = if (isColumns && uiState.videoPreviewPhase.isExpanded) 1f else 0f,
-        animationSpec = motionSpec(tween(Motion.durationMedium, easing = Motion.argosyEase)),
-        label = "columnsTakeover"
+    val columnsTakeover = rememberHomeTakeoverProgress(
+        videoExpanded = isColumns && uiState.videoPreviewPhase.isExpanded,
+        launch = launchTakeover
     )
     var focusedColumnBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    OfferColumnsLaunchHero(
-        enabled = isColumns && !uiState.videoPreviewPhase.isExpanded,
-        item = uiState.columns.focusedItem,
-        columnBounds = focusedColumnBounds
-    )
+    val columnsVideo: @Composable () -> Unit = {
+        com.nendo.argosy.ui.screens.home.columns.ColumnsVideoTakeover(
+            uiState = uiState,
+            muted = videoMuted,
+            windowBounds = { focusedColumnBounds },
+            progress = { if (uiState.videoBehindMenu) 0f else columnsTakeover.box },
+            expands = !uiState.videoBehindMenu,
+            dimAlpha = if (uiState.videoBehindMenu) uiState.videoWallpaperDim.alpha else 0f,
+            onReady = { videoId ->
+                viewModel.activateVideoPreview(
+                    videoId,
+                    currentPreviewBlocked,
+                    lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                )
+            },
+            onError = { videoId ->
+                if (viewModel.uiState.value.videoPreviewId == videoId) viewModel.cancelVideoPreviewLoading()
+            },
+            onBeginTakeover = viewModel::beginVideoTakeover,
+            onShowInfo = viewModel::showVideoTakeoverInfo,
+            onFinishRestore = viewModel::finishVideoTakeoverRestore,
+            onTap = {
+                viewModel.releaseAppBar()
+                if (!viewModel.restoreVideoTakeover()) inputHandler.onConfirm()
+            },
+            onLongPress = {
+                viewModel.releaseAppBar()
+                if (!viewModel.restoreVideoTakeover()) inputHandler.onTouchLongPress()
+            },
+            onCoverLoadFailed = viewModel::repairCoverImage,
+            onCoverLoaded = viewModel::extractGradientForGame
+        )
+    }
+    var screenBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
 
-    val backgroundBlurDp = uiState.backgroundBlur.backgroundBlurDp
     val saturationFraction = uiState.backgroundSaturation / 100f
     val opacityFraction = uiState.backgroundOpacity / 100f
-    val overlayAlphaTop = 0.3f + (1f - opacityFraction) * 0.4f
-    val overlayAlphaBottom = 0.7f + (1f - opacityFraction) * 0.3f
-
-    val saturationMatrix = remember(saturationFraction) {
-        androidx.compose.ui.graphics.ColorMatrix().apply {
-            setToSaturation(saturationFraction)
-        }
-    }
-
-    val isDarkTheme = LocalLauncherTheme.current.isDarkTheme
-    val overlayBaseColor = if (isDarkTheme) Color.Black else Color.White
 
     val backdropEnabled = LocalSurfaceBackdrop.current.enabled
     val drawsScreenArt = when (uiState.layoutKind) {
-        HomeLayoutKind.CAROUSEL -> true
-        HomeLayoutKind.AUTO_GRID, HomeLayoutKind.CUSTOM_GRID, HomeLayoutKind.COLUMNS -> false
+        HomeLayoutKind.CAROUSEL, HomeLayoutKind.AUTO_GRID -> true
+        HomeLayoutKind.CUSTOM_GRID, HomeLayoutKind.COLUMNS -> false
     }
     val showArtLayer = drawsScreenArt &&
         (!backdropEnabled || uiState.homeBackgroundMode == HomeBackgroundMode.GAME_ART)
@@ -639,6 +575,13 @@ fun HomeScreen(
     } else {
         uiState.customBackgroundPath
     }
+    val carouselArtIsLaunchPicture = isCarousel && showArtLayer && uiState.useGameBackground && runningFrame == null
+    OfferHomeLaunchHero(
+        enabled = (isColumns && !uiState.videoPreviewPhase.isExpanded) || carouselArtIsLaunchPicture,
+        item = if (isColumns) uiState.columns.focusedItem else uiState.focusedItem,
+        bounds = if (isColumns) focusedColumnBounds else screenBounds
+    )
+    val carouselTravel = if (isCarousel) rememberCarouselTravel(uiState) else CarouselTravel()
 
     AnimatedContent(
         targetState = uiState.isLoading,
@@ -656,6 +599,7 @@ fun HomeScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { screenBounds = it.boundsInRoot() }
             .graphicsLayer {
                 scaleX = returnZoom.value
                 scaleY = returnZoom.value
@@ -663,17 +607,18 @@ fun HomeScreen(
             }
     ) {
         val isPortrait = maxWidth <= maxHeight
-        val compactHeader = (isAutoGrid && !uiState.autoGridConfig.showTitles) ||
-            maxHeight < ComponentDefaults.FrostedSurface.compactHeaderViewportHeightDp.dp
+        val compactHeader = maxHeight < ComponentDefaults.FrostedSurface.compactHeaderViewportHeightDp.dp
         val headerHorizontalPadding = if (compactHeader || isPortrait) Dimens.spacingMd else Dimens.spacingLg
         val chromeVerticalPadding = if (compactHeader) {
-            ComponentDefaults.FrostedSurface.compactChromeVerticalPaddingDp.dp * LocalUiScale.current.scale
+            ComponentDefaults.FrostedSurface.compactChromeVerticalPaddingDp.dp
         } else {
             headerHorizontalPadding
         }
         val defaultHeaderHeight = Dimens.headerHeight
         var headerBlockHeight by remember { mutableStateOf(defaultHeaderHeight) }
+        var headerBlockWidth by remember { mutableStateOf(0.dp) }
         var dockHeight by remember { mutableStateOf(0.dp) }
+        val gridPickerUi = uiState.customGrid.pickerUi()
         val localDensity = LocalDensity.current
     val edgeThresholdPx = with(LocalDensity.current) {
         ComponentDefaults.Carousel.edgeTouchHeightDp.dp.toPx()
@@ -718,82 +663,71 @@ fun HomeScreen(
                 else Modifier
             )
         ) {
-            if (backdropEnabled) {
+            val coverGame = uiState.focusedCoverGame
+            com.nendo.argosy.ui.common.ReportCoverGlowFocus(
+                gameId = coverGame?.id,
+                coverPath = coverGame?.coverPath
+            )
+            val columnsOwnBackdrop = isColumns &&
+                com.nendo.argosy.ui.screens.home.columns.columnsDrawOwnBackdrop()
+            if (backdropEnabled && !columnsOwnBackdrop) {
                 Box(modifier = Modifier.fillMaxSize().surfaceBackdrop(BackdropRole.CONTENT))
             }
             if (isCustomGrid) {
-                val pageSettings = uiState.customGrid.currentPageSettings
+                val pageSettings = uiState.customGrid.shownPageSettings
+                val glowPage = pageSettings.backgroundKind ==
+                    com.nendo.argosy.data.local.entity.PageBackgroundKind.COVER_GLOW
                 Crossfade(
-                    targetState = pageSettings.backgroundPath.takeIf { pageSettings.hasBackground },
+                    targetState = glowPage to pageSettings.backgroundPath.takeIf { pageSettings.hasBackground },
                     animationSpec = tween(Motion.durationSlide, easing = Motion.argosyEase),
                     label = "page-backdrop",
                     modifier = Modifier.fillMaxSize()
-                ) { path ->
-                    if (path != null) {
-                        val pageBlur = backgroundBlurDp + modalBlur
+                ) { (glow, path) ->
+                    if (glow) {
+                        com.nendo.argosy.ui.components.CoverGlowBackdrop(
+                            palette = com.nendo.argosy.ui.common.rememberCoverGlowPalette(),
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        val glowDim = pageSettings.dimAlpha
+                        if (glowDim > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = glowDim))
+                            )
+                        }
+                    } else if (path != null) {
+                        val pageBlur = pageSettings.backdropBlurPercent.backgroundBlurDp
                         com.nendo.argosy.ui.components.PageBackdrop(
                             path = path,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .let { if (pageBlur > 0.dp) it.blur(pageBlur) else it }
-                                .modalScrim(modalOpen)
                         )
+                        val dimAlpha = pageSettings.dimAlpha
+                        if (dimAlpha > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = dimAlpha))
+                            )
+                        }
                     }
                 }
             }
             if (showArtLayer) {
-                Box(
+                CarouselBackdrop(
+                    art = effectiveBackgroundPath?.let { CarouselArt(it, backgroundIsScreenshot, runningFrameKey) },
+                    look = CarouselArtLook(
+                        blur = uiState.homeArtBlur.backgroundBlurDp,
+                        saturation = saturationFraction,
+                        opacity = opacityFraction
+                    ),
+                    travel = carouselTravel,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer { alpha = backgroundAlpha }
-                ) {
-                    if (effectiveBackgroundPath != null) {
-                        val backgroundContext = LocalContext.current
-                        val backgroundModel = rememberFileImageModel(effectiveBackgroundPath)
-                        val backgroundCrossfade = alwaysCrossfade(HOME_BACKGROUND_CROSSFADE_MS)
-                        val backgroundRequest = remember(
-                            backgroundModel, backgroundIsScreenshot, runningFrameKey, backgroundCrossfade
-                        ) {
-                            ImageRequest.Builder(backgroundContext)
-                                .data(backgroundModel)
-                                .size(640, 360)
-                                .transitionFactory(backgroundCrossfade)
-                                .apply { if (backgroundIsScreenshot) stackedScreenshotBackdrop() }
-                                .apply {
-                                    runningFrameKey?.let { key ->
-                                        memoryCacheKey(key)
-                                        diskCachePolicy(coil.request.CachePolicy.DISABLED)
-                                    }
-                                }
-                                .build()
-                        }
-                        AsyncImage(
-                            model = backgroundRequest,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            colorFilter = ColorFilter.colorMatrix(saturationMatrix),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .let {
-                                    val totalBlur = backgroundBlurDp + modalBlur
-                                    if (totalBlur > 0.dp) it.blur(totalBlur) else it
-                                }
-                                .modalScrim(modalOpen)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        overlayBaseColor.copy(alpha = overlayAlphaTop),
-                                        overlayBaseColor.copy(alpha = overlayAlphaBottom)
-                                    )
-                                )
-                            )
-                    )
-                }
+                )
             }
 
             if (!isColumns && !previewBlocked && (uiState.isVideoPreviewLoading || uiState.isVideoPreviewActive)) {
@@ -811,7 +745,7 @@ fun HomeScreen(
                     ) {
                         GameVideoPlayer(
                             clip = clip,
-                            muted = uiState.muteVideoPreview,
+                            muted = videoMuted,
                             onReady = {
                                 viewModel.activateVideoPreview(
                                     videoId,
@@ -825,103 +759,56 @@ fun HomeScreen(
                                 }
                             }
                         )
+                        if (uiState.videoBehindMenu) {
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .background(Color.Black.copy(alpha = uiState.videoWallpaperDim.alpha))
+                            )
+                        }
                     }
                 }
+            }
+
+            if (isCarousel && showArtLayer) {
+                CarouselScrim(
+                    showsData = !presentationShowsHints,
+                    shown = { 1f - columnsTakeover.push },
+                    modifier = Modifier.fillMaxSize()
+                )
             }
 
         BoxWithConstraints(modifier = Modifier
             .fillMaxSize()
             .then(swipeGestureModifier)
         ) {
-            val availableCarouselWidth = maxWidth
-            val showTitle = !presentationShowsHints && !isAutoGrid && !isCustomGrid && !isColumns &&
-                !uiState.isMediaRow
             val footerHeight = if (presentationShowsHints) {
                 (if (dockOnControl) dockHeight else 0.dp) + chromeVerticalPadding
             } else {
-                withNavBarClearance(Dimens.footerHeight)
+                withNavBarClearance(0.dp)
             }
             val edge = if (maxWidth.value < ComponentDefaults.Carousel.compactWidthDp) {
                 Dimens.spacingMd
             } else {
                 Dimens.spacingLg
             }
-            val gap = Dimens.spacingMd
-            val fullTitleWidth = (maxWidth - edge * 2).coerceAtLeast(0.dp)
-            val titleMetadata = if (showTitle) rememberHomeTitleMetadata(uiState) else emptyList()
-            val aboveReserve = if (showTitle) rememberHomeTitleReserve(titleMetadata, fullTitleWidth) else 0.dp
-            val mirrored = (LocalLayoutDirection.current == LayoutDirection.Rtl) xor uiState.carouselConfig.inverted
-            val coverAspectRatio = LocalBoxArtStyle.current.aspectRatio
-            val scrollAnchorOffset = with(localDensity) {
-                kotlin.math.abs(CarouselAnchor.START.snapOffsetPx).toDp()
-            }
-            fun resolveGeometry(reserve: Dp): HomeCarouselGeometry = homeCarouselGeometry(
-                width = maxWidth.value,
-                height = maxHeight.value,
-                headerHeight = headerBlockHeight.value,
-                footerHeight = footerHeight.value,
-                edge = edge.value,
-                gap = gap.value,
-                titleReserve = reserve.value,
-                aboveTitleReserve = aboveReserve.value,
-                aspectRatio = coverAspectRatio,
-                restingScale = uiState.carouselConfig.restingScale,
-                rowAlignment = uiState.carouselConfig.rowAlignment,
-                centeredFocus = uiState.carouselConfig.focusPosition == HomeFocusPosition.CENTER,
-                mirrored = mirrored,
-                badgeOverflow = NEW_BADGE_TOP_OVERFLOW.value,
-                scrollAnchorOffset = scrollAnchorOffset.value,
-                showTitle = showTitle
-            )
-            val candidate = resolveGeometry(aboveReserve)
-            val sideReserve = if (showTitle && !candidate.titleAbove) {
-                rememberHomeTitleReserve(titleMetadata, candidate.titleMaxWidth.dp)
-            } else aboveReserve
-            val fittedGeometry = resolveGeometry(sideReserve)
-            val content = homeCarouselContent(
-                fitted = fittedGeometry,
-                width = maxWidth.value,
-                height = maxHeight.value,
-                headerHeight = headerBlockHeight.value,
-                footerHeight = footerHeight.value,
-                edge = edge.value,
-                gap = gap.value,
-                titleReserve = aboveReserve.value,
-                aspectRatio = coverAspectRatio,
-                restingScale = uiState.carouselConfig.restingScale,
-                badgeOverflow = NEW_BADGE_TOP_OVERFLOW.value,
-                minimumFocusedExtent = ComponentDefaults.FrostedSurface.minimumTouchTargetDp.toFloat(),
-                preferredCardHeight = (
-                    Dimens.gameCardHeight * com.nendo.argosy.ui.components.HERO_MIN_CARD_SCALE
-                ).value,
-                enabled = showTitle
-            )
-            androidx.compose.runtime.SideEffect {
-                overflowScrollEnabled = content.scrollable
-                overflowViewportHeightPx = with(localDensity) { content.viewportHeight.dp.toPx() }
-            }
-            val geometry = content.geometry
-            val cardSize = DpSize(geometry.cardWidth.dp, geometry.cardHeight.dp)
-            val fillsBody = isAutoGrid || isCustomGrid || isColumns
-            val railHeight = if (fillsBody) {
+            val railHeight = if (fillsScreen) {
+                maxHeight
+            } else {
                 (maxHeight - headerBlockHeight - footerHeight - edge).coerceAtLeast(0.dp)
-            } else geometry.railHeight.dp
-            val railTop = if (fillsBody) headerBlockHeight else geometry.railTop.dp
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .offset(y = content.viewportTop.dp)
-                    .height(content.viewportHeight.dp)
-                    .then(if (content.scrollable) Modifier.verticalScroll(overflowScrollState) else Modifier)
-            ) {
-            Box(Modifier.fillMaxWidth().height(content.contentHeight.dp)) {
+            }
+            val railTop = if (fillsScreen) 0.dp else headerBlockHeight
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .offset(y = railTop)
                     .then(
-                        if (isColumns) Modifier else Modifier.offset(x = videoModeRailOffsetX, y = videoModeFooterOffset)
+                        if (isColumns || fillsScreen) {
+                            Modifier
+                        } else {
+                            Modifier.offset(x = videoModeRailOffsetX, y = videoModeFooterOffset)
+                        }
                     )
             ) {
                 Box(
@@ -934,19 +821,36 @@ fun HomeScreen(
                             LoadingState()
                         }
                         isCustomGrid -> {
-                            val pageSettings = uiState.customGrid.currentPageSettings
+                            val showsTiles = uiState.customGrid.tiles.isNotEmpty()
+                            LaunchedEffect(showsTiles) {
+                                if (showsTiles && com.nendo.argosy.ui.startup.HomeBootLog.claim("compose.tiles")) {
+                                    com.nendo.argosy.ui.startup.HomeBootLog.mark(
+                                        "HomeScreen first composition with tiles, pending ${uiState.pendingTileIds.size}"
+                                    )
+                                }
+                            }
+                            val pageSettings = uiState.customGrid.heardPageSettings
                             com.nendo.argosy.ui.components.PageThemePlayer(
                                 filePath = pageSettings.audioPath.takeIf {
                                     pageSettings.audioKind ==
                                         com.nendo.argosy.data.local.entity.PageAudioKind.THEME
                                 }
                             )
+                            androidx.compose.runtime.CompositionLocalProvider(LocalFrostedBackdrop provides null) {
+                            HomeGridEditorFrame(
+                                grid = uiState.customGrid,
+                                viewModel = viewModel,
+                                remote = gridEditorRemote,
+                                modifier = Modifier.padding(top = if (presentationShowsHints) edge else 0.dp)
+                            ) {
                             com.nendo.argosy.ui.components.CustomGridSurface(
                                 state = uiState.customGrid,
                                 contentFor = { tile -> uiState.tileContentFor(tile, context) },
-                                columns = uiState.customGridConfig.columns,
-                                rows = uiState.customGridConfig.rows,
-                                showCursor = !uiState.appBarFocused,
+                                columns = uiState.customGrid.gridConfig.columns,
+                                rows = uiState.customGrid.gridConfig.rows,
+                                showCursor = !uiState.appBarFocused && uiState.customGrid.showsGridCursor,
+                                highlightedSection = uiState.customGrid.focusedSectionLines
+                                    ?.takeUnless { uiState.appBarFocused },
                                 onCellTap = { cell ->
                                     val grid = uiState.customGrid
                                     val onFocused = grid.tileAt(cell)
@@ -957,6 +861,10 @@ fun HomeScreen(
                                         uiState.appBarFocused -> {
                                             viewModel.releaseAppBar()
                                             viewModel.setCustomGridCell(cell)
+                                        }
+                                        onFocused && grid.isEditMode -> {
+                                            viewModel.setCustomGridCell(cell)
+                                            inputHandler.onConfirm()
                                         }
                                         onFocused -> inputHandler.onConfirm()
                                         else -> viewModel.setCustomGridCell(cell)
@@ -975,23 +883,36 @@ fun HomeScreen(
                                 onPlaybackPosition = { path, position ->
                                     viewModel.rememberTilePlaybackPosition(path, position)
                                 },
-                                showEmptySlots = uiState.customGridConfig.showEmptySlots,
+                                showEmptySlots = uiState.customGrid.gridConfig.showEmptySlots,
                                 onShapeResolved = viewModel::setCustomGridShape,
                                 onAddPage = { viewModel.confirmAddPage() },
                                 onHiddenTilesTap = viewModel::openHiddenCustomGridTiles,
                                 onTileLongPress = { cell ->
                                     viewModel.releaseAppBar()
                                     viewModel.setCustomGridCell(cell)
-                                    viewModel.openTileMenu()
+                                    if (uiState.customGrid.isEditMode) {
+                                        if (uiState.customGrid.tileAt(cell) != null) {
+                                            inputHandler.onLongConfirm()
+                                        } else {
+                                            inputHandler.onConfirm()
+                                        }
+                                    } else {
+                                        inputHandler.onTouchLongPress()
+                                    }
                                 },
-                                onBadgeTap = { index ->
+                                onBadgeTap = { tileId, index ->
                                     viewModel.releaseAppBar()
-                                    viewModel.engageRaTileAt(index)
+                                    viewModel.openRaTileBadge(tileId, index)
                                 },
                                 onBandTap = {
                                     viewModel.releaseAppBar()
                                     inputHandler.onConfirm()
                                 },
+                                onStackCardTap = { index ->
+                                    viewModel.releaseAppBar()
+                                    if (!viewModel.moveLibraryStackTo(index)) inputHandler.onConfirm()
+                                },
+                                onStackStep = { delta -> viewModel.stepLibraryStack(delta) },
                                 downloadIndicatorFor = {
                                     downloadIndicators.value[it] ?: GameDownloadIndicator.NONE
                                 },
@@ -1001,29 +922,29 @@ fun HomeScreen(
                                 useBoxArt = uiState.boxArt3d,
                                 modifier = Modifier.fillMaxSize()
                             )
+                            }
+                            }
                         }
                         isColumns && !uiState.columns.isLoaded -> LoadingState()
                         isColumns && uiState.columns.columns.isEmpty() -> EmptyState(
-                            isRommConfigured = uiState.isRommConfigured,
+                            serverState = uiState.serverState,
                             currentRow = HomeRow.Continue,
                             isPinnedLoading = false,
                             onSync = { viewModel.syncFromRomm() }
                         )
-                        isColumns -> HomeColumnsSurface(
+                        isColumns -> com.nendo.argosy.ui.screens.home.columns.HomeColumnsSurface(
                             uiState = uiState,
                             showFocus = !uiState.appBarFocused,
+                            takeover = columnsTakeover,
                             onSlotCount = viewModel::setColumnSlotCount,
+                            onFocusedWindow = { focusedColumnBounds = it },
                             onColumnTap = { offset ->
                                 viewModel.releaseAppBar()
                                 if (offset == 0) inputHandler.onConfirm() else viewModel.moveColumn(offset)
                             },
                             onColumnLongPress = {
                                 viewModel.releaseAppBar()
-                                inputHandler.onLongConfirm()
-                            },
-                            onStep = { delta ->
-                                viewModel.releaseAppBar()
-                                viewModel.stepColumnGame(delta)
+                                inputHandler.onTouchLongPress()
                             },
                             onCoverLoadFailed = viewModel::repairCoverImage,
                             onCoverLoaded = viewModel::extractGradientForGame,
@@ -1036,128 +957,66 @@ fun HomeScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxSize(),
-                            takeoverProgress = { columnsTakeoverProgress },
-                            focusedBackground = { item, frame ->
-                                HomeColumnHero(item, frame)
-                                Box(
-                                    Modifier
-                                        .matchParentSize()
-                                        .onGloballyPositioned { focusedColumnBounds = it.boundsInRoot() }
-                                )
+                            bottomInset = footerHeight,
+                            underText = {
+                                if (!previewBlocked && uiState.videoBehindMenu) columnsVideo()
                             }
                         )
-                        uiState.isMediaRow && !uiState.isMediaSignedIn -> {
-                            MediaSignedOutState()
-                        }
-                        uiState.isMediaRow && uiState.isMediaRowLoading &&
-                            uiState.currentItems.isEmpty() -> {
-                            MediaRowLoading()
-                        }
-                        uiState.isMediaRow && uiState.currentItems.isEmpty() -> {
-                            MediaRowEmptyState(row = uiState.currentRow)
-                        }
-                        uiState.isPlatformRowLoading -> Unit
-                        uiState.currentItems.isEmpty() -> {
-                            val pinId = when (val row = uiState.currentRow) {
-                                is HomeRow.PinnedRegular -> row.pinId
-                                is HomeRow.PinnedVirtual -> row.pinId
-                                else -> null
+                        isCarousel -> {
+                            val carouselActions = remember(viewModel, inputHandler) {
+                                CarouselCoverActions(
+                                    onTap = { index -> if (viewModel.focusForTap(index)) inputHandler.onConfirm() },
+                                    onLongPress = viewModel::handleItemLongPress,
+                                    onFocus = { index -> viewModel.focusForTap(index) },
+                                    onCoverLoadFailed = viewModel::repairCoverImage,
+                                    onCoverLoaded = viewModel::extractGradientForGame,
+                                    onPosterLoaded = viewModel::extractGradientForMedia
+                                )
                             }
-                            EmptyState(
-                                isRommConfigured = uiState.isRommConfigured,
-                                currentRow = uiState.currentRow,
-                                isPinnedLoading = pinId != null && pinId in uiState.pinnedGamesLoading,
-                                onSync = { viewModel.syncFromRomm() }
-                            )
-                        }
-                        isAutoGrid -> {
-                            HomeAutoGrid(
-                                items = rememberHomeCarouselItems(
-                                    items = uiState.currentItems,
-                                    rowKey = uiState.currentRow.toString(),
+                            HomeCarouselSurface(
+                                state = rememberCarouselSurfaceState(uiState, showsData = !presentationShowsHints),
+                                travel = carouselTravel,
+                                style = CarouselCoverStyle(
+                                    showPlatformBadge = uiState.carouselConfig.showPlatformBadge &&
+                                        uiState.currentRow !is HomeRow.Platform &&
+                                        uiState.currentRow != HomeRow.Steam && uiState.currentRow != HomeRow.Android,
+                                    useBoxArt = uiState.boxArt3d,
+                                    newBadgePlacement = uiState.newBadgePlacement,
+                                    showDownloadedIndicator = showDownloadedDot,
                                     repairedCoverPaths = uiState.repairedCoverPaths
                                 ),
-                                focusedIndex = uiState.focusedGameIndex,
-                                config = uiState.autoGridConfig,
-                                showFocusVisuals = !uiState.appBarFocused,
-                                useBoxArt = uiState.boxArt3d,
-                                showDownloadedIndicator = showDownloadedDot,
-                                gridState = gridState,
-                                entryAnimationKey = (uiState.currentPlatform?.id ?: uiState.currentRow)
-                                    .takeIf { uiState.autoGridConfig.showAllGames },
-                                showPlatformBadge = uiState.currentRow !is HomeRow.Platform &&
-                                    uiState.currentRow != HomeRow.Steam && uiState.currentRow != HomeRow.Android,
+                                bottomInset = footerHeight,
+                                leaving = { columnsTakeover.push },
                                 downloadIndicatorFor = { item ->
                                     when (item) {
-                                        is CarouselItem.Game ->
-                                            downloadIndicators.value[item.game.id]
-                                                ?: GameDownloadIndicator.NONE
-                                        is CarouselItem.Media ->
-                                            mediaDownloadProgress.value.indicatorFor(item.media)
-                                        else -> GameDownloadIndicator.NONE
+                                        is HomeRowItem.Game ->
+                                            downloadIndicators.value[item.game.id] ?: GameDownloadIndicator.NONE
+                                        is HomeRowItem.Media -> mediaDownloadProgress.value.indicatorFor(item.media)
+                                        is HomeRowItem.ViewAll -> GameDownloadIndicator.NONE
                                     }
                                 },
-                                onCoverLoadFailed = viewModel::repairCoverImage,
-                                onCoverLoaded = viewModel::extractGradientForGame,
-                                onPosterLoaded = viewModel::extractGradientForMedia,
-                                onItemTap = { index -> viewModel.handleItemTap(index, onGameSelect) },
-                                onItemLongPress = viewModel::handleItemLongPress,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        else -> {
-                            CarouselRail(
-                                items = rememberHomeCarouselItems(
-                                    items = uiState.currentItems,
-                                    rowKey = uiState.currentRow.toString(),
-                                    repairedCoverPaths = uiState.repairedCoverPaths
-                                ),
-                                downloadIndicatorFor = { item ->
-                                    when (item) {
-                                        is CarouselItem.Game ->
-                                            downloadIndicators.value[item.game.id]
-                                                ?: GameDownloadIndicator.NONE
-                                        is CarouselItem.Media ->
-                                            mediaDownloadProgress.value.indicatorFor(item.media)
-                                        else -> GameDownloadIndicator.NONE
-                                    }
+                                actions = carouselActions,
+                                onSelectSection = { index ->
+                                    uiState.availableRows.getOrNull(index)?.let(viewModel::selectRow)
                                 },
-                                focusedIndex = uiState.focusedGameIndex,
-                                listState = listState,
-                                showFocusVisuals = !uiState.appBarFocused,
-                                availableWidth = availableCarouselWidth,
-                                verticalContentPadding = railTop,
-                                metrics = CarouselMetrics.hero(
-                                    cardWidth = cardSize.width,
-                                    cardHeight = cardSize.height,
-                                    config = uiState.carouselConfig
-                                ),
-                                overrides = CarouselOverrides(
-                                    focusedScale = if (uiState.isVideoPreviewActive) 1f else null,
-                                    unfocusedAlpha = if (uiState.isVideoPreviewActive) 0f else null,
-                                    viewAllAlpha = if (uiState.isVideoPreviewActive) 0f else 1f
-                                ),
-                                showPlatformBadge = uiState.carouselConfig.showPlatformBadge &&
-                                    uiState.currentRow !is HomeRow.Platform &&
-                                    uiState.currentRow != HomeRow.Steam && uiState.currentRow != HomeRow.Android,
-                                useBoxArt = uiState.boxArt3d,
-                                newBadgePlacement = uiState.newBadgePlacement,
-                                showDownloadedIndicator = showDownloadedDot,
-                                onCoverLoadFailed = viewModel::repairCoverImage,
-                                onCoverLoaded = viewModel::extractGradientForGame,
-                                onPosterLoaded = viewModel::extractGradientForMedia,
-                                onItemTap = { index -> viewModel.handleItemTap(index, onGameSelect) },
-                                onItemLongPress = viewModel::handleItemLongPress,
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .requiredHeight(railHeight + railTop * 2)
+                                placeholder = {
+                                    HomeRowFallbackContent(uiState, onSync = { viewModel.syncFromRomm() })
+                                }
                             )
                         }
+                        isAutoGrid -> HomeGamesSurface(
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            dimsArt = showArtLayer,
+                            bottomInset = footerHeight,
+                            statusWidth = headerBlockWidth,
+                            downloadIndicatorFor = { downloadIndicators.value[it] ?: GameDownloadIndicator.NONE },
+                            onConfirm = { inputHandler.onConfirm() }
+                        )
                     }
                 }
 
                 val focusedGame = uiState.focusedGame
-                val columnsSectionsLabel = stringResource(R.string.home_footer_columns_sections)
                 if (dockReorder?.controller == true) {
                     FooterHints(
                         hints = com.nendo.argosy.ui.components.liftedReorderHints(
@@ -1174,150 +1033,34 @@ fun HomeScreen(
                             }
                         }
                     )
-                    FooterSpacer()
+                    NavBarClearanceSpacer()
                 } else if (uiState.appBarFocused) {
                     if (uiState.appBarIndex in uiState.homeApps.indices) {
-                        FooterHints(
-                            forced = true,
-                            hints = listOf(InputButton.A to stringResource(R.string.dock_hint_options)),
-                            onHintClick = { if (it == InputButton.A) viewModel.openDockAppMenu() }
-                        )
-                        FooterSpacer()
+                        NavBarClearanceSpacer()
                     }
                 } else if (isColumns && focusedGame == null && uiState.focusedMedia == null) {
-                    FooterSpacer()
+                    NavBarClearanceSpacer()
                 } else if (isCustomGrid) {
-                    val grid = uiState.customGrid
-                    val gridPageLabel = stringResource(R.string.home_footer_grid_page)
-                    val gridFinishedLabel = stringResource(R.string.home_footer_grid_finished)
-                    val gridRerollLabel = stringResource(R.string.home_footer_grid_reroll)
-                    val gridSwapScreensLabel = stringResource(R.string.home_footer_grid_swap_screens)
-                    val gridHoldSwapScreensLabel =
-                        stringResource(R.string.home_footer_grid_hold_swap_screens)
-                    val gridDetailsLabel = stringResource(R.string.home_footer_game_details)
-                    val selectSwapMode = com.nendo.argosy.ui.dualscreen.selectSwapModeState()
-                    val engagedFullscreenLabel =
-                        stringResource(R.string.home_footer_grid_engaged_fullscreen)
-                    val engagedIsMedia = grid.engagedTile?.target is
-                        com.nendo.argosy.domain.model.HomeTileTargetRef.Media
-                    FooterHints(
-                        hints = when {
-                            grid.engagedRaTile -> listOf(
-                                InputButton.DPAD_HORIZONTAL to
-                                    stringResource(R.string.home_footer_grid_engaged_browse),
-                                InputButton.A to
-                                    stringResource(R.string.home_footer_grid_engaged_details),
-                                InputButton.B to
-                                    stringResource(R.string.home_footer_grid_engaged_back)
-                            )
-                            grid.engagedTileId != null -> listOfNotNull(
-                                InputButton.A to if (grid.engagedPaused) {
-                                    stringResource(R.string.home_footer_grid_engaged_play)
-                                } else {
-                                    stringResource(R.string.home_footer_grid_engaged_pause)
-                                },
-                                InputButton.DPAD_HORIZONTAL to
-                                    stringResource(R.string.home_footer_grid_engaged_seek),
-                                if (engagedIsMedia) {
-                                    InputButton.X to engagedFullscreenLabel
-                                } else {
-                                    null
-                                },
-                                InputButton.B to
-                                    stringResource(R.string.home_footer_grid_engaged_back)
-                            )
-                            grid.mediaTileNotice != null ->
-                                listOf(
-                                    InputButton.DPAD_HORIZONTAL to
-                                        stringResource(R.string.home_footer_media_notice_choose)
-                                )
-                            grid.isMediaSetupOpen && grid.mediaSetup?.step ==
-                                com.nendo.argosy.ui.components.MediaTileStep.EPISODES ->
-                                listOf(
-                                    InputButton.A to
-                                        stringResource(
-                                            R.string.home_footer_media_setup_episode_tick
-                                        ),
-                                    InputButton.B to
-                                        stringResource(
-                                            R.string.home_footer_media_setup_episode_back
-                                        )
-                                )
-                            grid.isMediaSetupOpen -> listOf(
-                                InputButton.B to
-                                    stringResource(R.string.home_footer_media_setup_back)
-                            )
-                            grid.showPicker -> listOf(
-                                InputButton.LB_RB to
-                                    stringResource(R.string.home_footer_tile_picker_tab),
-                                InputButton.LT_RT to
-                                    stringResource(R.string.home_footer_tile_picker_jump),
-                                InputButton.Y to
-                                    stringResource(R.string.home_footer_tile_picker_search)
-                            )
-                            grid.isEditing -> listOf(
-                                InputButton.DPAD to
-                                    grid.editLabelRes?.let { stringResource(it) }.orEmpty(),
-                                InputButton.X to if (grid.editMode == TileEditMode.MOVE) {
-                                    stringResource(R.string.home_footer_grid_edit_resize)
-                                } else {
-                                    stringResource(R.string.home_footer_grid_edit_move)
-                                },
-                                InputButton.A to
-                                    stringResource(R.string.home_footer_grid_edit_place),
-                                InputButton.B to
-                                    stringResource(R.string.home_footer_grid_edit_cancel)
-                            )
-                            else -> buildList {
-                                if (!grid.isScrolling) add(rowButtons to gridPageLabel)
-                                grid.confirmLabelRes?.let {
-                                    add(InputButton.A to stringResource(it))
-                                }
-                                if (grid.focusedCollection?.focusGameId != null) {
-                                    add(InputButton.Y to gridFinishedLabel)
-                                }
-                                val feature = grid.focusedTile?.target
-                                    as? com.nendo.argosy.domain.model.HomeTileTargetRef.Feature
-                                if (feature?.kind == com.nendo.argosy.domain.model.FeatureTileKind.RANDOM_GAME) {
-                                    add(InputButton.Y to gridRerollLabel)
-                                }
-                                if (grid.focusedGameId != null) {
-                                    add(InputButton.X to gridDetailsLabel)
-                                }
-                                when (selectSwapMode) {
-                                    com.nendo.argosy.data.preferences.SelectSwapMode.TAP ->
-                                        add(InputButton.SELECT to gridSwapScreensLabel)
-                                    com.nendo.argosy.data.preferences.SelectSwapMode.HOLD ->
-                                        add(InputButton.SELECT to gridHoldSwapScreensLabel)
-                                    null -> Unit
-                                }
-                            }
-                        },
-                        variant = FooterVariant.SUBTLE,
-                        onHintClick = { button ->
-                            when (button) {
-                                InputButton.A -> inputHandler.onConfirm()
-                                InputButton.Y -> inputHandler.onSecondaryAction()
-                                InputButton.X -> inputHandler.onContextMenu()
-                                InputButton.SELECT -> com.nendo.argosy.DualScreenManagerHolder.instance?.swapRoles()
-                                else -> Unit
-                            }
-                        }
+                    com.nendo.argosy.ui.home.grid.CustomGridFooterHints(
+                        grid = uiState.customGrid,
+                        hasFocusedGame = focusedGame != null,
+                        focusedIsFavorite = focusedGame?.isFavorite == true,
+                        pickerUi = gridPickerUi,
+                        viewModel = viewModel,
+                        inputHandler = inputHandler
                     )
-                    FooterSpacer()
+                    NavBarClearanceSpacer()
+                } else if (isCarousel && uiState.carouselRow == CarouselFocusRow.SECTIONS) {
+                    NavBarClearanceSpacer()
                 } else if (uiState.isMediaRow || uiState.focusedMedia != null) {
                     val focusedMedia = uiState.focusedMedia
-                    val mediaSectionLabel = stringResource(R.string.home_footer_media_section)
                     val mediaRefreshLabel = stringResource(R.string.home_footer_media_refresh)
                     val mediaResumeLabel = stringResource(R.string.home_footer_media_resume)
                     val mediaPlayLabel = stringResource(R.string.home_footer_media_play)
                     val mediaUnfavoriteLabel =
                         stringResource(R.string.home_footer_media_unfavorite)
-                    val mediaDetailsLabel = stringResource(R.string.home_footer_media_details)
                     FooterHints(
                         hints = buildList {
-                            if (isAutoGrid) add(rowButtons to mediaSectionLabel)
-                            if (isColumns) add(InputButton.LT_RT to columnsSectionsLabel)
                             if (focusedMedia == null) {
                                 add(InputButton.A to mediaRefreshLabel)
                             } else {
@@ -1331,10 +1074,8 @@ fun HomeScreen(
                                 if (uiState.currentRow == HomeRow.Favorites) {
                                     add(InputButton.Y to mediaUnfavoriteLabel)
                                 }
-                                add(InputButton.X to mediaDetailsLabel)
                             }
                         },
-                        variant = FooterVariant.SUBTLE,
                         onHintClick = { button ->
                             when (button) {
                                 InputButton.A -> inputHandler.onConfirm()
@@ -1344,196 +1085,39 @@ fun HomeScreen(
                             }
                         }
                     )
-                    FooterSpacer()
-                } else if (focusedGame != null && !uiState.showGameMenu) {
-                    if (!uiState.videoChromeHidden) {
-                        val focusedIndicator = downloadIndicators.value[focusedGame.id] ?: GameDownloadIndicator.NONE
-                        FooterHints(
-                            hints = listOfNotNull(
-                                when {
-                                    isAutoGrid -> rowButtons to stringResource(R.string.home_footer_game_section)
-                                    isColumns -> InputButton.LT_RT to columnsSectionsLabel
-                                    else -> null
-                                },
-                                InputButton.A to stringResource(
-                                    when (
-                                        homeGamePrimaryAction(
-                                            game = focusedGame,
-                                            isRunning = com.nendo.argosy.ui.common.LocalRunningGames.current
-                                                .isRunning(focusedGame.id),
-                                            indicator = focusedIndicator,
-                                            streamLeads = streamFirst.leads(
-                                                focusedGame.platformSlug,
-                                                focusedGame.isRommGame,
-                                                focusedGame.isOnDevice(focusedIndicator),
-                                                focusedGame.rommId, focusedGame.title,
-                                                focusedGame.isSteamGame, focusedGame.isAndroidApp
-                                            )
-                                        )
-                                    ) {
-                                        HomeGamePrimaryAction.RESUME_GAME -> R.string.home_footer_game_resume_game
-                                        HomeGamePrimaryAction.INSTALL -> R.string.home_footer_game_install
-                                        HomeGamePrimaryAction.PLAY -> R.string.home_footer_game_play
-                                        HomeGamePrimaryAction.RESUME_DOWNLOAD ->
-                                            R.string.home_footer_game_resume_download
-                                        HomeGamePrimaryAction.STREAM -> R.string.stream_home_footer_stream
-                                        HomeGamePrimaryAction.DOWNLOAD -> R.string.home_footer_game_download
-                                    }
-                                ),
-                                InputButton.Y to if (focusedGame.isFavorite) {
-                                    stringResource(R.string.home_footer_game_unfavorite)
-                                } else {
-                                    stringResource(R.string.home_footer_game_favorite)
-                                },
-                                InputButton.X to stringResource(R.string.home_footer_game_details)
-                            ),
-                            variant = FooterVariant.SUBTLE,
-                            onHintClick = { button ->
-                                when (button) {
-                                    InputButton.A -> viewModel.activateFocusedGame(focusedGame)
-                                    InputButton.Y -> viewModel.toggleFavorite(focusedGame.id)
-                                    InputButton.X -> onGameSelect(focusedGame.id)
-                                    else -> {}
-                                }
-                            }
-                        )
-                    }
-                    FooterSpacer()
+                    NavBarClearanceSpacer()
                 } else {
-                    val viewAll = uiState.focusedItem as? HomeRowItem.ViewAll
-                    FooterHints(
-                        hints = listOf(
-                            (if (isAutoGrid) InputButton.DPAD else InputButton.DPAD_HORIZONTAL)
-                                to stringResource(R.string.home_footer_viewall_item),
-                            if (isAutoGrid) {
-                                rowButtons to
-                                    stringResource(R.string.home_footer_viewall_section)
-                            } else {
-                                (if (presentationShowsHints) rowButtons else InputButton.DPAD_VERTICAL) to
-                                    stringResource(R.string.home_footer_viewall_platform)
-                            },
-                            InputButton.A to stringResource(R.string.home_footer_viewall_library)
-                        ),
-                        variant = FooterVariant.SUBTLE,
-                        onHintClick = { button ->
-                            if (button == InputButton.A) {
-                                onNavigateToLibrary(viewAll?.platformId, viewAll?.sourceFilter, null)
-                            }
-                        }
-                    )
-                    FooterSpacer()
-                }
-            }
-
-            if (showTitle) {
-            val videoTitleBackgroundOffset by animateDpAsState(
-                targetValue = if (uiState.isVideoPreviewActive) 0.dp else (-72).dp,
-                animationSpec = motionSpec(tween(Motion.durationMedium)),
-                label = "videoTitleBackgroundOffset"
-            )
-            val videoTextColor by animateColorAsState(
-                targetValue = if (uiState.isVideoPreviewActive) Color.White else Color.Unspecified,
-                animationSpec = motionSpec(tween(Motion.durationMedium)),
-                label = "videoTextColor"
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .offset(y = videoTitleBackgroundOffset)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.85f),
-                                Color.Black.copy(alpha = 0.5f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-                    .height(Dimens.headerHeight)
-            )
-
-            (uiState.focusedGame?.title ?: uiState.focusedMedia?.title)?.let { title ->
-                val game = uiState.focusedGame
-                val titleWidth = geometry.titleMaxWidth.dp
-                Layout(
-                    modifier = Modifier.fillMaxSize(),
-                    content = {
-                        HomeTitleSection(
-                            game = game,
-                            title = title,
-                            subtitle = if (game == null) uiState.focusedMedia?.subtitle else null,
-                            friends = uiState.friendsFor(game),
-                            maxWidth = titleWidth,
-                            centered = geometry.titleAbove,
-                            showMetadata = !uiState.isVideoPreviewActive,
-                            textColorOverride = videoTextColor.takeIf { it != Color.Unspecified }
+                    val coverFocused = focusedGame != null &&
+                        (!isAutoGrid || (uiState.gamesFocus.onGames && uiState.gamesConfig.mode != GamesLayoutMode.LIST))
+                    if (coverFocused) {
+                        FooterHints(
+                            hints = cornerGameButtonHints(GameButtonView.HOME, focusedGame?.isFavorite == true),
+                            onHintClick = LocalHintTapDispatch.current
                         )
                     }
-                ) { measurables, constraints ->
-                    val section = measurables.single().measure(
-                        Constraints(
-                            maxWidth = titleWidth.roundToPx().coerceAtLeast(0)
-                        )
-                    )
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        section.place(
-                            (geometry.titleCenterX.dp.toPx() - section.width / 2f).toInt(),
-                            (geometry.titleCenterY.dp.toPx() - section.height / 2f).toInt()
-                        )
-                    }
+                    NavBarClearanceSpacer()
                 }
-            }
-            }
-            }
             }
         }
         }
 
-        if (isColumns && !previewBlocked) {
-            HomeColumnsTakeover(
-                uiState = uiState,
-                columnBounds = { focusedColumnBounds },
-                progress = { columnsTakeoverProgress },
-                onReady = { videoId ->
-                    viewModel.activateVideoPreview(
-                        videoId,
-                        currentPreviewBlocked,
-                        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    )
-                },
-                onError = { videoId ->
-                    if (viewModel.uiState.value.videoPreviewId == videoId) viewModel.cancelVideoPreviewLoading()
-                },
-                onBeginTakeover = viewModel::beginVideoTakeover,
-                onShowInfo = viewModel::showVideoTakeoverInfo,
-                onFinishRestore = viewModel::finishVideoTakeoverRestore,
-                onTap = {
-                    viewModel.releaseAppBar()
-                    if (!viewModel.restoreVideoTakeover()) inputHandler.onConfirm()
-                },
-                onLongPress = {
-                    viewModel.releaseAppBar()
-                    if (!viewModel.restoreVideoTakeover()) inputHandler.onLongConfirm()
-                },
-                onCoverLoadFailed = viewModel::repairCoverImage,
-                onCoverLoaded = viewModel::extractGradientForGame
-            )
-        }
+        if (isColumns && !previewBlocked && !uiState.videoBehindMenu) columnsVideo()
 
         Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
+                .align(if (fillsScreen) Alignment.TopEnd else Alignment.TopCenter)
+                .then(if (fillsScreen) Modifier else Modifier.fillMaxWidth())
                 .graphicsLayer {
-                    translationY = -columnsTakeoverProgress * size.height
-                    alpha = 1f - columnsTakeoverProgress
+                    val push = columnsTakeover.push
+                    translationY = -push * size.height
+                    alpha = 1f - push
                 }
-                .then(swipeGestureModifier)
+                .then(if (fillsScreen) Modifier else swipeGestureModifier)
                 .onSizeChanged { size ->
                     val measured = with(localDensity) { size.height.toDp() }
                     if (measured != headerBlockHeight) headerBlockHeight = measured
+                    val measuredWidth = with(localDensity) { size.width.toDp() }
+                    if (measuredWidth != headerBlockWidth) headerBlockWidth = measuredWidth
                 }
         ) {
             val runningUnderCursor = uiState.focusedGame?.id
@@ -1542,18 +1126,25 @@ fun HomeScreen(
                 com.nendo.argosy.ui.common.LocalHighlightedRunningGame provides runningUnderCursor
             ) {
             HomeHeader(
-                uiState = uiState,
-                onPreviousRow = viewModel::previousRow,
-                onNextRow = viewModel::nextRow,
-                onSelectRow = viewModel::selectRow,
                 isStacked = isPortrait,
                 showStatus = !presentationShowsHints &&
                     (!isPortrait || com.nendo.argosy.ui.components.LocalTransientHomeStatusVisible.current),
-                onNavigationWidthChanged = { navigationPillWidth = it },
-                edgePadding = ComponentDefaults.Carousel.headerEdgePaddingDp.dp,
+                statusCovered = com.nendo.argosy.ui.components.LocalStatusPillCovered.current ||
+                    (gridPickerUi != null && !gridEditorRemote),
+                edgePadding = if (isCarousel || isColumns) {
+                    ComponentDefaults.HomeCarousel.statusTopDp.dp
+                } else {
+                    ComponentDefaults.Carousel.headerEdgePaddingDp.dp
+                },
+                sidePadding = if (isCarousel || isColumns) {
+                    ComponentDefaults.HomeCarousel.edgeDp.dp
+                } else {
+                    ComponentDefaults.Carousel.headerEdgePaddingDp.dp
+                },
                 bottomPadding = chromeVerticalPadding,
-                headerOffset = if (isColumns) 0.dp else videoModeHeaderOffset,
-                showSections = !isCustomGrid && !isColumns
+                headerOffset = if (isColumns || fillsScreen) 0.dp else videoModeHeaderOffset,
+                fillsWidth = !fillsScreen,
+                showsNowPlayingLabel = !isCarousel && !isColumns
             )
             }
         }
@@ -1593,7 +1184,6 @@ fun HomeScreen(
                 onKeyboardToggle = {
                     com.nendo.argosy.DualScreenManagerHolder.instance?.toggleUpperKeyboard()
                 },
-                maximumWidth = navigationPillWidth.takeIf { it > 0.dp } ?: Dimens.breadcrumbMaxWidth,
                 onHeightChanged = { if (it != dockHeight) dockHeight = it },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
@@ -1604,7 +1194,6 @@ fun HomeScreen(
                 appLabel = menu.label,
                 rows = menu.rows,
                 focusIndex = menu.focusIndex,
-                isAppHidden = menu.isHidden,
                 isOnSecondaryHome = menu.isPinned,
                 onSelect = { index ->
                     viewModel.moveAppBarAppMenu(index - menu.focusIndex)
@@ -1614,83 +1203,17 @@ fun HomeScreen(
             )
         }
 
-        AnimatedVisibility(
-            visible = uiState.showGameMenu,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            val focusedGame = uiState.focusedGame
-            if (focusedGame != null) {
-                GameSelectOverlay(
-                    game = focusedGame,
-                    isDownloadPaused = downloadIndicators.value[focusedGame.id]?.isPaused == true,
-                    isPlatformRow = uiState.currentRow is HomeRow.Platform,
-                    focusIndex = uiState.gameMenuFocusIndex,
-                    onDismiss = { viewModel.toggleGameMenu() },
-                    onPrimaryAction = {
-                        viewModel.toggleGameMenu()
-                        if (uiState.gameMenuStream?.leads == true) {
-                            viewModel.downloadFocusedGame(focusedGame)
-                        } else {
-                            viewModel.activateFocusedGame(focusedGame)
-                        }
-                    },
-                    stream = uiState.gameMenuStream,
-                    onStream = {
-                        uiState.gameMenuStream?.let { viewModel.openGameStream(focusedGame, it.kind) }
-                        viewModel.toggleGameMenu()
-                    },
-                    playDisplays = uiState.gameMenuDisplays,
-                    onPlayOnDisplay = { index ->
-                        viewModel.moveGameMenuFocus(index + 1 + (if (uiState.gameMenuStream != null) 1 else 0) - uiState.gameMenuFocusIndex)
-                        viewModel.confirmGameMenuSelection(onGameSelect)
-                    },
-                    moveTargets = uiState.gameMenuMoveTargets.takeIf { uiState.gameMenuRunning != null }.orEmpty(),
-                    onMoveToDisplay = { target ->
-                        viewModel.moveRunningGame(target)
-                        viewModel.toggleGameMenu()
-                    },
-                    isRunning = uiState.gameMenuRunning != null,
-                    onCloseGame = {
-                        viewModel.requestCloseRunningGame()
-                        viewModel.toggleGameMenu()
-                    },
-                    onFavorite = { viewModel.toggleFavorite(focusedGame.id) },
-                    onDetails = {
-                        viewModel.toggleGameMenu()
-                        onGameSelect(focusedGame.id)
-                    },
-                    onAddToCollection = {
-                        viewModel.toggleGameMenu()
-                        viewModel.showAddToCollectionModal(focusedGame.id)
-                    },
-                    hasSiblingGroup = uiState.gameMenuHasSiblingGroup,
-                    onActiveVariant = { viewModel.openActiveVariant(focusedGame.id) },
-                    onRefresh = { viewModel.refreshGameData(focusedGame.id) },
-                    onResyncPlatform = {
-                        viewModel.toggleGameMenu()
-                        viewModel.syncPlatform(focusedGame.platformId, focusedGame.platformDisplayName)
-                    },
-                    onDelete = {
-                        viewModel.toggleGameMenu()
-                        viewModel.deleteLocalFile(focusedGame.id)
-                    },
-                    onRemoveFromHome = {
-                        viewModel.toggleGameMenu()
-                        viewModel.removeFromHome(focusedGame.id)
-                    },
-                    onRemoveFromLibrary = {
-                        viewModel.toggleGameMenu()
-                        viewModel.removeFromLibrary(focusedGame.id)
-                    },
-                    onHide = {
-                        viewModel.toggleGameMenu()
-                        viewModel.hideGame(focusedGame.id)
-                    }
-                )
-            }
-        }
+        val gameMenuPaused = uiState.focusedGame?.let { downloadIndicators.value[it.id]?.isPaused } == true
+        com.nendo.argosy.ui.gameoptions.GameOptionsMenu(
+            controller = viewModel.gameMenuDelegate.options,
+            title = uiState.focusedGame?.title.orEmpty(),
+            rows = remember(uiState, gameMenuPaused) { homeGameOptionRows(uiState, gameMenuPaused) },
+            onAction = { row -> viewModel.runGameOption(row, onGameSelect) },
+            onDismiss = viewModel::closeGameMenu,
+            wrapMode = { viewModel.menuWrapMode }
+        )
 
+        com.nendo.argosy.ui.screens.home.games.HomeSettingsPanelHost(uiState, viewModel.gamesLayout)
         com.nendo.argosy.ui.common.GameConfirmHost(viewModel.gameConfirm)
         com.nendo.argosy.ui.screens.running.RunningGameCloseHost(viewModel.runningGameMenu)
         com.nendo.argosy.ui.screens.stream.StreamLaunchHost(viewModel.streamLauncher)
@@ -1717,48 +1240,24 @@ fun HomeScreen(
             )
         }
 
-        if (uiState.customGrid.showMenu) {
-            val grid = uiState.customGrid
-            val menuTile = grid.focusedTile
-            val hiddenFallback = stringResource(R.string.ui_custom_grid_hidden_tile_unnamed)
-            com.nendo.argosy.ui.components.CustomTileMenuModal(
-                header = if (grid.menuListsHidden) {
-                    stringResource(R.string.ui_custom_grid_hidden_tiles_title)
-                } else {
-                    stringResource(R.string.ui_custom_tile_menu_header)
-                },
-                title = if (grid.menuListsHidden) {
-                    pluralStringResource(
-                        R.plurals.ui_custom_grid_hidden_count,
-                        grid.hiddenTiles.size,
-                        grid.hiddenTiles.size
-                    )
-                } else {
-                    menuTile?.let { uiState.tileContentFor(it, context)?.label }.orEmpty()
-                },
-                entries = if (grid.menuListsHidden) {
-                    grid.hiddenTiles.map { uiState.tileContentFor(it, context)?.label ?: hiddenFallback }
-                } else {
-                    grid.menuScreens.map { context.getString(grid.menuScreenLabelRes, it.number) } +
-                        grid.menuActions.map { context.getString(it.labelRes) }
-                },
-                focusIndex = uiState.customGrid.menuFocusIndex,
-                onSelect = { index ->
-                    viewModel.moveTileMenuFocus(index - uiState.customGrid.menuFocusIndex)
-                    viewModel.confirmTileMenu()
-                },
-                onDismiss = viewModel::closeTileMenu,
-                dangerFromIndex = uiState.customGrid.menuDangerFromIndex
-            )
-        }
+        com.nendo.argosy.ui.home.grid.CustomGridTileMenu(
+            uiState = uiState,
+            onSelect = { index ->
+                viewModel.moveTileMenuFocus(index - uiState.customGrid.menuFocusIndex)
+                viewModel.confirmTileMenu()
+            },
+            onDismiss = viewModel::closeTileMenu
+        )
 
         val openFolder = uiState.customGrid.openFolder
         val folderOverlay = uiState.customGrid.folderOverlay
         if (openFolder != null && folderOverlay != null) {
             val folderTarget = openFolder.target as? com.nendo.argosy.domain.model.HomeTileTargetRef.Folder
             val folderLook = uiState.customGrid.openFolderAppearance
+            val editingFolder = uiState.customGrid.isEditMode
             com.nendo.argosy.ui.components.FolderOverlay(
                 title = folderTarget?.name.orEmpty(),
+                countLabel = uiState.tileContentFor(openFolder, context)?.subtitle,
                 members = uiState.customGrid.openFolderMembers,
                 contentFor = { tile -> uiState.tileContentFor(tile, context) },
                 focusIndex = folderOverlay.focusIndex,
@@ -1769,61 +1268,42 @@ fun HomeScreen(
                 backdropPath = uiState.folderBackdropPath(openFolder),
                 blurBackdrop = folderLook.backdrop == com.nendo.argosy.domain.model.FolderBackdropStyle.COVER_BLURRED,
                 inputHandler = inputHandler.folderOverlayInput,
+                isFocusLifted = uiState.customGrid.isHoldingMember,
                 onFocusMember = viewModel::focusFolderMember,
-                onActivateFocused = { inputHandler.folderOverlayInput.onConfirm() },
-                onRemoveFocused = if (uiState.customGrid.isOpenFolderAuto) {
+                onActivateFocused = {
+                    viewModel.focusFolderMember(folderOverlay.focusIndex)
+                    inputHandler.folderOverlayInput.onConfirm()
+                },
+                onRemoveFocused = if (uiState.customGrid.isOpenFolderAuto || editingFolder) {
                     null
                 } else {
                     { viewModel.removeFocusedFolderMember() }
                 },
-                onDismiss = { viewModel.closeFolder() }
+                onDismiss = {
+                    if (editingFolder) {
+                        viewModel.setEditorLevel(com.nendo.argosy.ui.components.EditorLevel.TILE)
+                    } else {
+                        viewModel.closeFolder()
+                    }
+                }
             )
-        }
-
-        val folderChooser = uiState.customGrid.folderChooser
-        if (folderChooser != null) {
-            com.nendo.argosy.ui.input.ModalInputEffect(active = true, handler = inputHandler.folderChooserInput)
-            com.nendo.argosy.ui.components.CustomTileMenuModal(
-                header = stringResource(R.string.ui_folder_chooser_title),
-                title = null,
-                entries = listOf(stringResource(R.string.ui_folder_chooser_new)) +
-                    uiState.customGrid.folderChooserTargets.map {
-                        (it.target as? com.nendo.argosy.domain.model.HomeTileTargetRef.Folder)?.name.orEmpty()
-                    },
-                focusIndex = folderChooser.focusIndex,
-                onSelect = viewModel::confirmFolderChooserAt,
-                onDismiss = viewModel::closeFolderChooser
-            )
-        }
-
-        val appearanceFolder = uiState.customGrid.appearanceFolder
-        val appearanceEditor = uiState.customGrid.folderAppearance
-        if (appearanceFolder != null && appearanceEditor != null && uiState.customGrid.isFolderAppearanceShown) {
-            com.nendo.argosy.ui.components.FolderAppearanceModal(
-                folderName = (appearanceFolder.target as? com.nendo.argosy.domain.model.HomeTileTargetRef.Folder)
-                    ?.name.orEmpty(),
-                appearance = uiState.customGrid.appearanceOfEditedFolder,
-                rows = uiState.customGrid.appearanceRows,
-                focusIndex = appearanceEditor.focusIndex,
-                inputHandler = inputHandler.folderAppearanceInput,
-                onFocusRow = viewModel::focusFolderAppearanceRow,
-                onCycle = viewModel::cycleFolderAppearanceRow,
-                onActivate = viewModel::activateFolderAppearanceRow,
-                onDismiss = { viewModel.closeFolderAppearance() }
-            )
+            if (uiState.customGrid.isFolderZoomed) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    HomeGridEditorHost(
+                        grid = uiState.customGrid,
+                        viewModel = viewModel,
+                        remote = gridEditorRemote,
+                        overFolder = true
+                    )
+                }
+            }
         }
 
         val folderNaming = uiState.customGrid.folderNaming
         if (folderNaming != null) {
             androidx.compose.runtime.key(folderNaming) {
                 com.nendo.argosy.ui.screens.collections.dialogs.CollectionNameDialog(
-                    title = stringResource(
-                        if (folderNaming.folderId == null) {
-                            R.string.ui_folder_name_title_new
-                        } else {
-                            R.string.ui_folder_name_title_rename
-                        }
-                    ),
+                    title = stringResource(R.string.ui_folder_name_title_rename),
                     label = stringResource(R.string.ui_folder_name_label),
                     confirmLabel = stringResource(R.string.ui_folder_name_confirm),
                     cancelLabel = stringResource(R.string.ui_folder_name_cancel),
@@ -1835,30 +1315,31 @@ fun HomeScreen(
             }
         }
 
-        AnimatedVisibility(
-            visible = uiState.showTilePicker,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            HomeTilePickerModal(
-                entries = uiState.tilePickerEntries,
-                query = uiState.tilePickerQuery,
-                focusIndex = uiState.tilePickerFocusIndex,
-                onSelect = { entry -> viewModel.selectTilePickerEntry(entry) },
-                onDismiss = viewModel::closeTilePicker,
-                searchFocused = uiState.customGrid.pickerSearchFocused,
-                keyboardOpen = uiState.customGrid.pickerKeyboardOpen,
-                onOpenKeyboard = viewModel::openTilePickerSearch,
-                onCloseKeyboard = viewModel::closeTilePickerKeyboard,
-                onQueryChange = viewModel::setTilePickerQuery,
-                category = uiState.customGrid.pickerCategory,
-                categories = uiState.customGrid.pickerCategories,
-                onSelectCategory = { viewModel.setTilePickerCategory(it) },
-                purpose = uiState.customGrid.pickerPurpose,
-                canDeletePage = uiState.customGrid.canDeletePage,
-                onDeletePage = viewModel::deleteCustomGridPage
+        val gridPickers = viewModel.gridPickers
+        val gridPickerInput = remember(gridPickers) { com.nendo.argosy.ui.home.grid.GridPickerInput(gridPickers) }
+        com.nendo.argosy.ui.input.ModalInputEffect(active = gridPickerUi != null, handler = gridPickerInput)
+        val remotePickerSearch = gridPickerUi?.search?.takeIf { gridEditorRemote }
+        if (remotePickerSearch != null) {
+            com.nendo.argosy.ui.components.keyboard.ControllerKeyboardSession(
+                open = remotePickerSearch.keyboardOpen,
+                label = remotePickerSearch.placeholderRes?.let { stringResource(it) }
+                    ?: stringResource(R.string.ui_modal_search_placeholder),
+                text = remotePickerSearch.query,
+                onTextChange = gridPickers::setQuery,
+                onSubmit = gridPickers::closeKeyboard,
+                onClose = gridPickers::closeKeyboard,
+                submitLabel = stringResource(R.string.ui_modal_search_keyboard_submit)
             )
         }
+        com.nendo.argosy.ui.components.PickerDrawer(
+            ui = gridPickerUi?.takeIf { !gridEditorRemote },
+            onSelectTab = gridPickers::selectTab,
+            onSelectRow = gridPickers::selectRow,
+            onDismiss = gridPickers::dismiss,
+            onQueryChange = gridPickers::setQuery,
+            onOpenKeyboard = { gridPickers.openSearch() },
+            onCloseKeyboard = gridPickers::closeKeyboard
+        )
 
         val mediaTileSetup = uiState.mediaTileSetup
         if (mediaTileSetup != null && uiState.showMediaTileSetup) {
@@ -1869,15 +1350,6 @@ fun HomeScreen(
                     viewModel.confirmMediaTileSetupAt(mediaTileSetup.picker.confirmIndex)
                 },
                 onDismiss = viewModel::backFromMediaTileSetup
-            )
-        }
-
-        val featureTileSetup = uiState.featureTileSetup
-        if (featureTileSetup != null && uiState.customGrid.isFeatureSetupOpen) {
-            com.nendo.argosy.ui.components.FeatureTileSetupModal(
-                setup = featureTileSetup,
-                onSelect = viewModel::confirmFeatureTileSetupAt,
-                onDismiss = viewModel::backFromFeatureTileSetup
             )
         }
 
@@ -1918,22 +1390,13 @@ fun HomeScreen(
                         else -> com.nendo.argosy.core.media.VideoFileTypes.EXTENSIONS
                     }
                 ),
+                initialPath = when {
+                    choosingBackground -> uiState.customGrid.pendingBackgroundFile
+                    choosingDecor -> uiState.customGrid.pendingPictureFile
+                    else -> null
+                },
                 onPathSelected = viewModel::placeLocalVideoTile,
                 onDismiss = viewModel::closeTileFileBrowser
-            )
-        }
-
-        uiState.customGrid.pageChooser?.let { chooser ->
-            com.nendo.argosy.ui.components.PageChooserModal(
-                state = chooser,
-                onSelect = { index ->
-                    viewModel.focusPageChooserEntry(index)
-                    viewModel.confirmPageChooser()
-                },
-                onQueryChange = viewModel::setPageChooserQuery,
-                onOpenKeyboard = viewModel::openPageChooserKeyboard,
-                onCloseKeyboard = viewModel::closePageChooserKeyboard,
-                onDismiss = viewModel::closePageChooser
             )
         }
 
@@ -1992,10 +1455,23 @@ fun HomeScreen(
         uiState.changelogEntry?.let { entry ->
             ChangelogModal(
                 entry = entry,
+                focusedButton = uiState.changelogFocus,
                 onDismiss = { viewModel.dismissChangelog() },
                 onAction = { action ->
                     onChangelogAction(viewModel.handleChangelogAction(action))
+                },
+                onOffer = { offer ->
+                    viewModel.dismissChangelog()
+                    onNavigateToSettings(offer.settingsSection.name)
                 }
+            )
+        }
+
+        if (uiState.inputTourOpen) {
+            InputTourModal(
+                tour = viewModel.inputTour,
+                onFinish = finishInputTour,
+                onOpenControls = openControlsFromTour
             )
         }
     }
@@ -2009,7 +1485,7 @@ private fun SplashOverlay() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(materialColor(SurfaceRole.CANVAS)),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -2022,11 +1498,9 @@ private fun SplashOverlay() {
                 color = MaterialTheme.colorScheme.onBackground,
                 letterSpacing = 8.sp
             )
-            CircularProgressIndicator(
+            BusyIndicator(
                 modifier = Modifier.size(Dimens.iconLg),
-                color = MaterialTheme.colorScheme.onBackground,
-                trackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f),
-                strokeWidth = 2.dp
+                tint = MaterialTheme.colorScheme.onBackground
             )
         }
     }
@@ -2034,494 +1508,50 @@ private fun SplashOverlay() {
 
 @Composable
 private fun HomeHeader(
-    uiState: HomeUiState,
-    onPreviousRow: () -> Unit,
-    onNextRow: () -> Unit,
-    onSelectRow: (HomeRow) -> Unit,
     isStacked: Boolean,
     showStatus: Boolean,
-    onNavigationWidthChanged: (Dp) -> Unit,
+    statusCovered: Boolean,
     edgePadding: Dp,
+    sidePadding: Dp,
     bottomPadding: Dp,
     headerOffset: androidx.compose.ui.unit.Dp = 0.dp,
-    showSections: Boolean = true
+    fillsWidth: Boolean = true,
+    showsNowPlayingLabel: Boolean = true
 ) {
     val statusVisible = showStatus && hasStatusBarContent(
         LocalStatusBarItems.current,
         LocalArtworkScraping.current
     )
-    if (!showSections && !statusVisible) return
-    if (!showSections) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = edgePadding, top = edgePadding, end = edgePadding, bottom = bottomPadding)
-                .offset(y = headerOffset),
-            horizontalArrangement = if (isStacked) Arrangement.Center else Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (statusVisible) SystemStatusBar()
-        }
-        return
-    }
-
-    if (isStacked) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = edgePadding, top = edgePadding, end = edgePadding, bottom = bottomPadding)
-                .offset(y = headerOffset),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
-        ) {
-            if (statusVisible) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    SystemStatusBar()
-                }
-            }
-            PlatformBreadcrumb(
-                uiState = uiState,
-                onPreviousRow = onPreviousRow,
-                onNextRow = onNextRow,
-                onSelectRow = onSelectRow,
-                fillAvailableWidth = true,
-                onPillWidthChanged = onNavigationWidthChanged,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        return
-    }
-
+    val statusAlpha by animateFloatAsState(
+        targetValue = if (statusCovered) 0f else 1f,
+        animationSpec = tween(if (reducedMotion()) 0 else Motion.durationSlide),
+        label = "home-status-pill"
+    )
+    val statusFade = Modifier.graphicsLayer { alpha = statusAlpha }
+    if (!statusVisible) return
+    val statusCorners = if (isStacked) TOP_CORNERS else END_TOP_CORNER
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = edgePadding, top = edgePadding, end = edgePadding, bottom = bottomPadding)
+            .then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier)
+            .padding(start = sidePadding, top = edgePadding, end = sidePadding, bottom = bottomPadding)
             .offset(y = headerOffset),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = if (isStacked) Arrangement.Center else Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PlatformBreadcrumb(
-            uiState = uiState,
-            onPreviousRow = onPreviousRow,
-            onNextRow = onNextRow,
-            onSelectRow = onSelectRow,
-            fillAvailableWidth = !statusVisible,
-            onPillWidthChanged = onNavigationWidthChanged,
-            modifier = Modifier.weight(1f)
+        SystemStatusBar(
+            modifier = statusFade,
+            reservesCorners = statusCorners,
+            showsNowPlayingLabel = showsNowPlayingLabel
         )
-
-        if (statusVisible) SystemStatusBar()
     }
 }
 
-@Composable
-private fun PlatformBreadcrumb(
-    uiState: HomeUiState,
-    onPreviousRow: () -> Unit,
-    onNextRow: () -> Unit,
-    onSelectRow: (HomeRow) -> Unit,
-    fillAvailableWidth: Boolean,
-    onPillWidthChanged: (Dp) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val rows = uiState.availableRows
-    SectionBreadcrumb(
-        labels = rows.map { row ->
-            row.shortLabelRes?.let { stringResource(it) } ?: uiState.shortLabelFor(row)
-        },
-        currentIndex = rows.indexOf(uiState.currentRow).coerceAtLeast(0),
-        onPrevious = onPreviousRow,
-        onNext = onNextRow,
-        onSelect = { index -> rows.getOrNull(index)?.let(onSelectRow) },
-        fillAvailableWidth = fillAvailableWidth,
-        onPillWidthChanged = onPillWidthChanged,
-        modifier = modifier
-    )
-}
+private val TOP_CORNERS = setOf(NoticeCorner.TOP_START, NoticeCorner.TOP_END)
+private val END_TOP_CORNER = setOf(NoticeCorner.TOP_END)
 
 private val DECOR_IMAGE_EXTENSIONS: Set<String> = setOf("png", "jpg", "jpeg", "webp")
 
 private val PAGE_BACKGROUND_EXTENSIONS: Set<String> =
     setOf("png", "jpg", "jpeg", "webp", "gif") + com.nendo.argosy.core.media.VideoFileTypes.EXTENSIONS
 
-@Composable
-private fun rememberHomeCarouselItems(
-    items: List<HomeRowItem>,
-    rowKey: String,
-    repairedCoverPaths: Map<Long, String>
-): List<CarouselItem> = remember(items, rowKey, repairedCoverPaths) {
-    items.map { item ->
-        when (item) {
-            is HomeRowItem.Game -> CarouselItem.Game(
-                key = "$rowKey-${item.game.id}",
-                game = item.game,
-                coverPathOverride = repairedCoverPaths[item.game.id]
-            )
-            is HomeRowItem.ViewAll -> CarouselItem.ViewAll(
-                key = "$rowKey-viewall-${item.platformId ?: item.sourceFilter ?: "all"}"
-            )
-            is HomeRowItem.Media -> CarouselItem.Media(
-                key = "$rowKey-${item.media.itemId}",
-                media = item.media
-            )
-        }
-    }
-}
 
-@Composable
-private fun LoadingState() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(Dimens.gameCardHeight),
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(Dimens.iconXl),
-            color = MaterialTheme.colorScheme.onSurface,
-            trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
-        )
-    }
-}
-
-@Composable
-private fun EmptyState(
-    isRommConfigured: Boolean,
-    currentRow: HomeRow,
-    isPinnedLoading: Boolean,
-    onSync: () -> Unit
-) {
-    val isPinnedRow = currentRow is HomeRow.PinnedRegular || currentRow is HomeRow.PinnedVirtual
-    val collectionName = when (currentRow) {
-        is HomeRow.PinnedRegular -> currentRow.name
-        is HomeRow.PinnedVirtual -> currentRow.name
-        else -> ""
-    }
-
-    when {
-        isPinnedRow && isPinnedLoading -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Dimens.spacingXxl),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(Dimens.iconLg),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
-                )
-            }
-        }
-        isPinnedRow -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Dimens.spacingXxl),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.home_empty_pinned_row, collectionName),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        else -> {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Dimens.spacingXxl),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = stringResource(R.string.home_empty_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(Dimens.spacingSm))
-                Text(
-                    text = if (isRommConfigured) {
-                        stringResource(R.string.home_empty_message_configured)
-                    } else {
-                        stringResource(R.string.home_empty_message_unconfigured)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                if (isRommConfigured) {
-                    Spacer(modifier = Modifier.height(Dimens.spacingMd))
-                    FooterHint(
-                        button = InputButton.A,
-                        action = stringResource(R.string.home_empty_sync_hint)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GameSelectOverlay(
-    game: HomeGameUi,
-    isDownloadPaused: Boolean,
-    isPlatformRow: Boolean,
-    focusIndex: Int,
-    onDismiss: () -> Unit,
-    onPrimaryAction: () -> Unit,
-    stream: com.nendo.argosy.ui.screens.stream.StreamOffer?,
-    playDisplays: List<com.nendo.argosy.ui.components.AppLaunchTarget>,
-    onPlayOnDisplay: (Int) -> Unit,
-    moveTargets: List<com.nendo.argosy.ui.screens.running.RunningMoveTarget>,
-    onMoveToDisplay: (com.nendo.argosy.ui.screens.running.RunningMoveTarget) -> Unit,
-    isRunning: Boolean,
-    onCloseGame: () -> Unit,
-    onFavorite: () -> Unit,
-    onDetails: () -> Unit,
-    onAddToCollection: () -> Unit,
-    hasSiblingGroup: Boolean,
-    onStream: () -> Unit,
-    onActiveVariant: () -> Unit,
-    onRefresh: () -> Unit,
-    onResyncPlatform: () -> Unit,
-    onDelete: () -> Unit,
-    onRemoveFromHome: () -> Unit,
-    onRemoveFromLibrary: () -> Unit,
-    onHide: () -> Unit
-) {
-    val primaryIcon = when {
-        game.needsInstall -> Icons.Default.InstallMobile
-        game.isDownloaded -> Icons.Default.PlayArrow
-        else -> Icons.Default.Download
-    }
-    val primaryLabel = when {
-        game.needsInstall -> stringResource(R.string.home_quick_actions_install)
-        isRunning -> stringResource(R.string.home_quick_actions_resume_game)
-        game.isDownloaded -> stringResource(R.string.home_quick_actions_play)
-        isDownloadPaused -> stringResource(R.string.home_quick_actions_resume_download)
-        else -> stringResource(R.string.home_quick_actions_download)
-    }
-
-    val favoriteLabel = if (game.isFavorite) {
-        stringResource(R.string.home_quick_actions_unfavorite)
-    } else {
-        stringResource(R.string.home_quick_actions_favorite)
-    }
-    val detailsLabel = stringResource(R.string.home_quick_actions_details)
-    val addToCollectionLabel = stringResource(R.string.home_quick_actions_add_to_collection)
-    val activeVariantLabel = stringResource(R.string.home_quick_actions_active_variant)
-    val refreshDataLabel = stringResource(R.string.home_quick_actions_refresh_data)
-    val resyncPlatformLabel = stringResource(R.string.home_quick_actions_resync_platform)
-    val deleteDownloadLabel = stringResource(R.string.home_quick_actions_delete_download)
-    val removeFromHomeLabel = stringResource(R.string.home_quick_actions_remove_from_home)
-    val removeFromLibraryLabel = stringResource(R.string.home_quick_actions_remove_from_library)
-    val hideLabel = stringResource(R.string.home_quick_actions_hide)
-    val closeGameLabel = stringResource(R.string.home_quick_actions_close_game)
-    val moveLabels = moveTargets.map { stringResource(R.string.home_quick_actions_move_to_display, it.screenNumber) }
-
-    data class MenuEntry(
-        val icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-        val label: String,
-        val isDangerous: Boolean = false,
-        val onClick: () -> Unit
-    )
-
-    val streamLabel = stream?.let {
-        if (it.kind == com.nendo.argosy.data.stream.StreamKind.MOONLIGHT) {
-            stringResource(R.string.kaegr_home_menu_stream_moonlight)
-        } else if (it.isLive) {
-            stringResource(R.string.stream_entry_home_menu_resume)
-        } else {
-            stringResource(R.string.stream_entry_home_menu, it.containerLabel)
-        }
-    }
-    val streamIcon = ImageVector.vectorResource(R.drawable.ic_stream_play_network)
-    val options = buildList {
-        val streamEntry = streamLabel?.let { MenuEntry(streamIcon, it, onClick = onStream) }
-        if (stream?.leads == true && streamEntry != null) add(streamEntry)
-        add(MenuEntry(primaryIcon, primaryLabel, onClick = onPrimaryAction))
-        if (stream?.leads != true && streamEntry != null) add(streamEntry)
-        if (playDisplays.size > 1 && game.isDownloaded) {
-            playDisplays.forEachIndexed { index, target ->
-                add(
-                    MenuEntry(
-                        Icons.Default.Tv,
-                        stringResource(R.string.home_quick_actions_play_on_screen, target.number),
-                        onClick = { onPlayOnDisplay(index) }
-                    )
-                )
-            }
-        }
-        moveTargets.forEachIndexed { index, target ->
-            add(MenuEntry(Icons.Default.Tv, moveLabels[index], onClick = { onMoveToDisplay(target) }))
-        }
-        add(
-            MenuEntry(
-                if (game.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                favoriteLabel,
-                onClick = onFavorite
-            )
-        )
-        add(MenuEntry(Icons.Default.Info, detailsLabel, onClick = onDetails))
-        add(
-            MenuEntry(
-                Icons.AutoMirrored.Filled.PlaylistAdd,
-                addToCollectionLabel,
-                onClick = onAddToCollection
-            )
-        )
-        if (hasSiblingGroup) {
-            add(MenuEntry(Icons.Default.Layers, activeVariantLabel, onClick = onActiveVariant))
-        }
-        if (game.isRommGame || game.isAndroidApp) {
-            add(MenuEntry(Icons.Default.Refresh, refreshDataLabel, onClick = onRefresh))
-        }
-        if (isPlatformRow && game.platformId > 0) {
-            add(MenuEntry(Icons.Default.Refresh, resyncPlatformLabel, onClick = onResyncPlatform))
-        }
-    }
-    val dangerousOptions = buildList {
-        if (game.isDownloaded || game.needsInstall) {
-            add(
-                MenuEntry(
-                    Icons.Default.DeleteOutline,
-                    deleteDownloadLabel,
-                    isDangerous = true,
-                    onClick = onDelete
-                )
-            )
-        }
-        if (game.isAndroidApp) {
-            add(
-                MenuEntry(
-                    Icons.Default.Home,
-                    removeFromHomeLabel,
-                    isDangerous = true,
-                    onClick = onRemoveFromHome
-                )
-            )
-        }
-        if (game.canRemoveFromLibrary) {
-            add(
-                MenuEntry(
-                    Icons.Default.RemoveCircleOutline,
-                    removeFromLibraryLabel,
-                    isDangerous = true,
-                    onClick = onRemoveFromLibrary
-                )
-            )
-        }
-        add(MenuEntry(label = hideLabel, isDangerous = true, onClick = onHide))
-        if (isRunning) {
-            add(MenuEntry(Icons.Default.Close, closeGameLabel, isDangerous = true, onClick = onCloseGame))
-        }
-    }
-
-    ModalPresenceEffect()
-    val isDarkTheme = LocalLauncherTheme.current.isDarkTheme
-    val overlayColor = if (isDarkTheme) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.5f)
-    val listState = rememberLazyListState()
-    val listIndex = if (focusIndex < options.size) focusIndex else focusIndex + 1
-    FocusedScroll(listState = listState, focusedIndex = listIndex)
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(overlayColor)
-            .clickableNoFocus(onClick = onDismiss),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(Dimens.radiusLg))
-                .clickableNoFocus {}
-                .padding(Dimens.spacingLg)
-                .width(Dimens.modalWidth)
-                .heightIn(max = maxHeight * 0.85f)
-        ) {
-            Text(
-                text = stringResource(R.string.home_quick_actions_heading),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(Dimens.spacingMd))
-
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f, fill = false)
-            ) {
-                itemsIndexed(options) { index, entry ->
-                    MenuOption(
-                        icon = entry.icon,
-                        label = entry.label,
-                        isFocused = focusIndex == index,
-                        onClick = entry.onClick
-                    )
-                }
-                item {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
-                }
-                itemsIndexed(dangerousOptions) { index, entry ->
-                    MenuOption(
-                        icon = entry.icon,
-                        label = entry.label,
-                        isFocused = focusIndex == options.size + index,
-                        isDangerous = entry.isDangerous,
-                        onClick = entry.onClick
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MenuOption(
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    label: String,
-    isFocused: Boolean = false,
-    isDangerous: Boolean = false,
-    onClick: () -> Unit
-) {
-    val contentColor = when {
-        isDangerous && isFocused -> lerp(LocalArgosyTheme.current.destructive, Color.White, 0.45f)
-        isDangerous -> LocalArgosyTheme.current.destructive
-        isFocused -> lerp(LocalArgosyTheme.current.focusAccent, Color.White, 0.45f)
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    val backgroundColor = when {
-        isDangerous && isFocused -> LocalArgosyTheme.current.destructive.copy(alpha = 0.15f)
-        isFocused -> LocalArgosyTheme.current.focusAccent.copy(alpha = 0.15f)
-        else -> Color.Transparent
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickableNoFocus(onClick = onClick)
-            .background(backgroundColor, RoundedCornerShape(Dimens.radiusMd))
-            .padding(horizontal = Dimens.radiusLg, vertical = Dimens.spacingSm + Dimens.borderMedium),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.radiusLg)
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(Dimens.iconSm)
-            )
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = contentColor
-        )
-    }
-}

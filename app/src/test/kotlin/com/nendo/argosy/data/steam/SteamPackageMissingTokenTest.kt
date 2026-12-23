@@ -25,9 +25,10 @@ class SteamPackageMissingTokenTest {
             platformDao = mockk(relaxed = true), steamAccountDao = mockk(relaxed = true),
             steamLicenseDao = licenses, cachedLicenseDao = mockk(relaxed = true),
             imageCacheManager = mockk(relaxed = true), steamRepository = mockk(relaxed = true),
-            steamIgdbResolver = mockk(relaxed = true), preferencesRepository = mockk(relaxed = true),
+            steamIgdbResolver = mockk(relaxed = true),
             syncPreferencesRepository = mockk(relaxed = true), steamLibraryRepair = mockk(relaxed = true),
-            gameArtDao = mockk(relaxed = true), inventoryRefresh = mockk(relaxed = true)
+            gameArtDao = mockk(relaxed = true), steamConnection = { mockk(relaxed = true) },
+            steamAchievements = { mockk(relaxed = true) }, inventoryRefresh = mockk(relaxed = true)
         )
         val info = mockk<PICSProductInfo> { every { isMissingToken } returns true }
         val callback = mockk<PICSProductInfoCallback> { every { packages } returns mapOf(42 to info) }
@@ -52,9 +53,10 @@ class SteamPackageMissingTokenTest {
             platformDao = mockk(relaxed = true), steamAccountDao = mockk(relaxed = true),
             steamLicenseDao = licenses, cachedLicenseDao = mockk(relaxed = true),
             imageCacheManager = mockk(relaxed = true), steamRepository = mockk(relaxed = true),
-            steamIgdbResolver = mockk(relaxed = true), preferencesRepository = mockk(relaxed = true),
+            steamIgdbResolver = mockk(relaxed = true),
             syncPreferencesRepository = mockk(relaxed = true), steamLibraryRepair = mockk(relaxed = true),
-            gameArtDao = mockk(relaxed = true), inventoryRefresh = mockk(relaxed = true)
+            gameArtDao = mockk(relaxed = true), steamConnection = { mockk(relaxed = true) },
+            steamAchievements = { mockk(relaxed = true) }, inventoryRefresh = mockk(relaxed = true)
         )
         val packageKv = KeyValue("package").apply {
             children.add(KeyValue("appids").apply { children.add(KeyValue("0", "100")) })

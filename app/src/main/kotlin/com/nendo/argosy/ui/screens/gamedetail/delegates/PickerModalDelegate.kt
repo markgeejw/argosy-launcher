@@ -17,12 +17,17 @@ import com.nendo.argosy.data.model.visibleWithCollapsed
 import com.nendo.argosy.data.preferences.MenuWrapMode
 import com.nendo.argosy.ui.common.BuiltinCoreSummary
 import com.nendo.argosy.ui.common.BuiltinCoreSummaryLoader
+import com.nendo.argosy.ui.common.CustomEmulatorProfileCreator
+import com.nendo.argosy.ui.screens.settings.appPickerInitialFocus
 import com.nendo.argosy.ui.input.InputDispatcher.Companion.computeWrappedIndex
 import com.nendo.argosy.ui.input.SoundFeedbackManager
 import com.nendo.argosy.core.input.SoundType
 import com.nendo.argosy.ui.screens.gamedetail.ArtCandidate
 import com.nendo.argosy.ui.screens.gamedetail.artGridStep
 import com.nendo.argosy.ui.screens.gamedetail.pickerConfig
+import com.nendo.argosy.ui.screens.gamedetail.modals.emulatorPickerCurrentRow
+import com.nendo.argosy.ui.screens.gamedetail.modals.isActiveVariant
+import com.nendo.argosy.ui.components.initialChoiceIndex
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.nendo.argosy.data.platform.InstalledAppResolver
 import com.nendo.argosy.data.platform.LaunchableApp
@@ -82,7 +87,8 @@ data class PickerModalState(
 
     val showAppPicker: Boolean = false,
     val appPickerApps: List<LaunchableApp> = emptyList(),
-    val appPickerFocusIndex: Int = 0
+    val appPickerFocusIndex: Int = 0,
+    val appPickerSaveAsCustom: Boolean = false
 ) {
     val hasAnyPickerOpen: Boolean
         get() = showEmulatorPicker || showCorePicker || showSteamLauncherPicker ||
@@ -96,7 +102,7 @@ data class PickerModalState(
 
 sealed class PickerSelection {
     data class Emulator(val emulator: InstalledEmulator?) : PickerSelection()
-    data class OtherApp(val app: LaunchableApp) : PickerSelection()
+    data class OtherApp(val app: LaunchableApp, val saveAsCustom: Boolean = false) : PickerSelection()
     data class Core(val coreId: String?) : PickerSelection()
     data class SteamLauncher(val launcher: com.nendo.argosy.data.launcher.SteamLauncher?) : PickerSelection()
     data class Disc(val discPath: String) : PickerSelection()
@@ -108,7 +114,8 @@ class PickerModalDelegate @Inject constructor(
     private val emulatorDetector: EmulatorDetector,
     private val soundManager: SoundFeedbackManager,
     private val builtinCoreSummaryLoader: BuiltinCoreSummaryLoader,
-    private val installedAppResolver: InstalledAppResolver
+    private val installedAppResolver: InstalledAppResolver,
+    private val customEmulatorProfiles: CustomEmulatorProfileCreator
 ) {
     private val _state = MutableStateFlow(PickerModalState())
     val state: StateFlow<PickerModalState> = _state.asStateFlow()
@@ -236,6 +243,7 @@ class PickerModalDelegate @Inject constructor(
         gameId: Long,
         platformId: Long,
         platformSlug: String,
+        currentEmulatorName: String?,
         builtinEnabled: Boolean = true
     ) {
         if (emulatorDetector.installedEmulators.value.isEmpty()) {
@@ -254,7 +262,7 @@ class PickerModalDelegate @Inject constructor(
             it.copy(
                 showEmulatorPicker = true,
                 availableEmulators = available,
-                emulatorPickerFocusIndex = 0,
+                emulatorPickerFocusIndex = emulatorPickerCurrentRow(available, currentEmulatorName),
                 builtinCore = builtinCore
             )
         }
@@ -296,7 +304,8 @@ class PickerModalDelegate @Inject constructor(
                 showEmulatorPicker = false,
                 showAppPicker = true,
                 appPickerApps = apps,
-                appPickerFocusIndex = 0
+                appPickerFocusIndex = appPickerInitialFocus(apps.size),
+                appPickerSaveAsCustom = false
             )
         }
         soundManager.play(SoundType.OPEN_MODAL)
@@ -304,24 +313,35 @@ class PickerModalDelegate @Inject constructor(
 
     fun moveAppPickerFocus(delta: Int) {
         _state.update { state ->
-            if (state.appPickerApps.isEmpty()) return@update state
-            val newIndex = computeWrappedIndex(state.appPickerFocusIndex, delta, state.appPickerApps.size - 1, menuWrapMode)
+            val newIndex = computeWrappedIndex(state.appPickerFocusIndex, delta, state.appPickerApps.size, menuWrapMode)
             state.copy(appPickerFocusIndex = newIndex)
         }
     }
 
     fun focusAppPickerRow(index: Int) {
         _state.update { state ->
-            if (index !in state.appPickerApps.indices) state else state.copy(appPickerFocusIndex = index)
+            if (index !in 0..state.appPickerApps.size) state else state.copy(appPickerFocusIndex = index)
         }
+    }
+
+    fun toggleAppPickerSaveAsCustom() {
+        _state.update { it.copy(appPickerSaveAsCustom = !it.appPickerSaveAsCustom) }
+        soundManager.play(SoundType.TOGGLE)
     }
 
     fun confirmAppPickerSelection() {
         val state = _state.value
-        val app = state.appPickerApps.getOrNull(state.appPickerFocusIndex) ?: return
-        _selection.value = PickerSelection.OtherApp(app)
+        if (state.appPickerFocusIndex == 0) {
+            toggleAppPickerSaveAsCustom()
+            return
+        }
+        val app = state.appPickerApps.getOrNull(state.appPickerFocusIndex - 1) ?: return
+        _selection.value = PickerSelection.OtherApp(app, state.appPickerSaveAsCustom)
         _state.update { it.copy(showAppPicker = false) }
     }
+
+    suspend fun saveAppAsCustomEmulator(platformSlug: String, app: LaunchableApp): InstalledEmulator? =
+        customEmulatorProfiles.create(platformSlug, app)
 
     fun dismissAppPicker() {
         _state.update { it.copy(showAppPicker = false, showEmulatorPicker = true) }
@@ -380,13 +400,17 @@ class PickerModalDelegate @Inject constructor(
 
     // region Steam Launcher Picker
 
-    fun showSteamLauncherPicker() {
+    fun showSteamLauncherPicker(currentPackage: String?, isAutomatic: Boolean) {
         val available = SteamLaunchers.getInstalled(context)
         _state.update {
             it.copy(
                 showSteamLauncherPicker = true,
                 availableSteamLaunchers = available,
-                steamLauncherPickerFocusIndex = 0
+                steamLauncherPickerFocusIndex = steamLauncherInitialIndex(
+                    available.map { launcher -> launcher.packageName },
+                    currentPackage,
+                    isAutomatic
+                )
             )
         }
         soundManager.play(SoundType.OPEN_MODAL)
@@ -478,7 +502,7 @@ class PickerModalDelegate @Inject constructor(
             it.copy(
                 showVariantPicker = true,
                 variantPickerOptions = sorted,
-                variantPickerFocusIndex = 0,
+                variantPickerFocusIndex = initialChoiceIndex(sorted, isCurrent = { isActiveVariant(it, activeFileId) }),
                 variantPickerActiveFileId = activeFileId
             )
         }
@@ -673,3 +697,9 @@ class PickerModalDelegate @Inject constructor(
         _selection.value = null
     }
 }
+
+internal fun steamLauncherInitialIndex(packages: List<String>, currentPackage: String?, isAutomatic: Boolean): Int =
+    initialChoiceIndex(
+        listOf<String?>(null) + packages,
+        isCurrent = { row -> if (isAutomatic) row == null else row != null && row == currentPackage }
+    )

@@ -1,7 +1,7 @@
 package com.nendo.argosy.ui.screens.settings.delegates
 
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
-import com.nendo.argosy.data.preferences.UserPreferences
+import com.nendo.argosy.data.model.stream.StreamSettings
+import com.nendo.argosy.data.preferences.StreamPreferencesRepository
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -22,24 +22,21 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class StreamingSettingsDelegateTest {
     private fun TestScope.delegate(): StreamingSettingsDelegate {
-        val prefs = MutableStateFlow(UserPreferences())
-        val repository = mockk<UserPreferencesRepository>(relaxed = true)
-        every { repository.userPreferences } returns prefs
-        coEvery { repository.setStreamHost(any()) } answers {
+        val prefs = MutableStateFlow(StreamSettings())
+        val repository = mockk<StreamPreferencesRepository>(relaxed = true)
+        every { repository.settings } returns prefs
+        coEvery { repository.setHost(any()) } answers {
             val host = firstArg<String>().trim()
-            prefs.update { it.copy(streamSettings = it.streamSettings.copy(host = host)) }
+            prefs.update { it.copy(host = host) }
         }
-        coEvery { repository.setStreamMoonlightPackage(any()) } answers {
+        coEvery { repository.setMoonlightPackage(any()) } answers {
             val client = firstArg<String>()
-            prefs.update { it.copy(streamSettings = it.streamSettings.copy(moonlightPackage = client)) }
+            prefs.update { it.copy(moonlightPackage = client) }
         }
-        coEvery { repository.setStreamPlatformEnabled(any(), any()) } answers {
+        coEvery { repository.setPlatformEnabled(any(), any()) } answers {
             val slug = firstArg<String>()
             val enabled = secondArg<Boolean>()
-            prefs.update {
-                val platforms = it.streamSettings.platforms
-                it.copy(streamSettings = it.streamSettings.copy(platforms = if (enabled) platforms + slug else platforms - slug))
-            }
+            prefs.update { it.copy(platforms = if (enabled) it.platforms + slug else it.platforms - slug) }
         }
         return StreamingSettingsDelegate(repository).also { it.observe(backgroundScope) }
     }

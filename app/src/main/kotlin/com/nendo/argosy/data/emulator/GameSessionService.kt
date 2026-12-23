@@ -45,6 +45,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import com.nendo.argosy.util.SafeCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -97,7 +98,6 @@ class GameSessionService : Service() {
     private var currentGameTitle: String = "Game"
     private var sessionStartTime: Long = 0
     private var isOverlayVisible = false
-    private var isWaitingForDirectory = false
     private var watchRoot: File? = null
     private val sessionWrittenFolders = mutableSetOf<String>()
     private var lastMidGameCacheId: Long = -1
@@ -152,6 +152,20 @@ class GameSessionService : Service() {
                 Logger.debug(TAG, "Media playback type updated for gameId=$currentGameId | musicPlaying=${musicPlaying.get()}")
                 return START_NOT_STICKY
             }
+            ACTION_REWATCH -> {
+                val watchPaths = intent?.getStringArrayExtra(EXTRA_WATCH_PATHS)?.toList().orEmpty()
+                val savePath = intent?.getStringExtra(EXTRA_SAVE_PATH)
+                currentSavePath = savePath
+                stopWatching()
+                removeOverlay()
+                if (watchPaths.isNotEmpty()) {
+                    watchRoot = File(watchPaths.first())
+                    watchPaths.forEach { startWatching(File(it)) }
+                    startMirrorRefresh(savePath)
+                }
+                Logger.debug(TAG, "Save watch re-pointed for gameId=$currentGameId | watchPaths=$watchPaths")
+                return START_NOT_STICKY
+            }
             ACTION_UPDATE_HARDCORE -> {
                 currentIsHardcore = intent?.getBooleanExtra(EXTRA_IS_HARDCORE, false) ?: false
                 currentChannelName = intent?.getStringExtra(EXTRA_CHANNEL_NAME)
@@ -159,7 +173,7 @@ class GameSessionService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                val watchPath = intent?.getStringExtra(EXTRA_WATCH_PATH)
+                val watchPaths = intent?.getStringArrayExtra(EXTRA_WATCH_PATHS)?.toList().orEmpty()
                 val gameTitle = intent?.getStringExtra(EXTRA_GAME_TITLE)
                     ?: getString(R.string.sync_session_game_fallback)
                 val gameId = intent?.getLongExtra(EXTRA_GAME_ID, -1) ?: -1
@@ -188,10 +202,11 @@ class GameSessionService : Service() {
 
                 broadcastSaveStateChanged(isDirty = false)
 
-                if (watchPath != null) {
+                if (watchPaths.isNotEmpty()) {
                     stopWatching()
                     removeOverlay()
-                    startWatching(watchPath)
+                    watchRoot = File(watchPaths.first())
+                    watchPaths.forEach { startWatching(File(it)) }
                     startMirrorRefresh(savePath)
                 }
 
@@ -284,14 +299,21 @@ class GameSessionService : Service() {
         val ownPackage = packageName
         val watchStart = sessionStartTime
         presenceJob = serviceScope.launch {
-            var carried = emptyMap<String, PresenceEvent>()
+            var carried = EmulatorPresenceDecision.servicesStillRunning(
+                permissionHelper.presenceEvents(
+                    this@GameSessionService,
+                    watchStart - PRESENCE_SERVICE_HISTORY_MS,
+                    System.currentTimeMillis()
+                ),
+                emulator
+            )
             var misses = 0
             while (isActive) {
                 delay(PRESENCE_TICK_MS)
                 if (tracker.activeSession.value == null) return@launch
                 val now = System.currentTimeMillis()
                 val windowStart = maxOf(now - PRESENCE_LOOKBACK_MS, watchStart)
-                val events = carried.values + permissionHelper.presenceEvents(this@GameSessionService, windowStart, now)
+                val events = carried + permissionHelper.presenceEvents(this@GameSessionService, windowStart, now)
                 val decision = EmulatorPresenceDecision.decide(
                     events = events,
                     emulator = emulator,
@@ -300,13 +322,21 @@ class GameSessionService : Service() {
                     now = now,
                     wakeGraceMs = PRESENCE_WAKE_GRACE_MS
                 )
-                carried = decision.emulatorActivities
+                carried = decision.carried
+                if (decision.verdict == PresenceVerdict.CLOSED) {
+                    Logger.info(TAG, "Emulator closed for gameId=$currentGameId, ending session | emulator=${emulator.packageName}")
+                    tracker.endSessionInBackground(stopService = false).join()
+                    stopSelf()
+                    return@launch
+                }
+                if (decision.verdict == PresenceVerdict.PRESENT) tracker.onGameReturned()
                 misses = if (decision.verdict.countsAsMiss) misses + 1 else 0
                 if (misses < PRESENCE_MISSES_TO_END) continue
-                Logger.info(TAG, "Emulator left the screen for gameId=$currentGameId, ending session | emulator=${emulator.packageName}")
-                tracker.endSessionInBackground(stopService = false).join()
-                stopSelf()
-                return@launch
+                tracker.holdWhileAway {
+                    Logger.info(TAG, "Emulator stayed away for gameId=$currentGameId, ending session | emulator=${emulator.packageName}")
+                    tracker.endSessionInBackground(stopService = false).join()
+                    stopSelf()
+                }
             }
         }
     }
@@ -323,30 +353,25 @@ class GameSessionService : Service() {
         screenOffReceiver = null
     }
 
-    private fun startWatching(watchPath: String) {
-        val watchDir = File(watchPath)
-        watchRoot = watchDir
-
+    private fun startWatching(watchDir: File) {
         if (!watchDir.exists()) {
             Logger.debug(TAG, "Save directory doesn't exist yet, polling: ${watchDir.absolutePath}")
-            isWaitingForDirectory = true
-            pollForDirectory(watchDir)
+            pollForDirectory(watchDir, watchGeneration)
             return
         }
 
         startFileObserver(watchDir)
     }
 
-    private fun pollForDirectory(watchDir: File) {
+    private fun pollForDirectory(watchDir: File, generation: Int) {
         handler.postDelayed({
-            if (!isWaitingForDirectory) return@postDelayed
+            if (generation != watchGeneration) return@postDelayed
 
             if (watchDir.exists()) {
                 Logger.debug(TAG, "Save directory now exists: ${watchDir.absolutePath}")
-                isWaitingForDirectory = false
                 startFileObserver(watchDir)
             } else {
-                pollForDirectory(watchDir)
+                pollForDirectory(watchDir, generation)
             }
         }, POLL_INTERVAL_MS)
     }
@@ -406,7 +431,6 @@ class GameSessionService : Service() {
                                 playSessionTracker.get().reportSaveWritten()
                             }
                             onSaveDetected(IN_PLACE_WRITE_QUIET_MS)
-                            scheduleSaveScreenshot()
                         }
                         return
                     }
@@ -423,7 +447,6 @@ class GameSessionService : Service() {
                         }
                         playSessionTracker.get().reportSaveWritten()
                         onSaveDetected()
-                        scheduleSaveScreenshot()
                     }
                 }
             }
@@ -434,6 +457,7 @@ class GameSessionService : Service() {
 
     private fun recordWrittenFolder(dir: File, path: String) {
         val root = watchRoot ?: return
+        if (!dir.startsWith(root)) return
         val relative = if (dir == root) path else "${dir.relativeTo(root).path}/$path"
         relative.substringBefore('/').takeIf { it.isNotEmpty() }?.let { sessionWrittenFolders += it }
     }
@@ -441,7 +465,7 @@ class GameSessionService : Service() {
     private fun startMirrorRefresh(savePath: String?) {
         if (savePath == null || !androidDataAccessor.isRestrictedAndroidPath(savePath)) return
         mirrorRefreshJob = serviceScope.launch {
-            while (isActive) {
+            while (isActive && androidDataAccessor.mirrorsEverything()) {
                 delay(MIRROR_REFRESH_MS)
                 if (androidDataAccessor.syncMirror(listOf(savePath)) == null) break
             }
@@ -452,7 +476,6 @@ class GameSessionService : Service() {
         mirrorRefreshJob?.cancel()
         mirrorRefreshJob = null
         watchGeneration++
-        isWaitingForDirectory = false
         watchRoot = null
         sessionWrittenFolders.clear()
         fileObservers.forEach { it.stopWatching() }
@@ -469,19 +492,9 @@ class GameSessionService : Service() {
         handler.postDelayed(cacheRunnable, quietMs)
     }
 
-    private val screenshotRunnable = Runnable { captureSaveScreenshot() }
-
-    private fun scheduleSaveScreenshot() {
-        if (currentEmulatorPackage == EmulatorRegistry.BUILTIN_PACKAGE) return
-        handler.removeCallbacks(screenshotRunnable)
-        handler.postDelayed(screenshotRunnable, SAVE_SCREENSHOT_DELAY_MS)
-    }
-
-    private fun captureSaveScreenshot() {
-        val gameId = currentGameId.takeIf { it != -1L } ?: return
-        val displayId = com.nendo.argosy.DualScreenManagerHolder.instance?.emulatorDisplayId
-            ?: android.view.Display.DEFAULT_DISPLAY
-        serviceScope.launch { saveScreenshotCapture.capture(gameId, displayId) }
+    private suspend fun captureEmulatorWindow(gameId: Long, emulatorPackage: String): Boolean {
+        val displayId = DualScreenManagerHolder.instance?.emulatorDisplayId ?: android.view.Display.DEFAULT_DISPLAY
+        return saveScreenshotCapture.capture(gameId, emulatorPackage, displayId)
     }
 
     private fun performCacheAndNotify() {
@@ -498,6 +511,7 @@ class GameSessionService : Service() {
 
         updateNotification(currentGameTitle, NotificationState.SAVE_DETECTED)
         val isBuiltin = currentEmulatorPackage == EmulatorRegistry.BUILTIN_PACKAGE
+        val externalPackage = currentEmulatorPackage.takeUnless { isBuiltin }
         if (!isBuiltin) showOverlayBriefly()
 
         broadcastSaveStateChanged(isDirty = true)
@@ -506,6 +520,7 @@ class GameSessionService : Service() {
         val isHardcore = currentIsHardcore
 
         serviceScope.launch {
+            val picture = externalPackage?.let { async { captureEmulatorWindow(gameId, it) } }
             midGameCacheMutex.withLock {
                 try {
                     val previousCacheId = lastMidGameCacheId
@@ -537,6 +552,7 @@ class GameSessionService : Service() {
                             lastMidGameCacheId = result.cacheId
                             Logger.info(TAG, "Live cache created for gameId=$gameId (cacheId=${result.cacheId}), pointing active save at it")
                             activeSaveRepository.activateCache(gameId, result.cacheId)
+                            if (picture?.await() == false) saveScreenshotCapture.discard(gameId)
                         }
                         is SaveCacheManager.CacheResult.Duplicate -> {
                             Logger.debug(TAG, "Live cache matches cache id=${result.cacheId} for gameId=$gameId, pointing active save at it")
@@ -816,10 +832,11 @@ class GameSessionService : Service() {
         private const val ACTION_STOP = "com.nendo.argosy.STOP_GAME_SESSION"
         private val awaitingForeground = java.util.concurrent.atomic.AtomicBoolean(false)
         private const val ACTION_UPDATE_HARDCORE = "com.nendo.argosy.UPDATE_GAME_SESSION_HARDCORE"
+        private const val ACTION_REWATCH = "com.nendo.argosy.REWATCH_GAME_SESSION_SAVES"
         private const val ACTION_UPDATE_MEDIA_PLAYBACK = "com.nendo.argosy.UPDATE_GAME_SESSION_MEDIA_PLAYBACK"
         private val musicPlaying = java.util.concurrent.atomic.AtomicBoolean(false)
         private val sessionInForeground = java.util.concurrent.atomic.AtomicBoolean(false)
-        private const val EXTRA_WATCH_PATH = "watch_path"
+        private const val EXTRA_WATCH_PATHS = "watch_paths"
         private const val EXTRA_GAME_TITLE = "game_title"
         private const val EXTRA_GAME_ID = "game_id"
         private const val EXTRA_EMULATOR_ID = "emulator_id"
@@ -837,11 +854,11 @@ class GameSessionService : Service() {
         private const val MIRROR_REFRESH_MS = 5_000L
         private const val PRESENCE_TICK_MS = 2_000L
         private const val PRESENCE_LOOKBACK_MS = 2 * 60 * 1000L
+        private const val PRESENCE_SERVICE_HISTORY_MS = 24 * 60 * 60 * 1000L
         private const val PRESENCE_WAKE_GRACE_MS = 3_000L
         private const val PRESENCE_MISSES_TO_END = 3
         private const val STARTUP_COOLDOWN_MS = 20000L
         private const val CACHE_DEBOUNCE_MS = 250L
-        private const val SAVE_SCREENSHOT_DELAY_MS = 250L
         private const val IN_PLACE_WRITE_QUIET_MS = 1_500L
         private val IGNORED_FILE_EXTENSIONS = setOf("tmp", "bak", "rtc")
         private val IGNORED_DIRECTORY_PATTERNS = setOf(
@@ -856,7 +873,7 @@ class GameSessionService : Service() {
 
         fun start(
             context: Context,
-            watchPath: String?,
+            watchPaths: List<String>,
             savePath: String?,
             gameId: Long,
             emulatorId: String?,
@@ -868,7 +885,7 @@ class GameSessionService : Service() {
         ) {
             Logger.debug(TAG, "Starting service for: $gameTitle (gameId=$gameId, sessionStart=$sessionStartTime)")
             val intent = Intent(context, GameSessionService::class.java).apply {
-                putExtra(EXTRA_WATCH_PATH, watchPath)
+                putExtra(EXTRA_WATCH_PATHS, watchPaths.toTypedArray())
                 putExtra(EXTRA_SAVE_PATH, savePath)
                 putExtra(EXTRA_GAME_ID, gameId)
                 putExtra(EXTRA_EMULATOR_ID, emulatorId)
@@ -887,6 +904,15 @@ class GameSessionService : Service() {
          * confirmed hardcore flag. Plain startService: the service is already in the foreground,
          * and a redelivered update must not stand in for the session start intent.
          */
+        fun rewatch(context: Context, watchPaths: List<String>, savePath: String?) {
+            val intent = Intent(context, GameSessionService::class.java).apply {
+                action = ACTION_REWATCH
+                putExtra(EXTRA_WATCH_PATHS, watchPaths.toTypedArray())
+                putExtra(EXTRA_SAVE_PATH, savePath)
+            }
+            context.startService(intent)
+        }
+
         fun updateHardcore(context: Context, isHardcore: Boolean, channelName: String?) {
             val intent = Intent(context, GameSessionService::class.java).apply {
                 action = ACTION_UPDATE_HARDCORE

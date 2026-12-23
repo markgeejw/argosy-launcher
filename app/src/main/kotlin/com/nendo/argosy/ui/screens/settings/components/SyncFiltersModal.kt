@@ -1,26 +1,17 @@
 package com.nendo.argosy.ui.screens.settings.components
 
-import androidx.compose.foundation.background
-import com.nendo.argosy.ui.util.clickableNoFocus
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.nendo.argosy.R
@@ -32,11 +23,9 @@ import com.nendo.argosy.ui.components.FocusedScroll
 import com.nendo.argosy.ui.components.FooterHints
 import com.nendo.argosy.ui.components.InputButton
 import com.nendo.argosy.ui.components.SwitchPreference
-import com.nendo.argosy.ui.input.ModalPresenceEffect
+import com.nendo.argosy.ui.primitives.Overlay
 import com.nendo.argosy.ui.theme.Dimens
-import com.nendo.argosy.ui.theme.LocalLauncherTheme
-import com.nendo.argosy.ui.theme.animateModalBlur
-import com.nendo.argosy.ui.theme.modalScrim
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
 
 @Composable
 fun SyncFiltersModal(
@@ -58,39 +47,22 @@ fun SyncFiltersModal(
     regionModePickerToken: Int = 0
 ) {
     val listState = rememberLazyListState()
-    ModalPresenceEffect()
-    val isDarkTheme = LocalLauncherTheme.current.isDarkTheme
-    val overlayColor = if (isDarkTheme) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.5f)
-
-    val modalBlur by animateModalBlur(showRegionPicker, label = "regionPickerBlur")
-
     FocusedScroll(
         listState = listState,
         focusedIndex = focusIndex
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(overlayColor)
-            .clickableNoFocus(onClick = onDismiss),
-        contentAlignment = Alignment.Center
-    ) {
+    Overlay(onDismiss = onDismiss, maxWidth = Dimens.modalWidthXl) {
         Column(
             modifier = Modifier
-                .width(Dimens.modalWidthXl)
-                .clip(RoundedCornerShape(Dimens.radiusLg))
-                .background(MaterialTheme.colorScheme.surface)
-                .clickableNoFocus(enabled = false) {}
-                .padding(Dimens.spacingLg)
-                .blur(modalBlur)
-                .modalScrim(showRegionPicker),
+                .fillMaxWidth()
+                .padding(Dimens.spacingLg),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingMd)
         ) {
             Text(
                 text = stringResource(R.string.settings_sync_filters_title),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = LocalArgosyTheme.current.accentInk
             )
             Text(
                 text = stringResource(R.string.settings_sync_filters_subtitle),
@@ -125,7 +97,6 @@ fun SyncFiltersModal(
                         value = modeText,
                         isFocused = focusIndex == 1,
                         onClick = onToggleRegionMode,
-                        onPrev = onToggleRegionMode,
                         options = RegionFilterMode.entries.map { regionModeLabel(it) },
                         onSelect = { if (RegionFilterMode.entries[it] != syncFilters.regionMode) onToggleRegionMode() },
                         pickerRequestToken = regionModePickerToken
@@ -199,16 +170,16 @@ fun SyncFiltersModal(
                 }
             )
         }
+    }
 
-        if (showRegionPicker) {
-            RegionPickerPopup(
-                regions = SyncFilterPreferences.ALL_KNOWN_REGIONS,
-                enabledRegions = syncFilters.enabledRegions,
-                focusIndex = regionPickerFocusIndex,
-                onToggle = onToggleRegion,
-                onDismiss = onDismissRegionPicker
-            )
-        }
+    if (showRegionPicker) {
+        RegionPickerPopup(
+            regions = SyncFilterPreferences.ALL_KNOWN_REGIONS,
+            enabledRegions = syncFilters.enabledRegions,
+            focusIndex = regionPickerFocusIndex,
+            onToggle = onToggleRegion,
+            onDismiss = onDismissRegionPicker
+        )
     }
 }
 

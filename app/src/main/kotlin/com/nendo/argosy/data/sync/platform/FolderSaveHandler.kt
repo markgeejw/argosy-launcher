@@ -3,6 +3,7 @@ package com.nendo.argosy.data.sync.platform
 import android.content.Context
 import com.nendo.argosy.data.emulator.SavePathConfig
 import com.nendo.argosy.data.emulator.SavePathRegistry
+import com.nendo.argosy.data.emulator.savepath.SaveTreeSnap
 import com.nendo.argosy.data.storage.FileAccessLayer
 import com.nendo.argosy.data.sync.ArchiveRoot
 import com.nendo.argosy.data.sync.SaveArchiver
@@ -88,7 +89,7 @@ open class FolderSaveHandler(
 
         val archiveRoot = saveArchiver.peekRootFolderName(tempFile)
         val success = try {
-            unpackArchive(tempFile, targetFolder, saveId)
+            unpackArchive(tempFile, targetFolder, saveId, context.config, context.emulatorPackage)
         } catch (e: com.nendo.argosy.data.sync.CorruptZipException) {
             Logger.error(tag, "extractDownload: Server zip is corrupt | target=$targetPath, archiveRoot=$archiveRoot, tempFile=${tempFile.name}, ${e.message}")
             return@withContext ExtractResult(false, null, "Corrupt server zip: ${e.message}", corruptZip = true)
@@ -114,16 +115,29 @@ open class FolderSaveHandler(
      * Places the archive into the resolved target. The default strips a single common root,
      * because the archive is the save folder itself and the target is that same folder.
      */
-    protected open fun unpackArchive(tempFile: File, targetFolder: File, saveId: String?): Boolean =
-        saveArchiver.unzipSingleFolder(tempFile, targetFolder)
+    protected open fun unpackArchive(
+        tempFile: File,
+        targetFolder: File,
+        saveId: String?,
+        config: SavePathConfig? = null,
+        emulatorPackage: String? = null
+    ): Boolean = saveArchiver.unzipSingleFolder(tempFile, targetFolder)
+
+    open val placesWithEmulatorPackage: Boolean = false
 
     /**
      * Places an archive already matched to this save into [targetFolder]. Callers that unpack
      * outside [extractDownload] (a cache restore, a hardcore downgrade) go through here so a
      * layout whose archive spans more than one directory lands the same way everywhere.
      */
-    fun placeArchive(archive: File, targetFolder: File, saveId: String?): Boolean =
-        unpackArchive(archive, targetFolder, saveId).also { placed ->
+    fun placeArchive(
+        archive: File,
+        targetFolder: File,
+        saveId: String?,
+        config: SavePathConfig? = null,
+        emulatorPackage: String? = null
+    ): Boolean =
+        unpackArchive(archive, targetFolder, saveId, config, emulatorPackage).also { placed ->
             if (placed) ensureContainerPrepared(targetFolder)
         }
 
@@ -141,6 +155,12 @@ open class FolderSaveHandler(
      * components map to distinct roots keeps every component the archive does not carry.
      */
     open fun pathsClearedBeforeRestore(paths: List<String>, archiveRoots: Set<String>?): List<String> = paths
+
+    /**
+     * The folders to watch while the game with [saveId] runs, there yet or not, when [savePath]
+     * holds more than that game's save. Empty when the layout names no narrower folders.
+     */
+    open fun watchFolders(savePath: String, saveId: String, config: SavePathConfig): List<String> = emptyList()
 
     /**
      * Default folder lookup uses case-insensitive equality. Platforms with prefix or normalized-
@@ -221,7 +241,7 @@ open class FolderSaveHandler(
 
 
     override fun resolveBasePath(config: SavePathConfig, basePathOverride: String?): String? {
-        if (basePathOverride != null) return normalizeBasePath(basePathOverride)
+        if (basePathOverride != null) return SaveTreeSnap.snapOverride(basePathOverride, config, fal::isDirectory)
 
         val filesDir = if (config.usesInternalStorage) context.filesDir.absolutePath else null
         val resolvedPaths = SavePathRegistry.resolvePath(
@@ -233,13 +253,6 @@ open class FolderSaveHandler(
         return resolvedPaths.firstOrNull { fal.exists(it) && fal.isDirectory(it) }
             ?: resolvedPaths.firstOrNull()
     }
-
-    /**
-     * Lets a platform accept a base the user pointed at a parent or a child of the root it
-     * actually scans from, so picking the emulator's folder, its `sdmc`, or somewhere deeper
-     * all land on the same place. Default is to take the path as given.
-     */
-    protected open fun normalizeBasePath(path: String): String = path
 
     /**
      * Per-platform folder-name match predicate. Default is case-insensitive equality. PSP

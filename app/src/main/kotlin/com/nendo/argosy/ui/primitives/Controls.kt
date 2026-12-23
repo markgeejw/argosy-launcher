@@ -1,6 +1,11 @@
 package com.nendo.argosy.ui.primitives
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -32,8 +37,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,17 +53,20 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nendo.argosy.ui.components.surfaceMaterial
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
-import com.nendo.argosy.ui.theme.LocalUiScale
+import com.nendo.argosy.ui.theme.LocalArgosyType
+import com.nendo.argosy.ui.theme.SurfaceRole
 import com.nendo.argosy.ui.theme.Motion
 import com.nendo.argosy.ui.theme.reducedMotion
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
@@ -66,7 +74,10 @@ import com.nendo.argosy.ui.theme.trackGradientEnd
 import androidx.compose.ui.graphics.Brush
 import com.nendo.argosy.ui.util.clickableNoFocus
 
-/** V2 boxy toggle: rounded-square track + narrow vertical knob, knob right = on. */
+/**
+ * A boxy track with a narrow knob that sits right while on. A tap or Confirm flips it; Left and
+ * Right never do.
+ */
 @Composable
 fun ArgosyToggle(
     checked: Boolean,
@@ -76,18 +87,17 @@ fun ArgosyToggle(
     enabled: Boolean = true,
 ) {
     val theme = LocalArgosyTheme.current
-    val s = LocalUiScale.current.scale
-    val trackWidth = (ComponentDefaults.Toggle.trackWidth * s).dp
-    val trackHeight = (ComponentDefaults.Toggle.trackHeight * s).dp
-    val knobWidth = (ComponentDefaults.Toggle.knobWidth * s).dp
-    val knobHeight = (ComponentDefaults.Toggle.knobHeight * s).dp
+    val trackWidth = ComponentDefaults.Toggle.trackWidth.dp
+    val trackHeight = ComponentDefaults.Toggle.trackHeight.dp
+    val knobWidth = ComponentDefaults.Toggle.knobWidth.dp
+    val knobHeight = ComponentDefaults.Toggle.knobHeight.dp
     val inset = (trackHeight - knobHeight) / 2
-    val accent = if (focused) lerp(theme.focusAccent, Color.White, 0.25f) else theme.focusAccent
+    val accent = if (focused) lerp(theme.accent, Color.White, 0.25f) else theme.accent
     val trackColor by animateColorAsState(
         targetValue = when {
             !enabled -> theme.surfaceRaised
             checked -> accent
-            else -> theme.surfaceElevated
+            else -> theme.surfaceOverlay
         },
         animationSpec = Motion.focusColorSpec,
         label = "toggle-track",
@@ -98,16 +108,16 @@ fun ArgosyToggle(
         label = "toggle-knob",
     )
     val travel = ((knobX - inset) / (trackWidth - knobWidth - inset * 2)).coerceIn(0f, 1f)
-    val squash = (kotlin.math.sin(travel * Math.PI).toFloat() * 2 * s).dp
+    val squash = (kotlin.math.sin(travel * Math.PI).toFloat() * 2).dp
     Box(
         modifier = modifier
             .size(width = trackWidth, height = trackHeight)
-            .clip(RoundedCornerShape((ComponentDefaults.Toggle.trackRadius * s).dp))
+            .clip(RoundedCornerShape(ComponentDefaults.Toggle.trackRadius.dp))
             .background(trackColor)
             .border(
                 width = Dimens.borderThin,
                 color = if (checked) Color.Transparent else theme.hairlineHigh,
-                shape = RoundedCornerShape((ComponentDefaults.Toggle.trackRadius * s).dp),
+                shape = RoundedCornerShape(ComponentDefaults.Toggle.trackRadius.dp),
             )
             .clickableNoFocus(enabled = enabled) { onToggle(!checked) },
     ) {
@@ -115,120 +125,18 @@ fun ArgosyToggle(
             modifier = Modifier
                 .offset(x = knobX - squash / 2, y = inset)
                 .size(width = knobWidth + squash, height = knobHeight)
-                .clip(RoundedCornerShape((ComponentDefaults.Toggle.knobRadius * s).dp))
-                .background(if (checked) Color.White else theme.textDim),
+                .clip(RoundedCornerShape(ComponentDefaults.Toggle.knobRadius.dp))
+                .background(if (checked) Color.White else theme.textSecondary),
         )
     }
 }
 
-enum class TriangleDirection { Left, Right }
-
-/** Filled d-pad-style triangle, the V2 enum cue (never a text chevron). */
-@Composable
-fun FilledTriangle(
-    direction: TriangleDirection,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 10.dp,
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val path = Path().apply {
-            when (direction) {
-                TriangleDirection.Left -> {
-                    moveTo(w, 0f); lineTo(w, h); lineTo(0f, h / 2f)
-                }
-                TriangleDirection.Right -> {
-                    moveTo(0f, 0f); lineTo(0f, h); lineTo(w, h / 2f)
-                }
-            }
-            close()
-        }
-        drawPath(path, color = tint)
-    }
-}
-
-/** V2 enum inline: filled triangles flank the value; triangles cycle, the value opens the list. */
-@Composable
-fun EnumValueControl(
-    value: String,
-    focused: Boolean,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-    valueColor: Color? = null,
-    selectedIndex: Int? = null,
-    optionCount: Int? = null,
-) {
-    val theme = LocalArgosyTheme.current
-    val triangleTint = if (focused) theme.focusAccent else theme.textMute
-    val flashTint = lerp(theme.focusAccent, Color.White, 0.5f)
-    val s = LocalUiScale.current.scale
-    val leftFlash = remember { Animatable(0f) }
-    val rightFlash = remember { Animatable(0f) }
-    var direction by remember { mutableIntStateOf(0) }
-    var lastIndex by remember { mutableIntStateOf(selectedIndex ?: -1) }
-    LaunchedEffect(selectedIndex) {
-        val current = selectedIndex ?: return@LaunchedEffect
-        val previous = lastIndex
-        lastIndex = current
-        if (previous < 0 || previous == current) return@LaunchedEffect
-        val count = optionCount ?: 0
-        val rawDelta = current - previous
-        direction = when {
-            count > 1 && rawDelta == count - 1 -> -1
-            count > 1 && rawDelta == -(count - 1) -> 1
-            else -> if (rawDelta > 0) 1 else -1
-        }
-        val flash = if (direction < 0) leftFlash else rightFlash
-        flash.snapTo(1f)
-        flash.animateTo(0f, tween(Motion.durationContent, easing = Motion.argosyEase))
-    }
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm),
-    ) {
-        FilledTriangle(
-            direction = TriangleDirection.Left,
-            tint = lerp(triangleTint, flashTint, leftFlash.value),
-            size = (10 * s).dp,
-            modifier = Modifier.clickableNoFocus(onClick = onPrev),
-        )
-        AnimatedContent(
-            targetState = value,
-            transitionSpec = {
-                if (direction == 0) {
-                    fadeIn(tween(Motion.durationMicro, easing = Motion.argosyEase)) togetherWith
-                        fadeOut(tween(Motion.durationMicro, easing = Motion.argosyEase))
-                } else {
-                    (slideInHorizontally(tween(Motion.durationMicro, easing = Motion.argosyEase)) { it / 3 * direction } +
-                        fadeIn(tween(Motion.durationMicro, easing = Motion.argosyEase))) togetherWith
-                        (slideOutHorizontally(tween(Motion.durationMicro, easing = Motion.argosyEase)) { -it / 3 * direction } +
-                            fadeOut(tween(Motion.durationMicro, easing = Motion.argosyEase)))
-                }
-            },
-            label = "enum-value",
-        ) { shown ->
-            Text(
-                text = shown,
-                style = MaterialTheme.typography.bodyMedium,
-                color = valueColor ?: (if (focused) lerp(theme.focusAccent, Color.White, 0.45f) else theme.focusAccent),
-                modifier = Modifier.clickableNoFocus(onClick = onOpen),
-            )
-        }
-        FilledTriangle(
-            direction = TriangleDirection.Right,
-            tint = lerp(triangleTint, flashTint, rightFlash.value),
-            size = (10 * s).dp,
-            modifier = Modifier.clickableNoFocus(onClick = onNext),
-        )
-    }
-}
-
-/** V2 stepper: `- value +`, adjust only (A never adjusts). */
+/**
+ * The stepper. At rest it shows only the value. In edit mode, which Confirm enters, the value
+ * grows and a minus and a plus sign appear beside it; Left, Right and a tap on a sign adjust it.
+ * Outside a host that provides [LocalValueEdit] the signs show while [focused]. [numericValue]
+ * drives the direction of the value's slide.
+ */
 @Composable
 fun StepperControl(
     display: String,
@@ -239,8 +147,24 @@ fun StepperControl(
     numericValue: Int? = null,
 ) {
     val theme = LocalArgosyTheme.current
-    val signTint = if (focused) theme.focusAccent else theme.textMute
-    val flashTint = lerp(theme.focusAccent, Color.White, 0.5f)
+    val editing = ValueRowClaim(focused, ValueRowKind.Adjust)
+    val active = if (LocalValueEdit.current == null) focused else editing
+    val restStyle = LocalArgosyType.current.body
+    val editStyle = LocalArgosyType.current.sectionTitle
+    val grow by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(Motion.durationContent, easing = Motion.argosyEase),
+        label = "stepper-grow",
+    )
+    val valueInk = lerp(theme.textPrimary, theme.accentInk, grow)
+    val valueStyle = androidx.compose.ui.text.lerp(restStyle, editStyle, grow)
+    val valueHeight = with(LocalDensity.current) { editStyle.lineHeight.toDp() }
+    val signEnter = fadeIn(tween(Motion.durationContent, easing = Motion.argosyEase)) +
+        expandHorizontally(tween(Motion.durationContent, easing = Motion.argosyEase))
+    val signExit = fadeOut(tween(Motion.durationMicro, easing = Motion.argosyEase)) +
+        shrinkHorizontally(tween(Motion.durationContent, easing = Motion.argosyEase))
+    val signTint = theme.accentInk
+    val flashTint = lerp(theme.accent, Color.White, 0.5f)
     val minusFlash = remember { Animatable(0f) }
     val plusFlash = remember { Animatable(0f) }
     var direction by remember { mutableIntStateOf(0) }
@@ -256,16 +180,20 @@ fun StepperControl(
         flash.animateTo(0f, tween(Motion.durationContent, easing = Motion.argosyEase))
     }
     Row(
-        modifier = modifier,
+        modifier = modifier.heightIn(min = valueHeight),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingMd),
     ) {
-        Text(
-            text = "-",
-            style = MaterialTheme.typography.titleMedium,
-            color = lerp(signTint, flashTint, minusFlash.value),
-            modifier = Modifier.clickableNoFocus(onClick = onDecrement).padding(horizontal = Dimens.spacingXs),
-        )
+        AnimatedVisibility(visible = active, enter = signEnter, exit = signExit) {
+            Text(
+                text = "−",
+                style = LocalArgosyType.current.sectionTitle,
+                color = lerp(signTint, flashTint, minusFlash.value),
+                modifier = Modifier
+                    .padding(end = ComponentDefaults.Stepper.gapDp.dp)
+                    .clickableNoFocus(onClick = onDecrement)
+                    .padding(horizontal = Dimens.spacingXs),
+            )
+        }
         AnimatedContent(
             targetState = display,
             transitionSpec = {
@@ -283,53 +211,56 @@ fun StepperControl(
         ) { shown ->
             Text(
                 text = shown,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (focused) lerp(theme.focusAccent, Color.White, 0.45f) else theme.textPrimary,
+                style = valueStyle,
+                color = valueInk,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 softWrap = false,
+                modifier = Modifier.widthIn(min = ComponentDefaults.Stepper.valueMinWidthDp.dp),
             )
         }
-        Text(
-            text = "+",
-            style = MaterialTheme.typography.titleMedium,
-            color = lerp(signTint, flashTint, plusFlash.value),
-            modifier = Modifier.clickableNoFocus(onClick = onIncrement).padding(horizontal = Dimens.spacingXs),
-        )
+        AnimatedVisibility(visible = active, enter = signEnter, exit = signExit) {
+            Text(
+                text = "+",
+                style = LocalArgosyType.current.sectionTitle,
+                color = lerp(signTint, flashTint, plusFlash.value),
+                modifier = Modifier
+                    .padding(start = ComponentDefaults.Stepper.gapDp.dp)
+                    .clickableNoFocus(onClick = onIncrement)
+                    .padding(horizontal = Dimens.spacingXs),
+            )
+        }
     }
 }
 
-const val SEGMENTED_MAX_OPTIONS = 4
-
-@Composable
-fun segmentedInlineWidth(count: Int): Dp {
-    val s = LocalUiScale.current.scale
-    return segmentedTrackWidth(ComponentDefaults.Segmented.minSegmentWidthDp * s, count, s)
-}
-
+/**
+ * The width a sliding pill needs to show every one of [options] at equal segment widths.
+ */
 @Composable
 fun segmentedInlineWidth(options: List<String>): Dp {
     val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.labelMedium
+    val style = LocalArgosyType.current.body
     val density = LocalDensity.current
-    val s = LocalUiScale.current.scale
     val longest = remember(options, style, density) {
         options.maxOfOrNull { measurer.measure(it, style).size.width } ?: 0
     }
-    val minimum = ComponentDefaults.Segmented.minSegmentWidthDp * s
+    val minimum = ComponentDefaults.Segmented.minSegmentWidthDp.toFloat()
     val segment = with(density) { longest.toDp() + Dimens.spacingMd * 2 }.value.coerceAtLeast(minimum)
-    return segmentedTrackWidth(segment, options.size, s)
+    return segmentedTrackWidth(segment, options.size)
 }
 
-private fun segmentedTrackWidth(segment: Float, count: Int, scale: Float): Dp {
-    val gap = ComponentDefaults.Segmented.gapDp * scale
-    val padding = ComponentDefaults.Segmented.trackPaddingDp * scale
+private fun segmentedTrackWidth(segment: Float, count: Int): Dp {
+    val gap = ComponentDefaults.Segmented.gapDp
+    val padding = ComponentDefaults.Segmented.trackPaddingDp
     return (segment * count + gap * (count - 1).coerceAtLeast(0) + padding * 2).dp
 }
 
 /**
- * Pill track of equal segments for an enum of up to four options. [focused] marks the owning row:
- * the selected segment turns solid accent while it holds focus. Selection moves on Left/Right and
- * tap; confirm never touches it.
+ * The sliding pill: a track of segments, one per option of an enum whose options fit the
+ * width budget of [enumForm]. [focused] marks the owning row: the selected segment is dark with
+ * an accent label, and solid accent while the row is in edit mode. Selection moves on tap, and
+ * on Left and Right in edit mode. [trackRole] paints the track in the current surface material;
+ * null keeps it opaque.
  */
 @Composable
 fun SegmentedControl(
@@ -339,27 +270,41 @@ fun SegmentedControl(
     modifier: Modifier = Modifier,
     focused: Boolean = false,
     enabled: Boolean = true,
+    trackRole: SurfaceRole? = null,
 ) {
     val theme = LocalArgosyTheme.current
-    val s = LocalUiScale.current.scale
+    val editing = ValueRowClaim(focused && enabled, ValueRowKind.Adjust)
     val reduced = reducedMotion()
     val pill = RoundedCornerShape(Dimens.radiusPill)
-    val gap = (ComponentDefaults.Segmented.gapDp * s).dp
-    val selectedFill = if (focused) theme.focusAccent else theme.surfaceBase
-    val selectedLabel = if (focused) MaterialTheme.colorScheme.onPrimary else theme.focusAccent
+    val gap = ComponentDefaults.Segmented.gapDp.dp
+    val selectedFill = if (editing) theme.accent else theme.surfaceBase
+    val selectedLabel = if (editing) theme.onAccent else theme.accentInk
     val count = options.size.coerceAtLeast(1)
     BoxWithConstraints(
         modifier = modifier
-            .height((ComponentDefaults.Segmented.heightDp * s).dp)
+            .height(ComponentDefaults.Segmented.heightDp.dp)
             .clip(pill)
-            .background(theme.surfaceElevated)
-            .padding((ComponentDefaults.Segmented.trackPaddingDp * s).dp),
+            .then(
+                if (trackRole != null) {
+                    Modifier.surfaceMaterial(trackRole, pill, theme.surfaceOverlay)
+                } else {
+                    Modifier.background(theme.surfaceOverlay)
+                }
+            )
+            .padding(ComponentDefaults.Segmented.trackPaddingDp.dp),
     ) {
-        val segmentWidth = (maxWidth - gap * (count - 1)) / count
+        val widths = segmentWidths(options, maxWidth - gap * (count - 1), labelInset = Dimens.spacingXs * 2)
+        val selectedSlot = selectedIndex.coerceIn(0, count - 1)
+        val offsets = widths.runningFold(0.dp) { left, width -> left + width + gap }
         val indicatorX by animateDpAsState(
-            targetValue = (segmentWidth + gap) * selectedIndex.coerceIn(0, count - 1),
+            targetValue = offsets.getOrElse(selectedSlot) { 0.dp },
             animationSpec = if (reduced) snap() else tween(Motion.durationMicro, easing = Motion.argosyEase),
             label = "segmented-indicator",
+        )
+        val indicatorWidth by animateDpAsState(
+            targetValue = widths.getOrElse(selectedSlot) { 0.dp },
+            animationSpec = if (reduced) snap() else tween(Motion.durationMicro, easing = Motion.argosyEase),
+            label = "segmented-indicator-width",
         )
         val indicatorColor by animateColorAsState(
             targetValue = selectedFill,
@@ -370,7 +315,7 @@ fun SegmentedControl(
             Box(
                 modifier = Modifier
                     .offset(x = indicatorX)
-                    .width(segmentWidth)
+                    .width(indicatorWidth)
                     .fillMaxHeight()
                     .clip(pill)
                     .background(indicatorColor),
@@ -380,7 +325,7 @@ fun SegmentedControl(
             options.forEachIndexed { index, label ->
                 val selected = index == selectedIndex
                 val labelColor by animateColorAsState(
-                    targetValue = if (selected) selectedLabel else theme.textDim,
+                    targetValue = if (selected) selectedLabel else theme.textSecondary,
                     animationSpec = tween(Motion.durationMicro, easing = Motion.argosyEase),
                     label = "segmented-label",
                 )
@@ -391,7 +336,7 @@ fun SegmentedControl(
                 )
                 Box(
                     modifier = Modifier
-                        .width(segmentWidth)
+                        .width(widths[index])
                         .fillMaxHeight()
                         .clip(pill)
                         .background(segmentFill)
@@ -400,7 +345,7 @@ fun SegmentedControl(
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = LocalArgosyType.current.body,
                         color = labelColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -412,7 +357,32 @@ fun SegmentedControl(
     }
 }
 
-/** V2 track slider: squared track + boxy flush thumb at the fill end (no lollipop). */
+@Composable
+private fun segmentWidths(options: List<String>, available: Dp, labelInset: Dp): List<Dp> {
+    val measurer = rememberTextMeasurer()
+    val style = LocalArgosyType.current.body
+    val density = LocalDensity.current
+    val natural = remember(options, style, density, labelInset) {
+        with(density) { options.map { measurer.measure(it, style).size.width.toDp() + labelInset } }
+    }
+    return segmentWidthsFor(natural, available)
+}
+
+fun segmentWidthsFor(natural: List<Dp>, available: Dp): List<Dp> {
+    if (natural.isEmpty()) return emptyList()
+    val equal = available / natural.size
+    if (natural.all { it <= equal }) return natural.map { equal }
+    val total = natural.fold(0.dp) { sum, width -> sum + width }
+    if (total >= available) return natural.map { available * (it / total) }
+    val spare = (available - total) / natural.size
+    return natural.map { it + spare }
+}
+
+/**
+ * The slider: a squared track with a boxy thumb flush at the fill end. A tap and a drag adjust
+ * it, and so do Left and Right while its row is in edit mode, when the thumb turns accent. A
+ * [locked] slider shows a full faint track and takes no input.
+ */
 @Composable
 fun ArgosyTrackSlider(
     value: Float,
@@ -421,19 +391,24 @@ fun ArgosyTrackSlider(
     minValue: Float = 0f,
     maxValue: Float = 1f,
     focused: Boolean = false,
+    locked: Boolean = false,
 ) {
     val theme = LocalArgosyTheme.current
-    val s = LocalUiScale.current.scale
-    val trackHeight = ComponentDefaults.TrackSlider.trackHeight * s
-    val trackRadius = ComponentDefaults.TrackSlider.trackRadius * s
-    val thumbSize = ComponentDefaults.TrackSlider.thumbSize * s
-    val fillColor = if (focused) lerp(theme.focusAccent, Color.White, 0.25f) else theme.focusAccent
-    val trackColor = theme.surfaceElevated
+    val editing = ValueRowClaim(focused && !locked, ValueRowKind.Adjust)
+    val trackHeight = ComponentDefaults.TrackSlider.trackHeight
+    val trackRadius = ComponentDefaults.TrackSlider.trackRadius
+    val thumbSize = ComponentDefaults.TrackSlider.thumbSize
+    val fillColor = when {
+        locked -> theme.textFaint
+        focused -> lerp(theme.accent, Color.White, 0.25f)
+        else -> theme.accent
+    }
+    val trackColor = theme.surfaceOverlay
     fun fractionToValue(fraction: Float) = minValue + fraction.coerceIn(0f, 1f) * (maxValue - minValue)
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height((thumbSize * 2).dp)
+    val input = if (locked) {
+        Modifier
+    } else {
+        Modifier
             .pointerInput(minValue, maxValue) {
                 detectTapGestures { offset -> onValueChange(fractionToValue(offset.x / size.width)) }
             }
@@ -442,9 +417,19 @@ fun ArgosyTrackSlider(
                     change.consume()
                     onValueChange(fractionToValue(change.position.x / size.width))
                 }
-            },
+            }
+    }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height((thumbSize * 2).dp)
+            .then(input),
     ) {
-        val fraction = if (maxValue > minValue) ((value - minValue) / (maxValue - minValue)).coerceIn(0f, 1f) else 0f
+        val fraction = when {
+            locked -> 1f
+            maxValue > minValue -> ((value - minValue) / (maxValue - minValue)).coerceIn(0f, 1f)
+            else -> 0f
+        }
         val trackPx = trackHeight.dp.toPx()
         val thumbPx = thumbSize.dp.toPx()
         val centerY = this.size.height / 2f
@@ -469,11 +454,25 @@ fun ArgosyTrackSlider(
             size = Size(fillWidth, trackPx),
             cornerRadius = radius,
         )
-        drawRoundRect(
-            color = theme.textPrimary,
+        if (locked) return@Canvas
+        drawSliderThumb(
             topLeft = Offset((fillWidth - thumbPx / 2f).coerceIn(0f, this.size.width - thumbPx), centerY - thumbPx / 2f),
             size = Size(thumbPx, thumbPx),
             cornerRadius = CornerRadius(trackRadius.dp.toPx(), trackRadius.dp.toPx()),
+            editing = editing,
+            rest = theme.textPrimary,
+            active = theme.accent,
         )
     }
+}
+
+internal fun DrawScope.drawSliderThumb(
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+    editing: Boolean,
+    rest: Color,
+    active: Color,
+) {
+    drawRoundRect(color = if (editing) active else rest, topLeft = topLeft, size = size, cornerRadius = cornerRadius)
 }

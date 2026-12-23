@@ -13,6 +13,9 @@ import android.os.Messenger
 import android.os.RemoteException
 import androidx.core.os.bundleOf
 import com.nendo.argosy.core.notification.ResolvedNotice
+import com.nendo.argosy.hardware.SaveTargets
+import com.nendo.argosy.hardware.TuningPanel
+import com.nendo.argosy.hardware.pad.PadSessionReport
 import com.nendo.argosy.libretro.slot.SlotProtocol.optionalLong
 import com.nendo.argosy.util.Logger
 import kotlinx.coroutines.CompletableDeferred
@@ -41,17 +44,23 @@ class RemoteGameSessionLink(
     private val handler = Handler(Looper.getMainLooper()) { message -> receive(message) }
     private val replyTo = Messenger(handler)
     private val pending = ArrayDeque<Message>()
-    private val awaitingCache = ConcurrentHashMap<Int, CompletableDeferred<Unit>>()
+    private val awaitingReplies = ConcurrentHashMap<Int, CompletableDeferred<Bundle>>()
     private val requestIds = AtomicInteger()
     private var host: Messenger? = null
     private var bound = false
     private var resumeOverlayClosed: ((Boolean) -> Unit)? = null
 
-    private val _sessionStart = MutableStateFlow<Instant?>(null)
-    override val sessionStart: StateFlow<Instant?> = _sessionStart.asStateFlow()
+    private val _playClockStart = MutableStateFlow<Instant?>(null)
+    override val playClockStart: StateFlow<Instant?> = _playClockStart.asStateFlow()
 
     private val _saveWrites = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     override val saveWrites: Flow<Unit> = _saveWrites
+
+    private val _tuningPanel = MutableStateFlow<TuningPanel?>(null)
+    internal val tuningPanel: StateFlow<TuningPanel?> = _tuningPanel.asStateFlow()
+
+    private val _tuningTargets = MutableStateFlow<SaveTargets?>(null)
+    internal val tuningTargets: StateFlow<SaveTargets?> = _tuningTargets.asStateFlow()
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder) {
@@ -98,7 +107,7 @@ class RemoteGameSessionLink(
     }
 
     override fun startSession(request: SessionStartRequest) {
-        _sessionStart.value = Instant.now()
+        _playClockStart.value = Instant.now()
         send(
             SlotProtocol.START_SESSION,
             bundleOf(
@@ -113,7 +122,7 @@ class RemoteGameSessionLink(
         )
     }
 
-    override fun hasActiveSession(): Boolean = _sessionStart.value != null
+    override fun hasActiveSession(): Boolean = _playClockStart.value != null
 
     override fun onResumed() = send(SlotProtocol.RESUMED, Bundle())
 
@@ -126,16 +135,38 @@ class RemoteGameSessionLink(
 
     override fun reportSaveWritten() = send(SlotProtocol.SAVE_WRITTEN, Bundle())
 
+    override fun reportMenuPause(gameId: Long, paused: Boolean) = send(
+        SlotProtocol.MENU_PAUSE,
+        bundleOf(SlotProtocol.KEY_GAME_ID to gameId, SlotProtocol.KEY_ENABLED to paused)
+    )
+
+    override fun reportPadSession(report: PadSessionReport) = send(SlotProtocol.PAD_SESSION, PadSessionWire.toBundle(report))
+
+    override fun reportContentFps(gameId: Long, fps: Int?) = send(
+        SlotProtocol.CONTENT_FPS,
+        bundleOf(SlotProtocol.KEY_GAME_ID to gameId, SlotProtocol.KEY_FPS to (fps ?: SlotProtocol.NO_FPS))
+    )
+
     override suspend fun cacheForQuit() {
-        val requestId = requestIds.incrementAndGet()
-        val done = CompletableDeferred<Unit>()
-        awaitingCache[requestId] = done
-        send(SlotProtocol.CACHE_FOR_QUIT, bundleOf(SlotProtocol.KEY_REQUEST_ID to requestId))
-        if (withTimeoutOrNull(CACHE_TIMEOUT_MS) { done.await() } == null) {
+        if (request(SlotProtocol.CACHE_FOR_QUIT, Bundle(), CACHE_TIMEOUT_MS) == null) {
             Logger.warn(TAG, "slot $slotIndex quit cache timed out")
         }
-        awaitingCache.remove(requestId)
     }
+
+    internal suspend fun request(what: Int, data: Bundle, timeoutMs: Long): Bundle? {
+        val requestId = requestIds.incrementAndGet()
+        val reply = CompletableDeferred<Bundle>()
+        awaitingReplies[requestId] = reply
+        data.putInt(SlotProtocol.KEY_REQUEST_ID, requestId)
+        send(what, data)
+        return try {
+            withTimeoutOrNull(timeoutMs) { reply.await() }
+        } finally {
+            awaitingReplies.remove(requestId)
+        }
+    }
+
+    internal fun post(what: Int, data: Bundle) = send(what, data)
 
     override fun endSessionIfOwned(gameId: Long, skipSaveSync: Boolean) = send(
         SlotProtocol.END_SESSION,
@@ -191,16 +222,24 @@ class RemoteGameSessionLink(
         val data = message.data
         when (message.what) {
             SlotProtocol.SESSION_STATE ->
-                _sessionStart.value = data.optionalLong(SlotProtocol.KEY_SESSION_START)?.let(Instant::ofEpochMilli)
+                _playClockStart.value = data.optionalLong(SlotProtocol.KEY_SESSION_START)?.let(Instant::ofEpochMilli)
             SlotProtocol.SAVE_WRITTEN_PUSH -> _saveWrites.tryEmit(Unit)
-            SlotProtocol.CACHE_DONE -> awaitingCache[data.getInt(SlotProtocol.KEY_REQUEST_ID)]?.complete(Unit)
+            SlotProtocol.REPLY -> awaitingReplies[data.getInt(SlotProtocol.KEY_REQUEST_ID)]?.complete(data)
             SlotProtocol.SAVE_AND_CLOSE -> onCloseRequested()
             SlotProtocol.GUIDE_KEY -> onGuideKey(data.getBoolean(SlotProtocol.KEY_PRESSED))
             SlotProtocol.NOTICE -> ResolvedNotice.fromBundle(data)?.let(onNotice)
             SlotProtocol.RESUME_CLOSED -> finishResumeOverlay(data.getBoolean(SlotProtocol.KEY_SHOWN))
+            SlotProtocol.TUNING_STATE -> receiveTuningState(data)
             else -> return false
         }
         return true
+    }
+
+    private fun receiveTuningState(data: Bundle) {
+        runCatching {
+            _tuningPanel.value = data.getString(SlotProtocol.KEY_TUNING_PANEL)?.let(TuningWire::panel)
+            _tuningTargets.value = data.getString(SlotProtocol.KEY_TUNING_TARGETS)?.let(TuningWire::targets)
+        }.onFailure { Logger.warn(TAG, "slot $slotIndex could not read tuning state", it) }
     }
 
     private companion object {

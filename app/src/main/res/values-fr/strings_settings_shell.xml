@@ -31,8 +31,17 @@
     <!-- ===== ShaderStackSection ===== -->
 
     <string name="settings_shell_shaderstack_tab_label">%1$d. %2$s</string>
+    <string name="settings_shell_shaderstack_title">Custom Shaders</string>
+    <string name="settings_shell_shaderstack_scope_global">Global</string>
+    <string name="settings_shell_shaderstack_back_desc">Back</string>
+    <string name="settings_shell_shaderstack_add_tab">Add Shader</string>
+    <string name="settings_shell_shaderstack_option_move_left">Move Left</string>
+    <string name="settings_shell_shaderstack_option_move_right">Move Right</string>
+    <string name="settings_shell_shaderstack_option_remove">Remove</string>
+    <string name="settings_shell_shaderstack_hint_reset">Reset</string>
     <string name="settings_shell_shaderstack_preview_desc">Aperçu du shader</string>
     <string name="settings_shell_shaderstack_no_preview">Aucun aperçu</string>
+    <string name="settings_shell_shaderstack_preview_failed">Ce shader n\'a pas pu être compilé, aucun aperçu possible</string>
     <string name="settings_shell_shaderstack_empty">Aucun shader dans la chaîne</string>
     <string name="settings_shell_shaderstack_no_params">Aucun paramètre réglable</string>
 
@@ -69,7 +78,6 @@
         <item quantity="many">Mettre à jour les %d cores</item>
         <item quantity="other">Mettre à jour les %d cores</item>
     </plurals>
-    <string name="settings_shell_coremanagement_update_all_subtitle">Télécharger la dernière version de chaque core marqué pour mise à jour</string>
     <string name="settings_shell_coremanagement_update_all_starting">Démarrage&#8230;</string>
     <string name="settings_shell_coremanagement_update_all_progress">Mise à jour de %1$s (%2$d sur %3$d)</string>
     <plurals name="settings_shell_coremanagement_update_all_failed">
@@ -91,11 +99,6 @@
     <string name="settings_shell_builtinvideo_state_trailing_custom_platform">(personnalisé pour cette plateforme)</string>
     <string name="settings_shell_builtinvideo_state_trailing_from_global">(depuis le global)</string>
 
-    <!-- ===== SettingsFooter.kt (standalone, unused default footer) ===== -->
-
-    <string name="settings_shell_footer_standalone_navigate">Parcourir</string>
-    <string name="settings_shell_footer_standalone_select">Sélectionner</string>
-    <string name="settings_shell_footer_standalone_back">Retour</string>
 
     <!-- ===== SettingsScreen: section header titles ===== -->
 
@@ -118,6 +121,8 @@
     <string name="settings_shell_header_interface">INTERFACE</string>
     <string name="settings_shell_header_box_art">BOÎTIER</string>
     <string name="settings_shell_header_controller_grip">PRISE EN MAIN DE LA MANETTE</string>
+    <string name="settings_shell_header_game_overlay">SURIMPRESSION EN JEU</string>
+    <string name="settings_shell_header_game_buttons">BOUTONS DE LA MANETTE</string>
     <string name="settings_shell_header_home_screen">ÉCRAN D\'ACCUEIL</string>
     <string name="settings_shell_header_presentation">PRÉSENTATION</string>
     <string name="settings_shell_header_library_view">BIBLIOTHÈQUE</string>
@@ -138,6 +143,9 @@
     <string name="settings_shell_header_frame_picker">SÉLECTIONNER UN CADRE</string>
     <string name="settings_shell_header_permissions">AUTORISATIONS</string>
     <string name="settings_shell_header_drivers">PILOTES GPU</string>
+    <string name="settings_shell_header_performance_profiles">PROFILS DE PERFORMANCES</string>
+    <string name="settings_shell_header_performance_profile_fallback">PROFIL</string>
+    <string name="settings_shell_footer_performance_profile_options">Options</string>
     <string name="settings_shell_header_about">À PROPOS</string>
     <string name="settings_shell_header_social">SOCIAL</string>
     <string name="settings_shell_header_network">RÉSEAU ET BLUETOOTH</string>
@@ -152,8 +160,10 @@
     <string name="settings_shell_platform_fallback">Plateforme</string>
     <string name="settings_shell_filebrowser_platform_rom_path_title">Chemin des ROM de %1$s</string>
     <string name="settings_shell_filebrowser_gamenative_sync_folder_title">Dossier de synchro de %1$s</string>
+    <string name="settings_shell_filebrowser_peanuts_build_folder_title">Dossier des compilations Peanuts</string>
     <string name="settings_shell_filebrowser_save_path_title">Chemin de sauvegarde</string>
     <string name="settings_shell_filebrowser_platform_save_path_title">Chemin de sauvegarde de %1$s</string>
+    <string name="settings_shell_filebrowser_emulator_save_path_title">Chemin de sauvegarde de %1$s</string>
     <string name="settings_shell_filebrowser_platform_state_path_title">Chemin des états de %1$s</string>
     <string name="settings_shell_filebrowser_builtin_save_path_title">Chemin de sauvegarde intégré</string>
     <string name="settings_shell_filebrowser_builtin_state_path_title">Chemin des états intégré</string>
@@ -217,10 +227,10 @@
 
     <string name="settings_shell_modal_purge_platform_title">Purger %1$s ?</string>
     <string name="settings_shell_modal_purge_platform_fallback">Plateforme</string>
-    <string name="settings_shell_modal_purge_platform_message">Cela supprimera les %1$d jeux et leurs fichiers ROM locaux. Cette action est irréversible.</string>
+    <string name="settings_shell_modal_purge_platform_message">Cela supprimera les %1$d jeux et leurs fichiers ROM téléchargés. Les fichiers de votre bibliothèque locale restent sur cet appareil. Cette action est irréversible.</string>
     <string name="settings_shell_modal_purge_platform_confirm">Purger</string>
     <string name="settings_shell_modal_purge_disabled_title">Retirer aussi %1$s de cet appareil ?</string>
-    <string name="settings_shell_modal_purge_disabled_message">Ses %1$d jeux sont maintenant masqués. Purger les supprime aussi, avec leurs fichiers ROM locaux. Cette action est irréversible.</string>
+    <string name="settings_shell_modal_purge_disabled_message">Ses %1$d jeux sont maintenant masqués. Purger les supprime aussi, avec leurs fichiers ROM téléchargés. Les fichiers de votre bibliothèque locale restent sur cet appareil. Cette action est irréversible.</string>
     <string name="settings_shell_modal_purge_disabled_keep">Garder les fichiers</string>
 
     <string name="settings_shell_modal_sync_first_title">Synchroniser les sauvegardes d\'abord</string>
@@ -231,6 +241,11 @@
     <string name="settings_shell_modal_reset_library_title">Réinitialiser la bibliothèque ?</string>
     <string name="settings_shell_modal_reset_library_message">Efface la base de données et le cache d\'images. Les fichiers téléchargés restent sur le disque. Perdus définitivement : le temps de jeu, les collections locales, l\'historique des téléchargements, l\'état de synchro des sauvegardes et les réglages par jeu. Vous devrez resynchroniser votre bibliothèque.</string>
     <string name="settings_shell_modal_reset_library_confirm">Réinitialiser</string>
+    <plurals name="settings_shell_modal_reset_library_local_history">
+        <item quantity="one">Supprime aussi %1$d sauvegarde ou état en cache d\'un jeu absent du serveur. Il n\'en existe aucune autre copie.</item>
+        <item quantity="many">Supprime aussi %1$d sauvegardes et états en cache de jeux absents du serveur. Il n\'en existe aucune autre copie.</item>
+        <item quantity="other">Supprime aussi %1$d sauvegardes et états en cache de jeux absents du serveur. Il n\'en existe aucune autre copie.</item>
+    </plurals>
 
     <plurals name="settings_shell_unsynced_saves_warning">
         <item quantity="one">%d sauvegarde non synchronisée sera perdue.</item>
@@ -240,12 +255,14 @@
 
     <string name="settings_shell_modal_delete_game_soundtrack_title">Supprimer %1$s ?</string>
     <string name="settings_shell_modal_delete_game_soundtrack_message">Supprime tous les fichiers téléchargés pour ce jeu.%1$s Choisissez si vous voulez aussi supprimer sa bande originale.</string>
+    <string name="settings_shell_modal_delete_game_soundtrack_message_local">Supprime le fichier de ce jeu de votre appareil et retire le jeu de votre bibliothèque.%1$s Choisissez si vous voulez aussi supprimer sa bande originale.</string>
     <string name="settings_shell_modal_delete_game_cancel">Annuler</string>
     <string name="settings_shell_modal_delete_game_only">Supprimer le jeu</string>
     <string name="settings_shell_modal_delete_game_with_soundtrack">Supprimer + bande originale</string>
 
     <string name="settings_shell_modal_delete_game_plain_title">Supprimer %1$s ?</string>
     <string name="settings_shell_modal_delete_game_plain_message">Supprime tous les fichiers téléchargés pour ce jeu.%1$s Cette action est irréversible.</string>
+    <string name="settings_shell_modal_delete_game_plain_message_local">Supprime le fichier de ce jeu de votre appareil et retire le jeu de votre bibliothèque.%1$s Cette action est irréversible.</string>
     <string name="settings_shell_modal_delete_game_plain_confirm">Supprimer le jeu</string>
 
     <string name="settings_shell_modal_romm_signout_title">Se déconnecter de RomM ?</string>
@@ -264,6 +281,11 @@
     <string name="settings_shell_modal_reset_save_cache_title">Réinitialiser le cache de sauvegardes ?</string>
     <string name="settings_shell_modal_reset_save_cache_message">Cela supprimera tous les instantanés de sauvegarde mis en cache localement et les opérations de synchro en attente. Vos fichiers de sauvegarde réels et les sauvegardes du serveur ne sont pas affectés.</string>
     <string name="settings_shell_modal_reset_save_cache_confirm">Réinitialiser</string>
+    <plurals name="settings_shell_modal_reset_save_cache_local_history">
+        <item quantity="one">%1$d sauvegarde ou état en cache appartient à un jeu absent du serveur. Il n\'en existe aucune autre copie et il sera supprimé.</item>
+        <item quantity="many">%1$d sauvegardes et états en cache appartiennent à des jeux absents du serveur. Il n\'en existe aucune autre copie et ils seront supprimés.</item>
+        <item quantity="other">%1$d sauvegardes et états en cache appartiennent à des jeux absents du serveur. Il n\'en existe aucune autre copie et ils seront supprimés.</item>
+    </plurals>
 
     <string name="settings_shell_modal_remove_frame_title">Supprimer le cadre ?</string>
     <string name="settings_shell_modal_remove_frame_message">Ce cadre importé sera supprimé. Les plateformes qui l\'utilisent reviendront à leur cadre par défaut.</string>
@@ -280,6 +302,11 @@
     <string name="settings_shell_modal_clear_state_cache_title">Vider le cache des états ?</string>
     <string name="settings_shell_modal_clear_state_cache_message">Cela supprimera tous les instantanés d\'état mis en cache localement et leurs opérations de synchro en attente. Les fichiers de sauvegarde et les copies serveur ne sont pas affectés.</string>
     <string name="settings_shell_modal_clear_state_cache_confirm">Vider</string>
+    <plurals name="settings_shell_modal_clear_state_cache_local_history">
+        <item quantity="one">%1$d état en cache appartient à un jeu absent du serveur. Il n\'en existe aucune autre copie et il sera supprimé.</item>
+        <item quantity="many">%1$d états en cache appartiennent à des jeux absents du serveur. Il n\'en existe aucune autre copie et ils seront supprimés.</item>
+        <item quantity="other">%1$d états en cache appartiennent à des jeux absents du serveur. Il n\'en existe aucune autre copie et ils seront supprimés.</item>
+    </plurals>
 
     <string name="settings_shell_modal_caches_clear_confirm">Vider</string>
 
@@ -328,9 +355,6 @@
 
     <string name="settings_shell_footer_navigate">Parcourir</string>
     <string name="settings_shell_footer_navigate_vertical">Parcourir</string>
-    <string name="settings_shell_footer_preview_shape">Aperçu de la forme</string>
-    <string name="settings_shell_footer_preview_game">Aperçu du jeu</string>
-    <string name="settings_shell_footer_shader">Shader</string>
     <string name="settings_shell_footer_reorder">Réorganiser</string>
     <string name="settings_shell_footer_adjust_shaderstack">Ajuster</string>
     <string name="settings_shell_footer_reset_shaderstack">Réinitialiser</string>
@@ -339,13 +363,11 @@
     <string name="settings_shell_footer_add_shaderstack">Ajouter</string>
     <string name="settings_shell_footer_shaderstack_move">Déplacer</string>
     <string name="settings_shell_footer_shaderstack_cancel">Annuler</string>
-    <string name="settings_shell_footer_platform_builtin">Plateforme</string>
     <string name="settings_shell_footer_reset_to_default_builtinvideo">Réinitialiser par défaut</string>
     <string name="settings_shell_footer_reset_to_default_storage">Réinitialiser par défaut</string>
     <string name="settings_shell_footer_reset_to_default_thememusic">Réinitialiser par défaut</string>
     <string name="settings_shell_footer_sample">Exemple</string>
     <string name="settings_shell_footer_reset_to_default_themesounds">Réinitialiser par défaut</string>
-    <string name="settings_shell_footer_platform_coreoptions">Plateforme</string>
     <string name="settings_shell_footer_reset_to_default_coreoptions">Réinitialiser par défaut</string>
     <string name="settings_shell_footer_force_sync">Forcer la synchro</string>
     <string name="settings_shell_footer_folders_scan">Dossiers / Analyse</string>
@@ -353,20 +375,16 @@
     <string name="settings_shell_footer_refresh">Actualiser</string>
     <string name="settings_shell_footer_sort">Trier</string>
     <string name="settings_shell_footer_category">Catégorie</string>
-    <string name="settings_shell_footer_main_group">Section</string>
     <string name="settings_shell_footer_delete">Supprimer</string>
     <string name="settings_shell_footer_adjust_platformdetail">Ajuster</string>
     <string name="settings_shell_footer_update_emulator">Mettre à jour l\'émulateur</string>
     <string name="settings_shell_footer_reset_platformdetail">Réinitialiser</string>
-    <string name="settings_shell_footer_launch_targets_screen">Écran</string>
     <string name="settings_shell_footer_launch_targets_reset">Réinitialiser</string>
     <string name="settings_shell_footer_network_forget">Maintenir pour oublier</string>
-    <string name="settings_shell_footer_network_group">Section</string>
     <string name="settings_shell_footer_toggle_label">Activer/désactiver</string>
     <string name="settings_shell_footer_open_label">Ouvrir</string>
     <string name="settings_shell_footer_select_label">Sélectionner</string>
     <string name="settings_shell_footer_select_default">Sélectionner</string>
-    <string name="settings_shell_footer_display">Affichage</string>
     <string name="settings_shell_footer_enable">Activer</string>
     <string name="settings_shell_footer_platforms_reorder">Réorganiser</string>
     <string name="settings_shell_footer_platforms_move">Déplacer</string>
@@ -376,7 +394,6 @@
     <string name="settings_shell_footer_reset_builtincontrols_override">Réinitialiser</string>
     <string name="settings_shell_footer_reset_builtinsaves_override">Réinitialiser</string>
     <string name="settings_shell_footer_back">Retour</string>
-    <string name="settings_shell_footer_local_only_location">Emplacement</string>
     <string name="settings_shell_footer_unassign_shortcut">Retirer</string>
     <string name="settings_shell_footer_reset_system_combo">Réinitialiser</string>
 

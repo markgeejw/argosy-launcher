@@ -33,6 +33,46 @@
     <string name="settings_main_retroachievements_subtitle_logged_out">Вход не выполнен</string>
     <string name="settings_main_bios_title">Файлы BIOS</string>
     <string name="settings_main_drivers_title">Драйверы GPU</string>
+    <string name="settings_main_performance_profiles_title">Профили производительности</string>
+    <string name="settings_main_performance_profiles_subtitle_off">Используются режимы самого устройства</string>
+    <string name="settings_main_performance_profiles_subtitle_on">Ограничения CPU и GPU, сохранённые как профили для игры, ядра или платформы</string>
+    <string name="settings_perf_profiles_tuning_title">Настройка производительности</string>
+    <string name="settings_perf_profiles_tuning_subtitle">Применять сохранённые ограничения CPU и GPU во время игры</string>
+    <string name="settings_perf_profiles_default_title">Профиль по умолчанию</string>
+    <string name="settings_perf_profiles_default_subtitle">Используется, если у игры, ядра или платформы нет своего</string>
+    <string name="settings_perf_profiles_default_none">Нет</string>
+    <string name="settings_perf_profiles_default_stock">Заводской</string>
+    <string name="settings_perf_profiles_header">Профили</string>
+    <string name="settings_perf_profiles_platforms_header">Платформы</string>
+    <string name="settings_perf_profiles_summary">%1$s ГГц &#183; GPU %2$d МГц</string>
+    <string name="settings_perf_profiles_made_on">Создан на %1$s</string>
+    <string name="settings_perf_profiles_empty">Измените ограничение в редакторе или в быстрой панели и сохраните, чтобы создать свой профиль.</string>
+    <string name="settings_perf_profiles_new_title">Новый профиль</string>
+    <string name="settings_perf_profiles_new_subtitle">Начать с текущих ограничений устройства</string>
+    <string name="settings_perf_profiles_new_name">Профиль %1$d</string>
+    <string name="settings_perf_profiles_options_header">Профиль</string>
+    <string name="settings_perf_profiles_action_rename">Переименовать</string>
+    <string name="settings_perf_profiles_action_duplicate">Дублировать</string>
+    <string name="settings_perf_profiles_action_delete">Удалить</string>
+    <string name="settings_perf_profiles_rename_title">Переименовать профиль</string>
+    <string name="settings_perf_profiles_rename_label">Название</string>
+    <string name="settings_perf_profiles_rename_confirm">Сохранить</string>
+    <string name="settings_perf_profiles_rename_cancel">Отмена</string>
+    <string name="settings_perf_profiles_delete_title">Удалить профиль?</string>
+    <string name="settings_perf_profiles_delete_message">Профиль %1$s будет удалён. Игры, ядра и платформы, которые его используют, перейдут на следующий профиль по порядку.</string>
+    <string name="settings_perf_profiles_delete_confirm">Удалить</string>
+    <string name="settings_perf_editor_limit_cores">Ядра %1$d-%2$d</string>
+    <string name="settings_perf_editor_limit_core">Ядро %1$d</string>
+    <string name="settings_perf_editor_limit_gpu">GPU</string>
+    <string name="settings_perf_editor_limit_ghz">%1$s ГГц</string>
+    <string name="settings_perf_editor_limit_mhz">%1$d МГц</string>
+    <string name="settings_perf_editor_limit_stock">Заводской</string>
+    <string name="settings_perf_editor_save_title">Сохранить</string>
+    <string name="settings_perf_editor_save_subtitle_clean">Несохранённых изменений нет</string>
+    <string name="settings_perf_editor_discard_title">Отменить изменения?</string>
+    <string name="settings_perf_editor_discard_message">Изменённые ограничения профиля %1$s вернутся к сохранённым.</string>
+    <string name="settings_perf_editor_discard_confirm">Отменить</string>
+    <string name="settings_perf_editor_discard_keep">Продолжить</string>
 
     <string name="settings_main_platforms_title">Платформы</string>
     <plurals name="settings_main_platforms_subtitle">
@@ -42,13 +82,13 @@
         <item quantity="other">%d платформы</item>
     </plurals>
     <string name="settings_main_storage_title">Хранилище</string>
-    <plurals name="settings_main_storage_subtitle_downloaded">
-        <item quantity="one">%d скачано</item>
-        <item quantity="few">%d скачано</item>
-        <item quantity="many">%d скачано</item>
-        <item quantity="other">%d скачано</item>
+    <plurals name="settings_main_storage_subtitle_on_device">
+        <item quantity="one">%d игра на этом устройстве</item>
+        <item quantity="few">%d игры на этом устройстве</item>
+        <item quantity="many">%d игр на этом устройстве</item>
+        <item quantity="other">%d игры на этом устройстве</item>
     </plurals>
-    <string name="settings_main_storage_subtitle_empty">Нет загрузок</string>
+    <string name="settings_main_storage_subtitle_empty">На этом устройстве нет игр</string>
 
     <string name="settings_main_romm_subtitle_unconfigured">Сервер не настроен</string>
     <string name="settings_main_romm_subtitle_checking">Проверка подключения...</string>
@@ -69,7 +109,6 @@
     <string name="settings_main_permissions_subtitle_all">Все предоставлены</string>
     <string name="settings_main_permissions_subtitle_partial">%1$d/%2$d предоставлено</string>
     <string name="settings_main_device_title">Настройки Android</string>
-    <string name="settings_main_device_subtitle">Системные настройки</string>
     <string name="settings_main_about_title">О приложении</string>
     <string name="settings_main_about_subtitle">Версия %1$s</string>
 
@@ -93,27 +132,33 @@
     <string name="settings_theme_mode_system">Системная</string>
 
     <string name="settings_theme_accent_color_title">Акцентный цвет</string>
-    <string name="settings_theme_secondary_color_title">Дополнительный цвет</string>
-    <string name="settings_theme_accent_footer_title">Акцентный цвет панели</string>
-    <string name="settings_theme_accent_footer_subtitle">Использовать акцентный цвет для фона нижней панели</string>
     <string name="settings_theme_tint_bleed_title">Оттенок поверхностей</string>
+    <string name="settings_theme_section_surfaces">Поверхности</string>
+    <string name="settings_theme_material_title">Материал</string>
+    <string name="settings_theme_material_subtitle">Как панели и меню лежат поверх фона. «Авто» становится полупрозрачным поверх свечения обложки.</string>
+    <string name="settings_theme_material_auto">Авто</string>
+    <string name="settings_theme_material_solid">Сплошной</string>
+    <string name="settings_theme_material_translucent">Полупрозрачный</string>
+    <string name="settings_theme_material_glass">Стекло</string>
+    <string name="settings_theme_material_strength_title">Сила материала</string>
 
     <string name="settings_theme_backdrop_title">Фон экрана</string>
     <string name="settings_theme_backdrop_subtitle_off">Выкл</string>
     <string name="settings_theme_fonts_title">Шрифты</string>
     <string name="settings_theme_fonts_subtitle_default">По умолчанию</string>
     <string name="settings_theme_icon_pack_title">Набор значков</string>
-    <string name="settings_theme_icon_pack_subtitle">Заменяет значки приложений установленным набором</string>
     <string name="settings_theme_icon_pack_subtitle_none">Наборы значков не установлены</string>
     <string name="settings_theme_icon_pack_system">Системные значки</string>
 
     <!-- ===== Interface section ===== -->
 
     <string name="settings_interface_ui_scale_title">Масштаб интерфейса</string>
+    <string name="settings_interface_ui_scale_compact">Компактный</string>
+    <string name="settings_interface_ui_scale_default">По умолчанию</string>
+    <string name="settings_interface_ui_scale_large">Крупный</string>
+    <string name="settings_interface_ui_scale_extra_large">Очень крупный</string>
     <string name="settings_interface_reduced_motion">Меньше анимации</string>
     <string name="settings_interface_reduced_motion_subtitle">Отключает анимации, видеопревью и зацикленные эффекты для более плавной работы на медленных устройствах</string>
-    <string name="settings_interface_compact_footer_title">Компактная панель</string>
-    <string name="settings_interface_compact_footer_subtitle">Использовать более тонкую панель подсказок</string>
     <string name="settings_interface_hide_system_nav_bar_title">Скрывать системную панель навигации</string>
     <string name="settings_interface_hide_system_nav_bar_subtitle">Скрывает кнопки Android «Назад», «Домой» и «Недавние» или панель жестов. Проведите от края экрана, чтобы показать их</string>
     <string name="settings_interface_hide_system_status_bar_title">Скрывать системную строку состояния</string>
@@ -123,15 +168,38 @@
     <string name="settings_interface_screen_orientation_auto">Авто</string>
     <string name="settings_interface_screen_orientation_landscape">Альбомная</string>
     <string name="settings_interface_screen_orientation_portrait">Книжная</string>
+    <string name="settings_interface_file_picker_title">Выбор файлов</string>
+    <string name="settings_interface_file_picker_subtitle">Какой обозреватель открывается при выборе файла или папки</string>
+    <string name="settings_interface_file_picker_builtin">Argosy</string>
+    <string name="settings_interface_file_picker_system">Система</string>
     <string name="settings_interface_quick_panel_in_emulators_title">Быстрая панель в других эмуляторах</string>
     <string name="settings_interface_quick_panel_in_emulators_subtitle">Удерживайте Назад в эмуляторе, запущенном из Argosy, чтобы открыть быструю панель. Нужна служба специальных возможностей Argosy</string>
     <string name="settings_interface_quick_panel_in_emulators_service_off">Служба специальных возможностей выключена. Включите её в разделе «Разрешения»</string>
     <string name="settings_interface_lock_screen_art_title">Картинка экрана блокировки</string>
     <string name="settings_interface_lock_screen_art_subtitle">Пока Argosy — ваше приложение главного экрана, на экране блокировки показывается ваша библиотека или незакрытая игра. Заменяет обои экрана блокировки безвозвратно.</string>
+    <string name="settings_interface_lock_screen_style_title">Стиль экрана блокировки</string>
+    <string name="settings_interface_lock_screen_style_still_mosaic">Неподвижная мозаика</string>
+    <string name="settings_interface_lock_screen_style_mosaic">Движущаяся мозаика</string>
+    <string name="settings_interface_lock_screen_style_game_hall">Игровой коридор</string>
+    <string name="settings_interface_lock_screen_style_still_mosaic_cost">Обложки стоят на месте. Минимальный расход заряда</string>
+    <string name="settings_interface_lock_screen_style_mosaic_cost">Обложки плывут по экрану. Средний расход заряда, пока светится экран блокировки</string>
+    <string name="settings_interface_lock_screen_style_game_hall_cost">Обложки проплывают с обеих сторон. Максимальный расход заряда, пока светится экран блокировки</string>
     <string name="settings_interface_home_app_title">Доступно как приложение главного экрана</string>
     <string name="settings_interface_home_app_subtitle">Android сможет предлагать Argosy в качестве главного экрана. Samsung DeX открывает Argosy, только если этот параметр выключен.</string>
     <string name="settings_interface_home_app_locked_value">Вкл.</string>
     <string name="settings_interface_home_app_locked_subtitle">Argosy сейчас ваше приложение главного экрана. Чтобы выключить этот параметр, выберите другое приложение главного экрана в настройках Android.</string>
+    <string name="settings_interface_argosy_keyboard_title">Клавиатура Argosy</string>
+    <string name="settings_interface_argosy_keyboard_off_value">Выкл.</string>
+    <string name="settings_interface_argosy_keyboard_off_subtitle">Ввод текста контроллером в других приложениях</string>
+    <string name="settings_interface_argosy_keyboard_enabled_value">Вкл.</string>
+    <string name="settings_interface_argosy_keyboard_enabled_subtitle">Выберите её активной клавиатурой</string>
+    <string name="settings_interface_argosy_keyboard_active_value">Активна</string>
+    <string name="settings_interface_argosy_keyboard_active_subtitle">Другие приложения используют её для ввода текста</string>
+    <string name="settings_interface_keyboard_size_title">Размер клавиатуры</string>
+    <string name="settings_interface_keyboard_size_subtitle">Размер клавиатуры для геймпада в Argosy и других приложениях</string>
+    <string name="settings_interface_keyboard_size_comfort">Комфортный</string>
+    <string name="settings_interface_keyboard_size_half_screen">Пол-экрана</string>
+    <string name="settings_interface_keyboard_size_full_screen">Весь экран</string>
     <string name="settings_interface_controller_grip_title">Хват контроллера</string>
     <string name="settings_interface_controller_grip_subtitle">Сдвинуть интерфейс выше зоны, занимаемой хватом</string>
     <string name="settings_interface_home_screen_title">Главный экран</string>
@@ -151,8 +219,8 @@
     <string name="settings_navigation_nav_bar_pages_subtitle">Выберите и упорядочите страницы, между которыми переключают панель навигации и плечевые кнопки</string>
     <string name="settings_navigation_quick_navigation_title">Быстрая навигация</string>
     <string name="settings_navigation_quick_navigation_subtitle">Плечевые кнопки переключают страницы через панель навигации. Если выключено, они переключают платформы и вкладки, а курки переходят по буквам</string>
-    <string name="settings_navigation_nav_bar_auto_hide_title">Автоскрытие панели навигации</string>
-    <string name="settings_navigation_nav_bar_auto_hide_subtitle">Панель навигации скрывается через несколько секунд, уступая место подсказкам кнопок. Если выключено, она остаётся на экране</string>
+    <string name="settings_navigation_nav_bar_keep_title">Не скрывать панель навигации</string>
+    <string name="settings_navigation_nav_bar_keep_subtitle">Панель навигации остаётся внизу каждой своей страницы. Если выключено, она скрывается через несколько секунд после смены страницы</string>
     <string name="settings_navigation_nav_bar_pages_count">%1$d / %2$d</string>
     <string name="settings_nav_ring_modal_title">Страницы панели навигации</string>
     <string name="settings_nav_ring_modal_subtitle">Включайте и отключайте страницы и задавайте их порядок</string>
@@ -160,6 +228,12 @@
     <string name="settings_nav_ring_hint_reorder">Порядок</string>
     <string name="settings_nav_ring_hint_move">Переместить</string>
     <string name="settings_nav_ring_hint_cancel">Отмена</string>
+    <string name="settings_navigation_drawer_pages_title">Страницы навигации</string>
+    <string name="settings_navigation_drawer_pages_subtitle">Выберите, какие страницы показывают меню и панель навигации</string>
+    <string name="settings_navigation_drawer_pages_count">%1$d / %2$d</string>
+    <string name="settings_drawer_pages_modal_title">Страницы навигации</string>
+    <string name="settings_drawer_pages_modal_subtitle">Показывайте или скрывайте страницы в меню и на панели навигации</string>
+    <string name="settings_drawer_pages_fixed">Всегда видна</string>
     <string name="settings_shell_header_installers">УПРАВЛЯЕМЫЕ УСТАНОВЩИКИ</string>
     <string name="settings_installers_add_title">Добавить репозиторий</string>
     <string name="settings_installers_add_subtitle">Вставьте ссылку на репозиторий GitHub</string>
@@ -198,9 +272,7 @@
     <string name="settings_installers_ime_enable_title">Включить в настройках системы</string>
     <string name="settings_installers_ime_enable_subtitle">Android разрешает включить клавиатуру только в настройках системы</string>
     <string name="settings_installers_ime_select_title">Выбрать активную клавиатуру</string>
-    <string name="settings_installers_ime_select_subtitle">Назначьте её основной клавиатурой</string>
     <string name="settings_installers_prereleases_title">Включать предрелизы</string>
-    <string name="settings_installers_prereleases_subtitle">Устанавливать бета- и ночные сборки, если они новее</string>
 
     <string name="settings_navigation_controller_layout_title">Раскладка контроллера</string>
     <string name="settings_navigation_controller_layout_auto">Авто</string>
@@ -208,14 +280,16 @@
     <string name="settings_navigation_controller_layout_detected">Обнаружено: %1$s</string>
     <string name="settings_navigation_controller_layout_undetected">Контроллер не обнаружен</string>
 
+    <string name="settings_navigation_button_icons_title">Значки кнопок</string>
+    <string name="settings_navigation_button_icons_position">Положение</string>
+    <string name="settings_navigation_button_icons_letters">Буквы</string>
+    <string name="settings_navigation_button_icons_shapes">Фигуры</string>
+
     <string name="settings_navigation_swap_ab_title">Поменять местами A/B</string>
-    <string name="settings_navigation_swap_ab_subtitle">Поменять местами кнопки подтверждения и возврата</string>
     <string name="settings_navigation_swap_xy_title">Поменять местами X/Y</string>
-    <string name="settings_navigation_swap_xy_subtitle">Поменять местами контекстное меню и второе действие</string>
     <string name="settings_navigation_swap_start_select_title">Поменять местами Start/Select</string>
-    <string name="settings_navigation_swap_start_select_subtitle">Поменять местами функции кнопок Start и Select</string>
     <string name="settings_navigation_forget_controller_title">Забыть этот контроллер</string>
-    <string name="settings_navigation_forget_controller_subtitle">Вернуть этому контроллеру раскладку и замену кнопок по умолчанию</string>
+    <string name="settings_navigation_forget_controller_subtitle">Вернуть этому контроллеру раскладку, замену кнопок и значки по умолчанию</string>
     <string name="settings_navigation_ignore_controller_touchpad_title">Игнорировать тачпад в игре</string>
     <string name="settings_navigation_ignore_controller_touchpad_subtitle">Тачпад контроллера не нажимает на лаунчер, пока идёт игра</string>
 
@@ -229,21 +303,52 @@
     <string name="settings_navigation_menu_wrap_auto">Авто</string>
 
     <string name="settings_navigation_select_l_combo_title">Select + L</string>
-    <string name="settings_navigation_select_l_combo_subtitle">Удерживайте Select и нажмите L1</string>
     <string name="settings_navigation_select_r_combo_title">Select + R</string>
-    <string name="settings_navigation_select_r_combo_subtitle">Удерживайте Select и нажмите R1</string>
     <string name="settings_navigation_combo_quick_menu">Быстрое меню</string>
     <string name="settings_navigation_combo_quick_settings">Быстрые настройки</string>
     <string name="settings_navigation_combo_none">Нет</string>
+    <string name="settings_navigation_game_buttons_title">Кнопки контроллера</string>
+    <string name="settings_navigation_game_buttons_subtitle">Выберите, что делает каждая кнопка с игрой в списке</string>
+    <string name="game_buttons_slot_a">A</string>
+    <string name="game_buttons_slot_x">X</string>
+    <string name="game_buttons_slot_y">Y</string>
+    <string name="game_buttons_slot_select">Select</string>
+    <string name="game_buttons_slot_start">Start</string>
+    <string name="game_buttons_slot_b">B</string>
+    <string name="game_buttons_slot_cross">Крестик</string>
+    <string name="game_buttons_slot_circle">Круг</string>
+    <string name="game_buttons_slot_square">Квадрат</string>
+    <string name="game_buttons_slot_triangle">Треугольник</string>
+    <string name="game_buttons_gesture_press">Нажатие</string>
+    <string name="game_buttons_gesture_hold">Удержание</string>
+    <string name="game_buttons_picker_title_press">Нажатие %1$s</string>
+    <string name="game_buttons_picker_title_hold">Удержание %1$s</string>
+    <string name="game_buttons_picker_refused_a_press">Это нажатие всегда что-то делает</string>
+    <string name="game_buttons_picker_refused_options">Для «Параметры» нужна хотя бы одна кнопка</string>
+    <string name="game_buttons_action_play">Играть</string>
+    <string name="game_buttons_action_details">Сведения</string>
+    <string name="game_buttons_action_options">Параметры</string>
+    <string name="game_buttons_action_favorite">Избранное</string>
+    <string name="game_buttons_action_unfavorite">Убрать из избранного</string>
+    <string name="game_buttons_action_add_to_collection">Добавить в коллекцию</string>
+    <string name="game_buttons_action_filter">Фильтр</string>
+    <string name="game_buttons_action_view_settings">Настройки вида</string>
+    <string name="game_buttons_action_nothing">Ничего</string>
+    <string name="game_buttons_scope_filter">Только в библиотеке и внутри коллекции</string>
+    <string name="game_buttons_scope_view_settings">Только на главной, в библиотеке и коллекциях</string>
+    <string name="game_buttons_same_as_everywhere">Как везде</string>
+    <string name="game_buttons_view_title_home">Кнопки на главном экране</string>
+    <string name="game_buttons_view_title_library">Кнопки в библиотеке</string>
+    <string name="game_buttons_view_title_collections">Кнопки в коллекциях</string>
+    <string name="game_buttons_panel_row">Кнопки</string>
+    <string name="game_buttons_editor_card">Кнопки</string>
+    <string name="game_buttons_collections_panel_title">Настройки коллекций</string>
     <string name="settings_navigation_select_swap_title">Смена экранов</string>
-    <string name="settings_navigation_select_swap_subtitle">Выберите, меняет ли экраны нажатие или удержание Select</string>
     <string name="settings_navigation_select_swap_hold">Удерживать Select</string>
     <string name="settings_navigation_select_swap_tap">Нажать Select</string>
     <string name="settings_navigation_section_shortcuts">Быстрые кнопки</string>
     <string name="settings_navigation_open_navigation_title">Открыть навигацию</string>
-    <string name="settings_navigation_open_navigation_subtitle">Кнопка, открывающая панель навигации</string>
     <string name="settings_navigation_open_quick_panel_title">Открыть быструю панель</string>
-    <string name="settings_navigation_open_quick_panel_subtitle">Кнопка, открывающая быстрые настройки. Удержание кнопки Назад тоже их открывает</string>
     <string name="settings_navigation_shortcut_unassigned">Не назначено</string>
     <string name="settings_navigation_shortcut_capture_title">Назначить кнопку</string>
     <string name="settings_navigation_shortcut_capture_prompt">Нажмите кнопку</string>
@@ -251,8 +356,8 @@
     <string name="settings_navigation_shortcut_capture_reserved">%1$s нужна для перемещения по меню и не может быть назначена</string>
     <string name="settings_navigation_shortcut_capture_hint_cancel">Отмена</string>
     <string name="settings_navigation_section_system_buttons">Глобальные сочетания</string>
-    <string name="settings_navigation_system_hotkeys_title">Комбинации Домой и Назад</string>
-    <string name="settings_navigation_system_hotkeys_subtitle">Комбинации кнопок контроллера, которые работают как Домой и Назад, пока открыто другое приложение</string>
+    <string name="settings_navigation_system_hotkeys_title">Системные комбинации</string>
+    <string name="settings_navigation_system_hotkeys_subtitle">Комбинации кнопок контроллера для Домой, Назад и снимков экрана. Домой и Назад работают, пока открыто другое приложение</string>
     <string name="settings_navigation_home_button_in_games_title">Удерживать Домой для смены игры</string>
     <string name="settings_navigation_home_button_in_games_subtitle">Удерживайте кнопку Домой на устройстве в игре, запущенной Argosy, чтобы открыть переключатель игр. Выключите, чтобы оставить кнопку Домой устройству. Нужен root</string>
     <string name="settings_navigation_system_hotkeys_access_title">Служба специальных возможностей</string>
@@ -263,6 +368,8 @@
     <string name="settings_navigation_system_home_subtitle">Удерживайте вместе 2 секунды. Нажатие кнопки Guide тоже ведёт домой</string>
     <string name="settings_navigation_system_back_title">Назад</string>
     <string name="settings_navigation_system_back_subtitle">Удерживайте первые кнопки, затем нажмите последнюю. В игре удержание комбинации 3 секунды открывает быструю панель</string>
+    <string name="settings_navigation_system_screenshot_title">Снимок экрана</string>
+    <string name="settings_navigation_system_screenshot_subtitle">Удерживайте первые кнопки, затем нажмите последнюю. Работает в любом приложении</string>
     <string name="settings_navigation_system_combo_capture_prompt">Удерживайте 2 или 3 кнопки по порядку...</string>
 
     <!-- ===== Displays section ===== -->
@@ -284,7 +391,6 @@
     <string name="settings_displays_lid_sleep_subtitle">Снова усыпляет устройство, если нажатие кнопки разбудило его с закрытой крышкой</string>
 
     <string name="settings_displays_dual_screen_title">Включить режим двух экранов</string>
-    <string name="settings_displays_dual_screen_subtitle">Использовать дополнительный экран как компаньон</string>
     <string name="settings_displays_dual_screen_subtitle_unsupported">Эта система не позволяет запускать приложение-компаньон на дополнительном экране; выключите и включите ещё раз, чтобы повторить попытку</string>
 
     <string name="settings_displays_display_roles_title">Экран управления</string>
@@ -352,7 +458,6 @@
     <string name="settings_interface_section_recaps">Итоги</string>
     <string name="settings_presentation_layout_title">Макет</string>
     <string name="settings_presentation_layout_cinematic">Кино</string>
-    <string name="settings_presentation_layout_journal">Дневник</string>
     <string name="settings_presentation_layout_logo">Только логотип</string>
     <string name="settings_presentation_section_background">Фон</string>
     <string name="settings_presentation_section_artwork">Обложка</string>
@@ -391,7 +496,6 @@
     <string name="settings_screens_role_off">Выключен</string>
     <string name="settings_screens_role_off_detail">Argosy ничего не выводит на этот экран</string>
     <string name="settings_displays_ambient_led_title">Управление LED</string>
-    <string name="settings_displays_ambient_led_subtitle">Цвета и эффекты LED стика</string>
 
     <!-- ===== Controller grip section ===== -->
 
@@ -420,32 +524,33 @@
     <string name="settings_home_screen_section_video">Видеообои</string>
     <string name="settings_home_screen_section_content">Содержимое</string>
     <string name="settings_interface_status_clock_title">Часы</string>
-    <string name="settings_interface_status_clock_subtitle">Показывать текущее время в строке состояния</string>
     <string name="settings_interface_status_battery_title">Батарея</string>
-    <string name="settings_interface_status_battery_subtitle">Показывать уровень заряда в строке состояния</string>
     <string name="settings_interface_status_network_title">Сеть</string>
-    <string name="settings_interface_status_network_subtitle">Показывать текущее подключение в строке состояния</string>
+    <string name="settings_interface_compact_status_bar_title">Компактная строка состояния</string>
+    <string name="settings_interface_compact_status_bar_subtitle">Показывать в строке состояния только значки и часы</string>
     <string name="settings_interface_pre_launch_recaps_title">Итоги перед запуском</string>
-    <string name="settings_interface_pre_launch_recaps_subtitle">Перед игрой RetroAchievements, в которую вы не играли неделю, показывать, на чём вы остановились</string>
+    <string name="settings_interface_pre_launch_recaps_subtitle">Перед игрой RetroAchievements или Steam, в которую вы не играли неделю, показывать, на чём вы остановились</string>
     <string name="settings_interface_monthly_recap_title">Итоги месяца</string>
     <string name="settings_interface_monthly_recap_subtitle">В начале каждого месяца показывать на главном экране сводку за прошлый месяц</string>
     <string name="settings_interface_section_notifications">Уведомления</string>
     <string name="settings_interface_notifications_title">Уведомления</string>
     <string name="settings_interface_notifications_subtitle">Показывать уведомления Argosy в лаунчере и поверх игр. Уведомления о батарее по-прежнему показываются</string>
     <string name="settings_interface_notify_downloads_finished_title">Загрузки завершены</string>
-    <string name="settings_interface_notify_downloads_finished_subtitle">Показывать уведомление, когда загрузка завершится</string>
     <string name="settings_interface_notify_battery_title">Батарея</string>
     <string name="settings_interface_notify_battery_subtitle" formatted="false">Предупреждать при 15% и 5%. Встроенные игры всё равно сохраняются при 5%</string>
     <string name="settings_interface_notify_charging_title">Зарядка</string>
     <string name="settings_interface_notify_charging_subtitle">Показывать уведомление, когда зарядку подключают или отключают во время игры</string>
     <string name="settings_interface_notify_controllers_title">Контроллеры</string>
     <string name="settings_interface_notify_controllers_subtitle">Показывать уведомление, когда контроллер подключается, отключается или разряжается</string>
+    <string name="settings_interface_notice_corner_title">Положение уведомлений</string>
+    <string name="settings_interface_notice_corner_top_start">Вверху слева</string>
+    <string name="settings_interface_notice_corner_top_end">Вверху справа</string>
+    <string name="settings_interface_notice_corner_bottom_start">Внизу слева</string>
+    <string name="settings_interface_notice_corner_bottom_end">Внизу справа</string>
 
     <string name="settings_home_screen_background_title">Фон</string>
-    <string name="settings_home_screen_background_subtitle">Арт игры или фоновый узор</string>
     <string name="settings_home_screen_background_mode_game_art">Арт игры</string>
     <string name="settings_home_screen_background_mode_pattern">Узор</string>
-
     <string name="settings_home_screen_game_artwork_title">Арт игры</string>
     <string name="settings_home_screen_game_artwork_subtitle">Использовать обложку игры как фон</string>
     <string name="settings_home_screen_custom_image_title">Своё изображение</string>
@@ -457,7 +562,6 @@
     <string name="settings_home_screen_opacity_title">Непрозрачность</string>
 
     <string name="settings_home_screen_video_wallpaper_title">Показывать видеообои</string>
-    <string name="settings_home_screen_video_wallpaper_subtitle">Воспроизводить видеофон на главном экране</string>
     <string name="settings_home_screen_video_delay_title">Задержка перед воспроизведением</string>
     <string name="settings_home_screen_video_delay_instant">Мгновенно</string>
     <plurals name="settings_home_screen_video_delay_seconds">
@@ -467,14 +571,21 @@
         <item quantity="other">%d секунды</item>
     </plurals>
     <string name="settings_home_screen_video_muted_title">Без звука</string>
-    <string name="settings_home_screen_video_muted_subtitle">Отключить звук видео</string>
+    <string name="settings_home_screen_video_style_title">Стиль видео</string>
+    <string name="settings_home_screen_video_style_full_screen">Во весь экран</string>
+    <string name="settings_home_screen_video_style_behind_menu">За меню</string>
+    <string name="settings_home_screen_video_dim_title">Затемнение видео</string>
+    <string name="settings_home_screen_video_dim_light">Слабое</string>
+    <string name="settings_home_screen_video_dim_medium">Среднее</string>
+    <string name="settings_home_screen_video_dim_strong">Сильное</string>
 
     <string name="settings_home_screen_installed_only_title">Только установленные игры</string>
     <string name="settings_home_screen_box_art_title">Обложки</string>
     <string name="settings_home_screen_box_art_subtitle">Показывает 3D-коробку для игр, у которых она есть</string>
+    <string name="settings_home_screen_edit_home_title">Изменить главный экран</string>
+    <string name="settings_home_screen_edit_home_subtitle">Форма сетки, страницы и плитки редактируются прямо на главном экране</string>
     <string name="settings_home_screen_box_art_option_2d">2D-обложка</string>
     <string name="settings_home_screen_box_art_option_3d">3D-коробка</string>
-    <string name="settings_home_screen_installed_only_subtitle">Показывать на главном экране только скачанные игры</string>
     <string name="settings_home_screen_recent_new_games_title">Новые игры в «Недавних»</string>
     <string name="settings_home_screen_recent_new_games_subtitle">Ещё не запущенные игры, добавленные за последние сутки</string>
     <string name="settings_home_screen_recent_new_games_none">Нет</string>
@@ -487,7 +598,6 @@
     </plurals>
 
     <string name="settings_home_screen_new_badge_title">Значок «НОВОЕ»</string>
-    <string name="settings_home_screen_new_badge_subtitle">Расположение значка «НОВОЕ» на карточках главного экрана или скрыть его</string>
     <string name="settings_home_screen_new_badge_option_right">Справа</string>
     <string name="settings_home_screen_new_badge_option_left">Слева</string>
     <string name="settings_home_screen_new_badge_option_hidden">Скрыт</string>
@@ -498,15 +608,12 @@
     <string name="settings_saves_section_manage">УПРАВЛЕНИЕ</string>
 
     <string name="settings_saves_save_sync_title">Синхронизация сохранений</string>
-    <string name="settings_saves_save_sync_subtitle">Синхронизировать сохранения игр с сервером</string>
     <string name="settings_saves_save_sync_locked_value">Недоступно</string>
     <string name="settings_saves_save_sync_locked_subtitle">Требуется сервер RomM</string>
 
     <string name="settings_saves_secure_saves_title">Защищённые сохранения</string>
     <string name="settings_saves_secure_saves_subtitle_on">Argosy управляет файлами сохранений и следит за ними</string>
     <string name="settings_saves_secure_saves_subtitle_off">Argosy пытается синхронизировать сохранения, управляемые вне лаунчера</string>
-    <string name="settings_saves_secure_saves_locked_value">Недоступно</string>
-    <string name="settings_saves_secure_saves_locked_subtitle">Требуется сервер RomM</string>
 
     <string name="settings_saves_cache_limit_title">Локальный кэш сохранений</string>
     <plurals name="settings_saves_cache_limit_value">
@@ -560,7 +667,6 @@
     <string name="settings_sync_cache_box_art_title">Кэшировать 3D-обложки</string>
     <string name="settings_sync_cache_box_art_subtitle">Скачивать скан задней стороны и корешка для отображения 3D-обложек</string>
     <string name="settings_sync_upload_screenshots_title">Выгружать скриншоты</string>
-    <string name="settings_sync_upload_screenshots_subtitle">Отправлять скриншоты, сделанные во время игры, в RomM</string>
     <string name="settings_sync_upload_screenshots_subtitle_unsupported">Требуется RomM 5.0 или новее</string>
 
     <string name="settings_sync_image_cache_title">Расположение кэша изображений</string>
@@ -588,7 +694,6 @@
     <string name="settings_ra_section_account">АККАУНТ</string>
     <string name="settings_ra_logout_title">Выйти</string>
     <string name="settings_ra_logout_title_busy">Выход...</string>
-    <string name="settings_ra_logout_subtitle">Выйти из RetroAchievements</string>
     <string name="settings_ra_web_api_key_title">Ключ веб-API (необязательно)</string>
     <string name="settings_ra_web_api_key_subtitle">Находится в разделе Keys панели управления RetroAchievements. Делает итоги быстрее и подробнее, а также показывает комментарии к достижениям.</string>
     <string name="settings_ra_web_api_key_value_not_set">Не задан</string>
@@ -628,7 +733,6 @@
 
     <string name="settings_ra_intro_subtitle">Получайте достижения, играя в классические игры</string>
     <string name="settings_ra_login_row_title">Вход</string>
-    <string name="settings_ra_login_row_subtitle">Войдите с помощью аккаунта RetroAchievements</string>
 
     <string name="settings_ra_section_offline_proxy">ОФЛАЙН-ПРОКСИ</string>
     <string name="settings_ra_proxy_title">Прокси RetroAchievements</string>
@@ -640,9 +744,7 @@
     <string name="settings_ra_login_password_label">Пароль</string>
     <string name="settings_ra_login_submit_title">Войти</string>
     <string name="settings_ra_login_submit_title_busy">Вход...</string>
-    <string name="settings_ra_login_submit_subtitle">Войти в RetroAchievements</string>
     <string name="settings_ra_login_cancel_title">Отмена</string>
-    <string name="settings_ra_login_cancel_subtitle">Вернуться к настройкам RetroAchievements</string>
 
     <!-- ===== BIOS section ===== -->
 
@@ -652,9 +754,33 @@
     <string name="settings_bios_section_platforms">ПЛАТФОРМЫ</string>
     <string name="settings_bios_empty_notice">Файлы BIOS ещё не синхронизированы. Синхронизируйте библиотеку, чтобы найти доступные прошивки.</string>
     <string name="settings_bios_footer_note">Файлы BIOS скачиваются с вашего сервера RomM и хранятся локально. Используйте «Распределить», чтобы скопировать их в папки эмуляторов.</string>
+    <string name="settings_bios_empty_notice_local">Положите файлы BIOS в папку с именем bios внутри папки с играми или папки платформы, затем выберите Найти файлы BIOS на этом устройстве.</string>
+    <string name="settings_bios_footer_note_local">Argosy копирует файлы BIOS из папки с играми для встроенного эмулятора. Внешние эмуляторы читают прошивку из собственных папок BIOS.</string>
+    <string name="settings_bios_find_local_title">Найти файлы BIOS на этом устройстве</string>
+    <string name="settings_bios_find_local_subtitle">Ищет в папках bios внутри папки с играми и её папок платформ</string>
+    <string name="settings_bios_find_local_searching">Поиск в папке с играми...</string>
+    <string name="settings_bios_find_local_no_folder">Папка с играми не выбрана. Выберите её в разделе Настройки > Хранилище и повторите поиск.</string>
+    <string name="settings_bios_find_local_none_added">Новых файлов BIOS не найдено</string>
+    <plurals name="settings_bios_find_local_added">
+        <item quantity="one">Добавлен %d файл BIOS</item>
+        <item quantity="few">Добавлено %d файла BIOS</item>
+        <item quantity="many">Добавлено %d файлов BIOS</item>
+        <item quantity="other">Добавлено %d файла BIOS</item>
+    </plurals>
+    <plurals name="settings_bios_find_local_wrong_version">
+        <item quantity="one">%1$d файл другой версии, чем читает встроенный эмулятор: %2$s</item>
+        <item quantity="few">%1$d файла другой версии, чем читает встроенный эмулятор: %2$s</item>
+        <item quantity="many">%1$d файлов другой версии, чем читает встроенный эмулятор: %2$s</item>
+        <item quantity="other">%1$d файла другой версии, чем читает встроенный эмулятор: %2$s</item>
+    </plurals>
+    <string name="settings_bios_firmware_from_device">С этого устройства</string>
 
     <string name="settings_bios_firmware_downloaded">Скачано</string>
     <string name="settings_bios_firmware_downloading">Загрузка...</string>
+    <string name="settings_bios_firmware_removed">Удалено</string>
+    <string name="settings_bios_prune_confirm_title">Удалить с этого устройства?</string>
+    <string name="settings_bios_prune_confirm_message">%1$s будет удалён с этого устройства и пропущен при общей загрузке файлов BIOS. Выберите его снова, чтобы скачать. Копии, уже переданные эмуляторам, останутся на месте.</string>
+    <string name="settings_bios_prune_confirm_action">Удалить</string>
 
     <string name="settings_bios_summary_title">Статус BIOS</string>
     <string name="settings_bios_summary_empty">Файлы BIOS не найдены</string>
@@ -684,6 +810,8 @@
     <string name="settings_bios_distribute_failure_keys_mismatch">Ключи не подходят к этой прошивке</string>
     <string name="settings_bios_distribute_failure_emulator_missing">Эмулятор не установлен</string>
     <string name="settings_bios_distribute_failure_install_failed">Не удалось установить</string>
+    <string name="settings_bios_distribute_pick_firmware_in_emulator">Ключи установлены. Выберите zip прошивки из папки BIOS в настройках эмулятора</string>
+    <string name="settings_bios_distribute_pick_keys_and_firmware_in_emulator">Выберите prod.keys и zip прошивки из папки BIOS в настройках эмулятора</string>
 
     <string name="settings_bios_download_failed_title">Некоторые файлы не загрузились</string>
     <plurals name="settings_bios_download_failed_message">
@@ -707,7 +835,7 @@
 
     <string name="settings_drivers_gpu_label">GPU</string>
     <string name="settings_drivers_gpu_unknown">Неизвестно</string>
-    <string name="settings_drivers_recommended_label">РЕКОМЕНДОВАНО</string>
+    <string name="settings_drivers_recommended_label">Рекомендовано</string>
     <string name="settings_drivers_section_downloaded">СКАЧАНО</string>
     <string name="settings_drivers_source_no_releases">Нет релизов</string>
     <plurals name="settings_drivers_source_releases">
@@ -748,20 +876,16 @@
     <string name="settings_about_update_subtitle_current_prerelease">Актуальная версия (пре-релиз)</string>
     <string name="settings_about_update_subtitle_current">Актуальная версия</string>
     <string name="settings_about_update_subtitle_on_prerelease">Используется пре-релизная сборка</string>
-    <string name="settings_about_update_subtitle_idle">Проверить наличие новых версий</string>
     <string name="settings_about_update_action_install">Установить</string>
     <string name="settings_about_update_action_check">Проверить</string>
     <string name="settings_about_update_action_changelog">Список изменений</string>
     <string name="settings_about_changelog_preview_title">Что нового - %1$s</string>
 
     <string name="settings_about_beta_updates_title">Бета-обновления</string>
-    <string name="settings_about_beta_updates_subtitle_on">Получение пре-релизных сборок</string>
-    <string name="settings_about_beta_updates_subtitle_off">Только стабильные релизы</string>
 
     <string name="settings_about_export_title">Экспорт настроек</string>
     <string name="settings_about_export_subtitle">Записывает настройки внешнего вида и навигации в %1$s. Аккаунты, серверы и статус синхронизации не включаются.</string>
     <string name="settings_about_import_title">Импорт настроек</string>
-    <string name="settings_about_import_subtitle">Применить настройки из файла резервной копии</string>
 
     <string name="settings_about_systemize_title">Остановить сбои на тяжёлых эмуляторах</string>
     <string name="settings_about_systemize_subtitle">Argosy может быть принудительно закрыт, когда требовательный эмулятор занимает большую часть RAM. Это делает Argosy системным приложением, чтобы его больше не завершали. Требуется root.</string>
@@ -769,11 +893,9 @@
     <string name="settings_about_unsystemize_subtitle">Делает Argosy снова обычным приложением, которое можно удалить. Игры, сохранения и настройки остаются. Требуются root и перезагрузка.</string>
     <string name="settings_about_system_image_subtitle">Android на этом устройстве уже включает Argosy как системное приложение, поэтому оно продолжает работать при требовательных эмуляторах.</string>
     <string name="settings_about_restart_title">Перезапустить Argosy</string>
-    <string name="settings_about_restart_subtitle">Закрыть и снова открыть лаунчер</string>
 
     <string name="settings_about_file_logging_title">Логирование в файл</string>
     <string name="settings_about_file_logging_enable_title">Включить логирование в файл</string>
-    <string name="settings_about_file_logging_enable_subtitle">Записывать журналы в файл для отладки</string>
     <string name="settings_about_log_path_internal">Внутреннее</string>
     <string name="settings_about_log_path_sd_card">SD-карта/%1$s</string>
     <string name="settings_about_log_level_title">Уровень логирования</string>
@@ -782,8 +904,6 @@
     <string name="settings_about_log_level_warn">Предупр.</string>
     <string name="settings_about_log_level_error">Ошибка</string>
     <string name="settings_about_save_debug_title">Отладочное логирование сохранений</string>
-    <string name="settings_about_save_debug_subtitle_on">Подробное логирование операций с сохранениями</string>
-    <string name="settings_about_save_debug_subtitle_off">Логировать события синхронизации, кэша и каналов сохранений</string>
 
     <string name="settings_about_version_romm_value">v%1$s</string>
     <string name="settings_about_licenses_label">Лицензии</string>
@@ -794,7 +914,7 @@
     <string name="settings_backdrop_section_layers">Слои</string>
 
     <string name="settings_backdrop_enabled_title">Фон экрана</string>
-    <string name="settings_backdrop_enabled_subtitle">Повторяющийся узор за меню и на экране-компаньоне</string>
+    <string name="settings_backdrop_enabled_subtitle">Рисуется за меню и на экране-компаньоне</string>
 
     <string name="settings_backdrop_preset_title">Узор</string>
     <string name="settings_backdrop_preset_dots">Точки</string>
@@ -802,6 +922,7 @@
     <string name="settings_backdrop_preset_hex">Соты</string>
     <string name="settings_backdrop_preset_icon_grid">Сетка иконок</string>
     <string name="settings_backdrop_preset_platforms">Платформы</string>
+    <string name="settings_backdrop_preset_cover_glow">Свечение обложки</string>
 
     <string name="settings_backdrop_density_title">Плотность</string>
     <string name="settings_backdrop_scatter_title">Разброс</string>
@@ -828,7 +949,6 @@
     <string name="settings_backdrop_direction_title">Направление</string>
     <string name="settings_backdrop_direction_value">%1$d&#176;</string>
     <string name="settings_backdrop_reshuffle_title">Перемешать</string>
-    <string name="settings_backdrop_reshuffle_subtitle">Заново задать случайное дрожание узора</string>
 
     <!-- ===== Fonts section ===== -->
 
@@ -841,13 +961,11 @@
     <string name="settings_fonts_slot_default">По умолчанию</string>
     <string name="settings_fonts_display_scale_title">Масштаб заголовков</string>
     <string name="settings_fonts_display_revert_title">Вернуть по умолчанию</string>
-    <string name="settings_fonts_display_revert_subtitle">Удалить импортированный шрифт заголовков</string>
 
     <string name="settings_fonts_body_slot_title">Основной шрифт</string>
     <string name="settings_fonts_body_slot_subtitle">Весь остальной текст интерфейса</string>
     <string name="settings_fonts_body_scale_title">Масштаб основного шрифта</string>
     <string name="settings_fonts_body_revert_title">Вернуть по умолчанию</string>
-    <string name="settings_fonts_body_revert_subtitle">Удалить импортированный основной шрифт</string>
 
     <string name="settings_fonts_guideline_formats">Только файлы TTF и OTF; шрифты проверяются при импорте.</string>
     <string name="settings_fonts_guideline_legibility">Выбирайте начертания, которые остаются читаемыми на расстоянии просмотра телевизора.</string>
@@ -865,7 +983,6 @@
     <string name="settings_music_section_storage">Хранилище</string>
 
     <string name="settings_music_toggle_title">Фоновая музыка</string>
-    <string name="settings_music_toggle_subtitle">Воспроизводить музыку при использовании лаунчера</string>
     <string name="settings_music_volume_title">Громкость</string>
     <string name="settings_music_game_volume_title">Громкость музыки в играх</string>
 
@@ -885,7 +1002,6 @@
     <string name="settings_music_location_title">Расположение музыки</string>
 
     <string name="settings_music_shuffle_title">Перемешать</string>
-    <string name="settings_music_shuffle_subtitle">Случайный порядок воспроизведения</string>
     <string name="settings_music_game_themes_title">Темы игр</string>
     <string name="settings_music_game_themes_subtitle">Воспроизводить музыкальную тему игры на странице сведений</string>
 
@@ -895,7 +1011,6 @@
     <string name="settings_sounds_section_customize">Настроить</string>
 
     <string name="settings_sounds_toggle_title">Звуки интерфейса</string>
-    <string name="settings_sounds_toggle_subtitle">Воспроизводить звуки при навигации и выборе</string>
     <string name="settings_sounds_volume_title">Громкость</string>
 
     <string name="settings_sounds_type_silent">Без звука</string>
@@ -924,19 +1039,14 @@
     <string name="settings_led_section_reactive_screen">Реакция на экран</string>
 
     <string name="settings_led_enable_title">Включить LED</string>
-    <string name="settings_led_enable_subtitle">Общий переключатель подсветки стиков</string>
     <string name="settings_led_brightness_title">Яркость</string>
 
     <string name="settings_led_custom_color_title">Свой цвет по умолчанию</string>
-    <string name="settings_led_custom_color_subtitle_on">Используется свой оттенок</string>
-    <string name="settings_led_custom_color_subtitle_off">Используется акцентный цвет</string>
     <string name="settings_led_custom_color_hue_title">Оттенок цвета по умолчанию</string>
 
     <string name="settings_led_achievement_flash_title">Вспышка при достижении</string>
-    <string name="settings_led_achievement_flash_subtitle">Мигать стиками при получении достижения</string>
 
     <string name="settings_led_cover_art_title">Цвета обложки</string>
-    <string name="settings_led_cover_art_subtitle">LED повторяют градиент обложки игры</string>
     <string name="settings_led_transition_title">Скорость перехода</string>
     <string name="settings_led_transition_instant">Мгновенно</string>
     <string name="settings_led_transition_100ms">100ms</string>
@@ -951,7 +1061,6 @@
     <string name="settings_led_audio_colors_subtitle">Интенсивность переключается между цветовыми диапазонами</string>
 
     <string name="settings_led_screen_colors_title">Цвета экрана</string>
-    <string name="settings_led_screen_colors_subtitle">LED повторяют содержимое игрового экрана</string>
     <string name="settings_led_screen_colors_subtitle_locked">Требуется разрешение на захват экрана</string>
     <string name="settings_led_color_mode_title">Выбор цвета</string>
     <string name="settings_led_color_mode_dominant">Доминирующие цвета</string>
@@ -1062,10 +1171,10 @@
     <string name="settings_storage_local_only_tab_empty_message">Здесь нет игр, хранящихся только локально.</string>
 
     <plurals name="settings_storage_games_totals_count">
-        <item quantity="one">%d скачано</item>
-        <item quantity="few">%d скачано</item>
-        <item quantity="many">%d скачано</item>
-        <item quantity="other">%d скачано</item>
+        <item quantity="one">%d игра на этом устройстве</item>
+        <item quantity="few">%d игры на этом устройстве</item>
+        <item quantity="many">%d игр на этом устройстве</item>
+        <item quantity="other">%d игры на этом устройстве</item>
     </plurals>
     <string name="settings_storage_games_totals_used">Использовано: %1$s</string>
 
@@ -1075,14 +1184,14 @@
 
     <string name="settings_storage_games_empty_computing_title">Вычисление использования хранилища...</string>
     <string name="settings_storage_games_empty_computing_message">Размеры игр по платформам появятся здесь после завершения сканирования.</string>
-    <string name="settings_storage_games_empty_title">Нет скачанных игр</string>
-    <string name="settings_storage_games_empty_message">Скачайте игры из библиотеки, и здесь появится использование по платформам.</string>
+    <string name="settings_storage_games_empty_title">На этом устройстве нет игр</string>
+    <string name="settings_storage_games_empty_message">Игры на этом устройстве появятся здесь с использованием по платформам.</string>
 
     <plurals name="settings_storage_games_platform_count">
-        <item quantity="one">%d скачано</item>
-        <item quantity="few">%d скачано</item>
-        <item quantity="many">%d скачано</item>
-        <item quantity="other">%d скачано</item>
+        <item quantity="one">%d игра</item>
+        <item quantity="few">%d игры</item>
+        <item quantity="many">%d игр</item>
+        <item quantity="other">%d игры</item>
     </plurals>
 
     <!-- ===== Storage: media ===== -->
@@ -1150,8 +1259,8 @@
     <!-- ===== Storage: one console's games ===== -->
 
     <string name="settings_storage_platform_games_loading">Загрузка...</string>
-    <string name="settings_storage_platform_games_empty_title">Нет скачанных игр</string>
-    <string name="settings_storage_platform_games_empty_message">Скачанные игры для %1$s появятся здесь с разбивкой по категориям.</string>
+    <string name="settings_storage_platform_games_empty_title">На этом устройстве нет игр</string>
+    <string name="settings_storage_platform_games_empty_message">Игры для %1$s на этом устройстве появятся здесь с разбивкой по категориям.</string>
     <string name="settings_storage_platform_games_tab_empty_message">Здесь нет игр для %1$s.</string>
     <plurals name="settings_storage_platform_games_summary">
         <item quantity="one">%1$d игра, %2$s</item>
@@ -1355,7 +1464,6 @@
     <string name="settings_steam_sync_error">Ошибка: %1$s</string>
 
     <string name="settings_steam_add_manual_title">Добавить по App ID</string>
-    <string name="settings_steam_add_manual_subtitle">Добавить игру Steam по её App ID</string>
 
     <string name="settings_steam_gamenative_library_title">Библиотека GameNative</string>
     <string name="settings_steam_gamenative_library_folders">Папки</string>
@@ -1377,7 +1485,6 @@
     <string name="settings_steam_storage_note_title">Предоставить доступ к хранилищу</string>
     <string name="settings_steam_storage_note_subtitle">Требуется для интеграции Steam</string>
     <string name="settings_steam_disconnect_title">Отключить</string>
-    <string name="settings_steam_disconnect_subtitle">Выйти из Steam</string>
     <string name="settings_steam_reset_library_title">Сбросить библиотеку Steam</string>
     <string name="settings_steam_reset_library_subtitle">Удалить все синхронизированные игры Steam</string>
 
@@ -1415,27 +1522,16 @@
 
     <string name="settings_social_account_handle">\@%1$s</string>
     <string name="settings_social_edit_avatar_title">Редактировать рисунок аватара</string>
-    <string name="settings_social_edit_avatar_subtitle">Нарисовать свой аватар</string>
     <string name="settings_social_use_doodle_title">Использовать рисунок как аватар</string>
-    <string name="settings_social_use_doodle_subtitle_on">Показывается ваш рисунок</string>
-    <string name="settings_social_use_doodle_subtitle_off">Показываются ваши инициалы</string>
 
     <string name="settings_social_online_status_title">Статус онлайн</string>
-    <string name="settings_social_online_status_subtitle_on">Показывать друзьям, что вы онлайн</string>
-    <string name="settings_social_online_status_subtitle_off">Показывать друзьям, что вы офлайн</string>
     <string name="settings_social_now_playing_title">Показывать текущую игру</string>
     <string name="settings_social_now_playing_subtitle_locked">Сначала включите статус онлайн</string>
-    <string name="settings_social_now_playing_subtitle_on">Показывать друзьям, во что вы играете</string>
-    <string name="settings_social_now_playing_subtitle_off">Скрывать игровую активность от друзей</string>
 
     <string name="settings_social_notify_online_title">Друг выходит в онлайн</string>
     <string name="settings_social_notify_online_subtitle_locked">Сначала включите статус онлайн</string>
-    <string name="settings_social_notify_online_subtitle_on">Показывать уведомление, когда друзья выходят в онлайн</string>
-    <string name="settings_social_notify_online_subtitle_off">Уведомления отключены</string>
     <string name="settings_social_notify_playing_title">Друг начинает игру</string>
     <string name="settings_social_notify_playing_subtitle_locked">Сначала включите статус онлайн</string>
-    <string name="settings_social_notify_playing_subtitle_on">Показывать уведомление, когда друзья начинают игру</string>
-    <string name="settings_social_notify_playing_subtitle_off">Уведомления отключены</string>
     <string name="settings_social_suppress_title">Приглушать уведомления во время игры</string>
     <string name="settings_social_suppress_subtitle_locked">Сначала включите статус онлайн</string>
     <string name="settings_social_suppress_subtitle_on">Уведомления от друзей скрыты во время игры</string>
@@ -1445,7 +1541,6 @@
     <string name="settings_social_quaypass_subtitle_off">Выкл</string>
 
     <string name="settings_social_unlink_title">Отвязать аккаунт</string>
-    <string name="settings_social_unlink_subtitle">Отключить социальные функции</string>
 
     <string name="settings_social_not_linked_title">Войдите, чтобы включить социальные функции</string>
     <string name="settings_social_not_linked_message">Общайтесь с друзьями, делитесь коллекциями и смотрите, во что играют другие.</string>
@@ -1493,7 +1588,6 @@
     <string name="settings_jellyfin_sync_reading">Чтение библиотек</string>
     <string name="settings_jellyfin_sync_signed_out">Войдите, чтобы перенести фильмы и сериалы</string>
     <string name="settings_jellyfin_sync_last">Последняя: %1$s</string>
-    <string name="settings_jellyfin_sync_subtitle">Синхронизировать фильмы, сериалы и эпизоды с сервером</string>
 
     <string name="settings_jellyfin_streaming_title">Качество потока</string>
     <string name="settings_jellyfin_streaming_subtitle_auto">Воспроизводит всё как есть, без нагрузки на сервер</string>
@@ -1513,8 +1607,6 @@
     <string name="settings_jellyfin_burn_in_subtitle_off">Новые сеансы начинаются без дорожек-изображений. Включить одну для отдельного тайтла можно в выборе субтитров</string>
 
     <string name="settings_jellyfin_confirm_exit_title">Спрашивать перед выходом из плеера</string>
-    <string name="settings_jellyfin_confirm_exit_subtitle_on">Закрытие плеера сначала запрашивает подтверждение</string>
-    <string name="settings_jellyfin_confirm_exit_subtitle_off">Плеер закрывается сразу</string>
 
     <string name="settings_jellyfin_download_quality_title">Качество загрузки</string>
     <string name="settings_jellyfin_download_subtitle_original">Скачивает файл в исходном виде с сервера</string>
@@ -1541,7 +1633,6 @@
     <string name="settings_romm_sign_out_title">Выйти</string>
     <string name="settings_romm_sign_out_title_busy">Выход...</string>
     <string name="settings_romm_sign_out_signed_in_as">Вход выполнен как %1$s</string>
-    <string name="settings_romm_sign_out_subtitle">Забыть этот аккаунт RomM</string>
 
     <string name="settings_romm_accounts_title">Аккаунты</string>
     <string name="settings_romm_accounts_empty">Аккаунт не привязан</string>
@@ -1623,25 +1714,9 @@
         <item quantity="other">%d обновления</item>
     </plurals>
     <string name="settings_builtin_core_options_title">Настройки ядра</string>
-    <string name="settings_builtin_core_options_subtitle">Настройки и переопределения для каждого ядра</string>
 
     <string name="settings_builtin_two_column_title">Меню в два столбца</string>
-    <string name="settings_builtin_two_column_subtitle_on">Игровое меню использует два столбца на широких экранах</string>
-    <string name="settings_builtin_two_column_subtitle_off">Игровое меню использует один столбец</string>
 
-    <string name="settings_builtin_section_hud">Строка состояния</string>
-    <string name="settings_builtin_hud_enabled_title">Игровая строка состояния</string>
-    <string name="settings_builtin_hud_enabled_subtitle_on">Показывает небольшую строку состояния поверх игры</string>
-    <string name="settings_builtin_hud_enabled_subtitle_off">Без строки состояния во время игры</string>
-    <string name="settings_builtin_hud_corner_title">Угол строки состояния</string>
-    <string name="settings_builtin_hud_battery_title">Показывать заряд батареи</string>
-    <string name="settings_builtin_hud_clock_title">Показывать время</string>
-    <string name="settings_builtin_hud_playtime_title">Показывать время сессии</string>
-    <string name="settings_builtin_hud_playtime_subtitle">Время с начала этой сессии</string>
-    <string name="settings_builtin_hud_fps_title">Показывать FPS</string>
-    <string name="settings_builtin_hud_fps_subtitle">Частота выводимых кадров в секунду; скрыта во время перемотки вперёд</string>
-    <string name="settings_builtin_hud_last_save_title">Показывать последнее быстрое сохранение</string>
-    <string name="settings_builtin_hud_last_save_subtitle">Сколько времени прошло с последнего быстрого сохранения</string>
 
     <!-- ===== Built-in emulator: controls ===== -->
 
@@ -1656,17 +1731,12 @@
     <string name="settings_builtin_controls_percent_value">%1$d%%</string>
 
     <string name="settings_builtin_controls_rumble_title">Вибрация</string>
-    <string name="settings_builtin_controls_rumble_subtitle">Включить вибрацию контроллера</string>
     <string name="settings_builtin_controls_motion_title">Управление движением</string>
     <string name="settings_builtin_controls_motion_subtitle">Разрешить играм считывать наклон и поворот устройства</string>
     <string name="settings_builtin_controls_gyro_sensitivity_title">Чувствительность прицеливания гироскопом</string>
-    <string name="settings_builtin_controls_gyro_sensitivity_subtitle">Насколько смещается прицел при повороте устройства</string>
     <string name="settings_builtin_controls_gyro_invert_x_title">Инвертировать прицеливание гироскопом по горизонтали</string>
-    <string name="settings_builtin_controls_gyro_invert_x_subtitle">Поворот влево смещает прицел вправо</string>
     <string name="settings_builtin_controls_gyro_invert_y_title">Инвертировать прицеливание гироскопом по вертикали</string>
-    <string name="settings_builtin_controls_gyro_invert_y_subtitle">Наклон вверх смещает прицел вниз</string>
     <string name="settings_builtin_controls_order_title">Порядок контроллеров</string>
-    <string name="settings_builtin_controls_order_subtitle">Задайте порядок игроков, нажав кнопку на каждом контроллере</string>
     <plurals name="settings_builtin_controls_order_assigned">
         <item quantity="one">%d контроллер назначен</item>
         <item quantity="few">%d контроллера назначено</item>
@@ -1674,20 +1744,15 @@
         <item quantity="other">%d контроллера назначено</item>
     </plurals>
     <string name="settings_builtin_controls_mapping_title">Раскладка кнопок</string>
-    <string name="settings_builtin_controls_mapping_subtitle">Переназначить кнопки для каждого контроллера</string>
     <string name="settings_builtin_controls_controller_type_title">Контроллер игрока %1$d</string>
     <string name="settings_builtin_controls_controller_type_subtitle">Контроллер, который видит игра. Применяется при следующем запуске игры.</string>
     <string name="settings_builtin_controls_controller_type_auto">Авто (%1$s)</string>
 
     <string name="settings_builtin_controls_analog_as_dpad_title">Левый стик как D-Pad</string>
-    <string name="settings_builtin_controls_analog_as_dpad_subtitle">Сопоставить левый аналоговый стик с D-pad</string>
     <string name="settings_builtin_controls_dpad_as_analog_title">D-Pad как левый стик</string>
-    <string name="settings_builtin_controls_dpad_as_analog_subtitle">Сопоставить D-pad с левым аналоговым стиком</string>
 
     <string name="settings_builtin_controls_hotkeys_title">Горячие клавиши</string>
-    <string name="settings_builtin_controls_hotkeys_subtitle">Настроить сочетания для меню, перемотки вперёд и назад</string>
     <string name="settings_builtin_controls_limit_hotkeys_title">Горячие клавиши только для игрока 1</string>
-    <string name="settings_builtin_controls_limit_hotkeys_subtitle">Горячие клавиши работают только с контроллером игрока 1</string>
     <string name="settings_builtin_controls_confirm_return_title">Подтверждать возврат в Argosy</string>
     <string name="settings_builtin_controls_confirm_return_subtitle">Спрашивать перед выходом из игры по кнопке Home</string>
     <string name="settings_builtin_controls_select_as_back_title">Select как «Назад»</string>
@@ -1704,32 +1769,24 @@
     <string name="settings_speedrun_start_on_reset_title">Запускать таймер при сбросе</string>
     <string name="settings_speedrun_start_on_reset_subtitle">Сброс игры запускает новую попытку с таймером (выкл = запуск вручную через клавишу Split)</string>
     <string name="settings_speedrun_panel_side_title">Панель сплитов слева</string>
-    <string name="settings_speedrun_panel_side_subtitle">Показывать панель сплитов у левого края (выкл = справа)</string>
     <string name="settings_speedrun_panel_width_title">Ширина панели сплитов</string>
     <string name="settings_speedrun_panel_width_subtitle">Текст панели масштабируется по размеру</string>
 
     <string name="settings_touch_enabled_title">Показывать сенсорное управление без геймпада</string>
-    <string name="settings_touch_enabled_subtitle">Показывать экранный оверлей, если контроллер не подключён</string>
     <string name="settings_touch_current_percent">Сейчас %1$d%%</string>
     <string name="settings_touch_opacity_landscape_title">Непрозрачность в альбомной ориентации</string>
     <string name="settings_touch_opacity_portrait_title">Непрозрачность в портретной ориентации</string>
     <string name="settings_touch_size_title">Размер кнопок</string>
     <string name="settings_touch_haptic_title">Вибрация</string>
-    <string name="settings_touch_haptic_subtitle">Короткая вибрация при касании</string>
     <string name="settings_touch_fade_title">Затухание при бездействии</string>
     <string name="settings_touch_fade_subtitle">Затемнять элементы управления через 5s без ввода</string>
     <string name="settings_touch_swap_handed_title">Поменять местами левый/правый ввод</string>
-    <string name="settings_touch_swap_handed_subtitle">Отразить раскладку по горизонтали</string>
     <string name="settings_touch_lock_orientation_title">Блокировать ориентацию в игре</string>
-    <string name="settings_touch_lock_orientation_subtitle">Не поворачивать экран автоматически во время игры</string>
     <string name="settings_touch_mirror_title">Отражать управление при повороте на 180&#176;</string>
     <string name="settings_touch_mirror_subtitle">Сохранять управление на той же физической стороне при перевороте телефона</string>
     <string name="settings_touch_coloured_faces_title">Цветные кнопки PSX</string>
-    <string name="settings_touch_coloured_faces_subtitle">Окрашивать &#9651; &#9633; &#9675; &#10005; в их канонические цвета</string>
     <string name="settings_touch_genesis6_title">Режим Genesis с 6 кнопками</string>
-    <string name="settings_touch_genesis6_subtitle">Показывать все шесть кнопок для Genesis / Mega Drive</string>
     <string name="settings_touch_customize_title">Настроить раскладки...</string>
-    <string name="settings_touch_customize_subtitle">Перетаскивайте и меняйте размер сенсорных элементов для каждой платформы</string>
 
     <!-- ===== Box art section ===== -->
 
@@ -1846,7 +1903,12 @@
     <string name="settings_emulators_close_on_session_end_subtitle_off">Игры остаются открытыми в фоне</string>
     <string name="settings_emulators_close_on_session_end_subtitle_built_in_only">Встроенные игры остаются открытыми. Другие эмуляторы остаются открытыми только на устройствах с root-доступом.</string>
     <string name="settings_emulators_check_updates_title">Проверить обновления</string>
-    <string name="settings_emulators_check_updates_subtitle">Проверить обновления эмуляторов</string>
+    <string name="settings_emulators_update_list_title">Обновить список эмуляторов</string>
+    <string name="settings_emulators_update_list_checking">Проверка…</string>
+    <string name="settings_emulators_update_list_updated">Обновлено</string>
+    <string name="settings_emulators_update_list_unchanged">Уже актуален</string>
+    <string name="settings_emulators_update_list_failed">Не удалось связаться с сервером</string>
+    <string name="settings_emulators_update_list_needs_newer_app">Новейшему списку нужна более новая версия Argosy</string>
     <plurals name="settings_emulators_check_updates_available">
         <item quantity="one">%d обновление доступно</item>
         <item quantity="few">%d обновления доступно</item>
@@ -1862,6 +1924,9 @@
         <item quantity="other">%d игры</item>
     </plurals>
     <string name="settings_emulators_platform_no_games">Нет игр</string>
+    <string name="settings_emulators_platform_source_device">На этом устройстве</string>
+    <string name="settings_emulators_platform_source_server">Из RomM</string>
+    <string name="settings_emulators_platform_subtitle_with_source">%1$s - %2$s</string>
     <string name="settings_emulators_platform_unconfigured">Не настроено</string>
     <string name="settings_emulators_platform_update_badge">Обновление</string>
 
@@ -1883,9 +1948,15 @@
     <string name="settings_platform_core_title">Ядро</string>
     <string name="settings_platform_core_default">По умолчанию</string>
     <string name="settings_platform_core_netplay_tag">Netplay</string>
+    <string name="settings_platform_core_no_save_sync_desc">Без синхронизации сохранений</string>
     <string name="settings_platform_extension_title">Расширение файла</string>
     <string name="settings_platform_extension_default">По умолчанию</string>
     <string name="settings_platform_display_target_title">Целевой экран</string>
+    <string name="settings_platform_performance_profile_title">Профиль производительности</string>
+    <string name="settings_platform_performance_profile_inherit">По умолчанию (%1$s)</string>
+    <string name="settings_platform_performance_profile_none">Без изменений</string>
+    <string name="settings_platform_performance_profile_stock">Заводской</string>
+    <string name="settings_platform_performance_profile_unavailable">Недоступен на этом устройстве</string>
     <string name="settings_platform_display_target_default">По умолчанию</string>
     <string name="settings_platform_display_target_default_resolved">По умолчанию (%1$s)</string>
     <string name="settings_platform_display_target_presentation">Экран показа</string>
@@ -1894,7 +1965,6 @@
     <string name="settings_platform_legacy_mode_title">Устаревший режим</string>
     <string name="settings_platform_legacy_mode_subtitle">Использовать URI file:// для Drastic</string>
     <string name="settings_platform_launch_args_title">Параметры запуска</string>
-    <string name="settings_platform_launch_args_subtitle">Настроить, как Argosy запускает этот эмулятор</string>
     <string name="settings_platform_builtin_video_title">Встроенные A/V и производительность</string>
     <string name="settings_platform_builtin_video_subtitle">Переопределения экрана и производительности</string>
     <string name="settings_platform_builtin_controls_title">Встроенное управление</string>
@@ -1902,9 +1972,10 @@
     <string name="settings_platform_builtin_saves_title">Встроенные сохранения</string>
     <string name="settings_platform_builtin_saves_subtitle">Переопределения состояний и папок</string>
     <string name="settings_platform_core_options_title">Настройки ядра</string>
-    <string name="settings_platform_core_options_subtitle">Настройки ядра для этой платформы</string>
     <string name="settings_platform_emulator_options_title">Настройки эмулятора</string>
     <string name="settings_platform_emulator_options_subtitle">Файлы конфигурации и их значения</string>
+    <string name="settings_platform_peanuts_build_folder_title">Папка сборок Peanuts</string>
+    <string name="settings_platform_peanuts_build_folder_unset">Не задана. Сборки ищутся в папке игр Switch.</string>
 
     <!-- ===== Emulator options submenu ===== -->
     <string name="settings_emulator_options_header">НАСТРОЙКИ ЭМУЛЯТОРА</string>
@@ -1945,7 +2016,6 @@
         <item quantity="many">%d ключей</item>
         <item quantity="other">%d ключа</item>
     </plurals>
-    <string name="settings_emulator_options_footer_files">Файлы</string>
     <string name="settings_emulator_options_edit_applying">Изменение применяется</string>
     <string name="settings_emulator_options_option_blocked">%1$s (%2$s)</string>
     <string name="settings_emulator_options_undo_title">Отменить изменение</string>
@@ -1966,7 +2036,7 @@
     <string name="settings_emulator_options_edit_failed_game_running">В этом эмуляторе запущена игра. Сначала закройте игру</string>
 
     <string name="settings_platform_stat_total_games">Игр в библиотеке</string>
-    <string name="settings_platform_stat_downloaded">Скачано</string>
+    <string name="settings_platform_stat_downloaded">На этом устройстве</string>
     <string name="settings_platform_stat_favorites">Избранное</string>
     <string name="settings_platform_stat_play_time">Время игры</string>
     <string name="settings_platform_stat_sync">Синхронизация</string>
@@ -1999,6 +2069,15 @@
     <string name="settings_platform_rom_path_title">Путь ROM</string>
     <string name="settings_platform_save_path_title">Путь сохранения</string>
     <string name="settings_platform_save_path_blocked">Android блокирует эту папку. Выберите папку сохранений, доступную Argosy.</string>
+    <string name="settings_platform_save_path_named_title">Путь сохранения: %1$s</string>
+    <string name="settings_platform_save_path_extra_title">Путь сохранения: %1$s</string>
+    <plurals name="settings_platform_save_path_extra_games">
+        <item quantity="one">Используется в %d игре</item>
+        <item quantity="few">Используется в %d играх</item>
+        <item quantity="many">Используется в %d играх</item>
+        <item quantity="other">Используется в %d игры</item>
+    </plurals>
+    <string name="settings_platform_save_path_builtin_layout">Argosy добавит %1$s внутри выбранной папки</string>
     <string name="settings_platform_state_path_title">Путь состояний</string>
     <string name="settings_platform_retroarch_config_loaded">Из %1$s</string>
     <string name="settings_platform_retroarch_config_unreadable">%1$s не удалось прочитать - задайте папку, которую использует RetroArch</string>
@@ -2014,14 +2093,18 @@
     <string name="settings_platform_memcard_unselected_subtitle">Найдено несколько карт памяти. Выберите ту, которую использует синхронизация сохранений.</string>
 
     <string name="settings_platform_sync_toggle_title">Синхронизация включена</string>
-    <string name="settings_platform_sync_toggle_subtitle">Включить эту платформу в синхронизацию библиотеки</string>
+    <string name="settings_platform_library_visibility_title">Показывать в библиотеке</string>
+    <string name="settings_platform_library_visibility_subtitle">Показывать игры этой платформы на главном экране и в библиотеке</string>
+    <string name="settings_platform_stat_source">Источник</string>
     <string name="settings_platform_combine_content_title">Объединить контент</string>
     <string name="settings_platform_combine_content_subtitle">Все игры в одной папке, все обновления и DLC в extcontent</string>
+    <string name="settings_platform_decompress_nsw_title">Конвертировать NSZ и XCZ</string>
+    <string name="settings_platform_decompress_nsw_subtitle">Загрузки распаковываются в NSP и XCI</string>
     <string name="settings_platform_skip_full_sync_title">Пропускать при полной синхронизации</string>
     <string name="settings_platform_skip_full_sync_subtitle">Инкрементная синхронизация по-прежнему проверяет изменения</string>
     <string name="settings_platform_sync_now_title">Синхронизировать сейчас</string>
     <string name="settings_platform_sync_now_busy">Синхронизация...</string>
-    <string name="settings_platform_sync_now_subtitle">Синхронизировать эту платформу с RomM</string>
+    <string name="settings_platform_sync_now_offline">Недоступно, пока сервер не в сети</string>
 
     <string name="settings_platform_download_defaults_title">Загрузки по умолчанию</string>
     <string name="settings_platform_download_defaults_subtitle">Предвыбранные типы файлов</string>
@@ -2047,10 +2130,10 @@
     </plurals>
     <string name="settings_platform_remove_confirm_title">Удалить локальные файлы</string>
     <plurals name="settings_platform_remove_confirm_message">
-        <item quantity="one">Удалить %1$d файл ROM для %2$s? Игры останутся в библиотеке, но потребуют повторной загрузки для запуска.</item>
-        <item quantity="few">Удалить %1$d файла ROM для %2$s? Игры останутся в библиотеке, но потребуют повторной загрузки для запуска.</item>
-        <item quantity="many">Удалить %1$d файлов ROM для %2$s? Игры останутся в библиотеке, но потребуют повторной загрузки для запуска.</item>
-        <item quantity="other">Удалить %1$d файла ROM для %2$s? Игры останутся в библиотеке, но потребуют повторной загрузки для запуска.</item>
+        <item quantity="one">Удалить %1$d файл ROM для %2$s? Игры останутся в библиотеке, но потребуют повторной загрузки для запуска. Файлы из локальной библиотеки сохранятся.</item>
+        <item quantity="few">Удалить %1$d файла ROM для %2$s? Игры останутся в библиотеке, но потребуют повторной загрузки для запуска. Файлы из локальной библиотеки сохранятся.</item>
+        <item quantity="many">Удалить %1$d файлов ROM для %2$s? Игры останутся в библиотеке, но потребуют повторной загрузки для запуска. Файлы из локальной библиотеки сохранятся.</item>
+        <item quantity="other">Удалить %1$d файла ROM для %2$s? Игры останутся в библиотеке, но потребуют повторной загрузки для запуска. Файлы из локальной библиотеки сохранятся.</item>
     </plurals>
     <string name="settings_platform_remove_confirm_action">Удалить</string>
 
@@ -2076,7 +2159,20 @@
     <string name="settings_platform_bios_install_subtitle">Скопировать BIOS в %1$s</string>
     <string name="settings_platform_bios_install_fallback">эмулятор</string>
     <string name="settings_platform_bios_copy_title">Скопировать в...</string>
-    <string name="settings_platform_bios_copy_subtitle">Скопировать файлы BIOS в другую папку</string>
+    <string name="settings_platform_bios_folder_title">Папка BIOS эмулятора</string>
+    <string name="settings_platform_bios_folder_source_custom">Своя</string>
+    <string name="settings_platform_bios_folder_source_retroarch">Из RetroArch</string>
+    <string name="settings_platform_bios_folder_source_default">По умолчанию</string>
+    <string name="settings_platform_bios_folder_type_button">Ввести путь</string>
+    <string name="settings_platform_bios_folder_footer_type">Ввести путь</string>
+    <string name="settings_platform_bios_folder_picker_title">Папка BIOS для %1$s</string>
+    <string name="settings_platform_bios_folder_editor_title">Папка BIOS для %1$s</string>
+    <string name="settings_platform_bios_folder_editor_label">Путь к папке</string>
+    <string name="settings_platform_bios_folder_editor_save">Сохранить</string>
+    <string name="settings_platform_bios_folder_editor_cancel">Отмена</string>
+    <string name="settings_platform_bios_folder_editor_error">Введите полный путь, начинающийся с /</string>
+    <string name="settings_bios_distribute_failure_open_emulator_once">Откройте этот эмулятор один раз, чтобы он создал свои папки, затем повторите попытку</string>
+    <string name="settings_bios_distribute_failure_folder_needs_root">Для создания этой папки BIOS нужен root-доступ. Выберите существующую папку.</string>
 
     <!-- ===== GameNative folders panel ===== -->
 
@@ -2110,26 +2206,21 @@
     <string name="settings_library_layout_title">Раскладка</string>
     <string name="settings_library_layout_grid">Сетка</string>
     <string name="settings_library_layout_list">Список</string>
-    <string name="settings_library_list_style_title">Стиль списка</string>
-    <string name="settings_library_list_style_relaxed">Свободный</string>
-    <string name="settings_library_list_style_compact">Компактный</string>
     <string name="settings_library_box_art_title">Обложки</string>
     <string name="settings_library_box_art_subtitle">Показывает 3D-коробку для игр, у которых она есть</string>
     <string name="settings_library_box_art_option_2d">2D-обложка</string>
     <string name="settings_library_box_art_option_3d">3D-коробка</string>
     <string name="settings_library_grid_density_title">Плотность сетки</string>
-    <string name="settings_library_grid_density_compact">Компактная</string>
-    <string name="settings_library_grid_density_normal">Обычная</string>
-    <string name="settings_library_grid_density_spacious">Просторная</string>
+    <string name="settings_library_grid_density_large">Крупная</string>
+    <string name="settings_library_grid_density_medium">Средняя</string>
+    <string name="settings_library_grid_density_small">Мелкая</string>
 
     <string name="settings_library_default_sort_title">Сортировка по умолчанию</string>
     <string name="settings_library_default_sort_value_ascending">%1$s ^</string>
     <string name="settings_library_default_sort_value_descending">%1$s v</string>
 
     <string name="settings_library_installed_first_title">Установленные сначала</string>
-    <string name="settings_library_installed_first_subtitle">Группировать скачанные игры впереди остальных</string>
     <string name="settings_library_favorites_first_title">Избранное сначала</string>
-    <string name="settings_library_favorites_first_subtitle">Группировать избранное впереди остального</string>
 
     <string name="settings_library_default_platform_title">Платформа по умолчанию</string>
     <string name="settings_library_default_source_title">Фильтр по умолчанию</string>
@@ -2194,6 +2285,18 @@
     <string name="settings_hotkeys_action_sun_brighter">Больше солнца</string>
     <string name="settings_hotkeys_action_sun_dimmer">Меньше солнца</string>
     <string name="settings_hotkeys_action_recenter_gyro_aim">Центрировать прицел гироскопа</string>
+    <string name="settings_hotkeys_action_next_screen_layout">Следующая раскладка экранов</string>
+    <string name="settings_platform_section_ds_layout">Раскладка экранов</string>
+    <string name="settings_platform_ds_layout_upright_title">Вертикально</string>
+    <string name="settings_platform_ds_layout_sideways_title">Горизонтально</string>
+    <string name="settings_ds_screen_layout_top_bottom">Верх/низ</string>
+    <string name="settings_ds_screen_layout_bottom_top">Низ/верх</string>
+    <string name="settings_ds_screen_layout_side_by_side">Рядом</string>
+    <string name="settings_ds_screen_layout_side_by_side_swapped">Рядом (наоборот)</string>
+    <string name="settings_ds_screen_layout_top_only">Только верхний</string>
+    <string name="settings_ds_screen_layout_bottom_only">Только нижний</string>
+    <string name="settings_ds_screen_layout_hybrid_top">Гибрид (крупный верхний)</string>
+    <string name="settings_ds_screen_layout_hybrid_bottom">Гибрид (крупный нижний)</string>
 
     <!-- ===== Input mapping modal (Settings > components > InputMappingModal) ===== -->
 
@@ -2316,7 +2419,6 @@
     <string name="settings_romm_config_connect_pair_title">Привязать устройство</string>
     <string name="settings_romm_config_connect_title">Подключить</string>
     <string name="settings_romm_config_connect_device_subtitle">Создать QR-код для привязки</string>
-    <string name="settings_romm_config_connect_subtitle">Подключиться к серверу RomM</string>
     <string name="settings_romm_config_certificate_title">Добавить сертификат</string>
     <string name="settings_romm_config_certificate_subtitle">Доверять серверу с частным центром сертификации</string>
     <plurals name="settings_romm_config_certificate_subtitle_count">
@@ -2328,11 +2430,9 @@
     <string name="settings_romm_config_certificate_import_failed">Этот файл не является читаемым сертификатом.</string>
     <string name="settings_romm_config_error_untrusted_certificate">Это устройство не доверяет сертификату сервера. Добавьте сертификат, чтобы подключиться.</string>
     <string name="settings_romm_config_cancel_title">Отмена</string>
-    <string name="settings_romm_config_cancel_subtitle">Вернуться к настройкам сервера</string>
     <string name="settings_romm_device_pairing_title">Отсканируйте для привязки</string>
     <string name="settings_romm_device_pairing_subtitle">Отсканируйте этот код телефоном, затем подтвердите устройство в RomM.</string>
     <string name="settings_romm_device_pairing_cancel_title">Отмена</string>
-    <string name="settings_romm_device_pairing_cancel_subtitle">Остановить привязку</string>
 
     <!-- ===== RomM config form, signed-in address cards ===== -->
 
@@ -2375,9 +2475,7 @@
     <string name="settings_jellyfin_config_server_address_label">Адрес сервера</string>
     <string name="settings_jellyfin_config_server_address_placeholder">https://jellyfin.example.com</string>
     <string name="settings_jellyfin_config_save_title">Сохранить</string>
-    <string name="settings_jellyfin_config_save_subtitle">Использовать этот адрес для медиабиблиотеки</string>
     <string name="settings_jellyfin_config_cancel_title">Отмена</string>
-    <string name="settings_jellyfin_config_cancel_subtitle">Вернуться к настройкам Jellyfin</string>
 
     <!-- ===== Jellyfin sign-in form (Settings > components > JellyfinSignInForm) ===== -->
 
@@ -2385,13 +2483,11 @@
     <string name="settings_jellyfin_signin_password_label">Пароль</string>
     <string name="settings_jellyfin_signin_submitting_title">Вход...</string>
     <string name="settings_jellyfin_signin_submit_title">Войти</string>
-    <string name="settings_jellyfin_signin_submit_subtitle">Использовать этот аккаунт для медиабиблиотеки</string>
     <string name="settings_jellyfin_signin_cancel_title">Отмена</string>
-    <string name="settings_jellyfin_signin_cancel_subtitle">Вернуться к настройкам Jellyfin</string>
 
     <!-- ===== Emulator picker popup (Settings > components > EmulatorPickerPopup) ===== -->
 
-    <string name="settings_emulator_picker_title">ВЫБОР ЭМУЛЯТОРА</string>
+    <string name="settings_emulator_picker_title">Выбор эмулятора</string>
     <string name="settings_emulator_picker_auto_name">Авто</string>
     <string name="settings_emulator_picker_auto_subtitle">Использовать рекомендованный эмулятор</string>
     <string name="settings_emulator_picker_installed_downloading_progress">Загрузка %1$d%%</string>
@@ -2414,7 +2510,7 @@
 
     <!-- ===== Variant picker modal (Settings > components > VariantPickerModal) ===== -->
 
-    <string name="settings_variant_picker_title">ВЫБОР ВЕРСИИ</string>
+    <string name="settings_variant_picker_title">Выбор версии</string>
     <string name="settings_variant_picker_hint_navigate">Навигация</string>
     <string name="settings_variant_picker_hint_select">Выбрать</string>
     <string name="settings_variant_picker_hint_cancel">Отмена</string>
@@ -2431,12 +2527,12 @@
 
     <!-- ===== Region picker popup (Settings > components > RegionPickerPopup) ===== -->
 
-    <string name="settings_region_picker_title">ВЫБОР РЕГИОНОВ</string>
+    <string name="settings_region_picker_title">Выбор регионов</string>
     <string name="settings_region_picker_subtitle_toggle">Отметьте регионы для включения/исключения при синхронизации</string>
     <string name="settings_region_picker_hint_navigate">Навигация</string>
     <string name="settings_region_picker_hint_toggle">Переключить</string>
     <string name="settings_region_picker_hint_close">Закрыть</string>
-    <string name="settings_region_priority_title">ПРИОРИТЕТ РЕГИОНОВ</string>
+    <string name="settings_region_priority_title">Приоритет регионов</string>
     <string name="settings_region_priority_subtitle">Если у игры есть копии из нескольких регионов, показывается регион, стоящий выше в этом списке</string>
     <string name="settings_region_priority_hint_reorder">Изменить порядок</string>
     <string name="settings_region_priority_hint_close">Закрыть</string>
@@ -2445,7 +2541,7 @@
 
     <!-- ===== Driver version picker modal (Settings > components > DriverVersionPickerModal) ===== -->
 
-    <string name="settings_driver_picker_title">ВЫБОР ВЕРСИИ</string>
+    <string name="settings_driver_picker_title">Выбор версии</string>
     <string name="settings_driver_picker_empty">Нет доступных релизов</string>
     <string name="settings_driver_picker_hint_hide">Скрыть</string>
     <string name="settings_driver_picker_hint_close">Закрыть</string>
@@ -2468,11 +2564,50 @@
     <!-- ===== Shader picker modal (Settings > components > ShaderPickerModal) ===== -->
 
     <string name="settings_shader_picker_title">ДОБАВИТЬ ШЕЙДЕР</string>
-    <string name="settings_shader_picker_hint_section">Раздел</string>
     <string name="settings_shader_picker_hint_add">Добавить</string>
     <string name="settings_shader_picker_hint_cancel">Отмена</string>
     <string name="settings_shader_picker_custom_badge">Свой</string>
     <string name="settings_shader_picker_download_badge">Скачать</string>
+    <string name="settings_shader_picker_failed_badge">Ошибка</string>
+    <string name="settings_shader_picker_remote_loading">Загрузка онлайн-пресетов</string>
+    <string name="settings_shader_picker_remote_failed">Онлайн-пресеты недоступны</string>
+    <string name="settings_shader_picker_sources_header">Ваши источники</string>
+    <string name="settings_shader_picker_action_add_github">Добавить с GitHub</string>
+    <string name="settings_shader_picker_action_import_file">Импорт файла</string>
+    <string name="settings_shader_picker_source_loading">Загрузка</string>
+    <string name="settings_shader_picker_source_failed">Недоступно, выберите для повтора</string>
+    <string name="settings_shader_picker_source_empty">Нет поддерживаемых пресетов</string>
+    <string name="settings_shader_picker_hint_remove_source">Удалить</string>
+    <string name="settings_shader_picker_importing">Импорт</string>
+    <string name="settings_shader_import_error_missing">Импорт не удался. Нет файлов: %1$s</string>
+    <string name="settings_shader_import_error_no_presets">В архиве нет пресетов .glslp или .slangp</string>
+    <string name="settings_shader_import_error_failed">Не удалось импортировать файл</string>
+    <string name="settings_shader_import_browser_title">Импорт шейдера</string>
+    <string name="settings_shader_source_entry_title">Добавить с GitHub</string>
+    <string name="settings_shader_source_entry_field">URL репозитория</string>
+    <string name="settings_shader_source_entry_placeholder">github.com/owner/repo</string>
+    <string name="settings_shader_source_entry_message">Показывает пресеты .glslp и .slangp из репозитория GitHub. Добавьте /tree/branch/folder, чтобы выбрать одну ветку или папку.</string>
+    <string name="settings_shader_source_entry_add">Добавить</string>
+    <string name="settings_shader_source_entry_cancel">Отмена</string>
+    <string name="settings_shader_source_error_invalid">Введите URL репозитория GitHub, например github.com/owner/repo</string>
+    <string name="settings_shader_source_error_builtin">Этот репозиторий уже есть в библиотеке шейдеров</string>
+    <string name="settings_shader_source_remove_title">Удалить %1$s?</string>
+    <string name="settings_shader_source_remove_message">Скачанные из него пресеты останутся установленными.</string>
+    <string name="settings_shader_source_remove_confirm">Удалить</string>
+    <string name="settings_shader_picker_library_header">Библиотека шейдеров</string>
+    <string name="settings_shader_picker_built_in_header">Встроенные</string>
+    <plurals name="settings_shader_picker_library_presets">
+        <item quantity="one">%d пресет</item>
+        <item quantity="few">%d пресета</item>
+        <item quantity="many">%d пресетов</item>
+        <item quantity="other">%d пресета</item>
+    </plurals>
+    <plurals name="settings_shader_picker_library_installed">
+        <item quantity="one">%d установлен</item>
+        <item quantity="few">%d установлено</item>
+        <item quantity="many">%d установлено</item>
+        <item quantity="other">%d установлено</item>
+    </plurals>
 
     <!-- ===== Sound picker popup (Settings > components > SoundPickerPopup) ===== -->
 
@@ -2484,6 +2619,81 @@
     <string name="settings_app_picker_title">Выбор приложения - %1$s</string>
     <string name="settings_app_picker_intro">У Argosy нет известного эмулятора для этой платформы. Выберите любое приложение для запуска игр; позже вы сможете настроить, как Argosy его вызывает, через параметры запуска.</string>
     <string name="settings_app_picker_empty">Приложения для запуска не найдены.</string>
+    <string name="settings_emulator_picker_installed_custom_label">Установлено · Пользовательский</string>
+    <string name="settings_app_picker_create_profile_title">Сохранить как свой эмулятор</string>
+    <string name="settings_app_picker_create_profile_subtitle">Создаёт файл в %1$s, чтобы Argosy мог запускать это приложение и находить его сохранения</string>
+    <string name="settings_app_picker_profile_saved_subtitle">Сохранено в %1$s</string>
+    <string name="settings_app_picker_profile_created_title">Пользовательский профиль эмулятора создан</string>
+    <string name="settings_app_picker_profile_exists_title">Пользовательский профиль эмулятора загружен</string>
+    <string name="settings_app_picker_profile_error_title">Не удалось создать пользовательский профиль</string>
+    <string name="settings_app_picker_profile_err_create_dir">Не удалось создать папку: %1$s</string>
+    <string name="settings_app_picker_profile_err_write_file">Не удалось записать файл: %1$s</string>
+    <string name="settings_app_picker_profile_err_builtin_conflict">%1$s уже является встроенным эмулятором</string>
+    <string name="settings_app_picker_profile_err_validation">Ошибка проверки профиля: %1$s</string>
+    <string name="settings_custom_emulator_err_unreadable_dir">%1$s: не удаётся прочитать папку</string>
+    <string name="settings_custom_emulator_err_unreadable_file">%1$s: не удаётся прочитать файл</string>
+    <string name="settings_custom_emulator_err_invalid_json">%1$s: неверный синтаксис JSON</string>
+    <string name="settings_custom_emulator_err_schema_version">%1$s: неподдерживаемая schemaVersion (ожидается %2$s)</string>
+    <string name="settings_custom_emulator_err_structure">%1$s: неверная запись JSON (%2$s)</string>
+    <string name="settings_custom_emulator_err_invalid_id">%1$s: id должен начинаться с custom- и содержать только a-z, 0-9, - и _</string>
+    <string name="settings_custom_emulator_err_reserved_id">%1$s: id %2$s зарезервирован встроенным эмулятором</string>
+    <string name="settings_custom_emulator_err_duplicate_id">%1$s: id %2$s уже определён в %3$s</string>
+    <string name="settings_custom_emulator_err_file_too_large">%1$s: файл больше 256 КБ</string>
+    <string name="settings_custom_emulator_err_package_pattern">%1$s: шаблон пакета должен начинаться с двух постоянных частей имени (%2$s)</string>
+    <string name="settings_custom_emulator_err_pattern_conflict">%1$s: шаблон пакета пересекается со встроенным эмулятором %2$s</string>
+    <string name="settings_custom_emulator_err_path">%1$s: папка должна быть в общем хранилище или в папке Android/data самого приложения, без .. (%2$s)</string>
+    <string name="settings_custom_emulator_err_handler_builtin">%1$s: этому обработчику сохранений нужен встроенный эмулятор (%2$s)</string>
+    <string name="settings_custom_emulator_err_display_name">%1$s: неверный или отсутствующий displayName</string>
+    <string name="settings_custom_emulator_err_platforms">%1$s: отсутствует platforms</string>
+    <string name="settings_custom_emulator_err_unknown_platform">%1$s: неизвестная платформа (%2$s)</string>
+    <string name="settings_custom_emulator_err_package_name">%1$s: неверный или отсутствующий packageName</string>
+    <string name="settings_custom_emulator_err_builtin_conflict">%1$s не нужен: Argosy уже поддерживает %2$s. Выберите %2$s в качестве эмулятора и удалите этот файл.</string>
+    <string name="settings_custom_emulator_err_launch">%1$s: неверная настройка запуска (%2$s)</string>
+    <string name="settings_custom_emulator_err_saves">%1$s: неверная настройка сохранений (%2$s)</string>
+    <string name="settings_custom_emulator_err_states">%1$s: неверная настройка состояний (%2$s)</string>
+    <string name="settings_custom_emulator_err_release_source">%1$s: неверный releaseSource (%2$s)</string>
+    <string name="settings_custom_emulator_err_template">%1$s: неверный шаблон (%2$s)</string>
+    <string name="settings_custom_emulator_err_bios">%1$s: неверная настройка BIOS (%2$s)</string>
+    <string name="settings_custom_emulator_err_builtin_only_field">%1$s: только встроенные эмуляторы могут задавать %2$s</string>
+    <string name="settings_shell_header_custom_emulators">Свои эмуляторы</string>
+    <string name="settings_emulators_custom_title">Свои эмуляторы</string>
+    <string name="settings_emulators_custom_none">Добавьте приложения, которых Argosy ещё не знает</string>
+    <plurals name="settings_emulators_custom_loaded">
+        <item quantity="one">Загружено: %1$d</item>
+        <item quantity="few">Загружено: %1$d</item>
+        <item quantity="many">Загружено: %1$d</item>
+        <item quantity="other">Загружено: %1$d</item>
+    </plurals>
+    <plurals name="settings_emulators_custom_problems">
+        <item quantity="one">Найдена %1$d проблема</item>
+        <item quantity="few">Найдено %1$d проблемы</item>
+        <item quantity="many">Найдено %1$d проблем</item>
+        <item quantity="other">Найдено %1$d проблемы</item>
+    </plurals>
+    <string name="settings_custom_emulators_reload_title">Перезагрузить</string>
+    <string name="settings_custom_emulators_reload_subtitle">Заново прочитать файлы в %1$s</string>
+    <string name="settings_custom_emulators_empty_title">Своих эмуляторов пока нет</string>
+    <string name="settings_custom_emulators_empty_subtitle">Положите файлы .json в %1$s в общем хранилище и перезагрузите</string>
+    <string name="settings_custom_emulators_file_not_loaded">Не загружено</string>
+    <plurals name="settings_custom_emulators_file_loaded">
+        <item quantity="one">Загружено: %1$d</item>
+        <item quantity="few">Загружено: %1$d</item>
+        <item quantity="many">Загружено: %1$d</item>
+        <item quantity="other">Загружено: %1$d</item>
+    </plurals>
+    <plurals name="settings_custom_emulators_file_partial">
+        <item quantity="one">Загружено: %1$d, проблем: %2$d</item>
+        <item quantity="few">Загружено: %1$d, проблем: %2$d</item>
+        <item quantity="many">Загружено: %1$d, проблем: %2$d</item>
+        <item quantity="other">Загружено: %1$d, проблем: %2$d</item>
+    </plurals>
+    <string name="settings_platform_custom_emulator_warning_title">Ошибка конфигурации пользовательского эмулятора</string>
+    <plurals name="settings_platform_custom_emulator_warning_count">
+        <item quantity="one">%1$d ошибка</item>
+        <item quantity="few">%1$d ошибки</item>
+        <item quantity="many">%1$d ошибок</item>
+        <item quantity="other">%1$d ошибки</item>
+    </plurals>
 
     <!-- ===== Controller order modal (Settings > components > ControllerOrderModal) ===== -->
 
@@ -2492,6 +2702,7 @@
     <string name="settings_controller_order_ready">Нажмите %1$s, когда будете готовы</string>
     <string name="settings_controller_order_hint_clear_all">Очистить все</string>
     <string name="settings_controller_order_default_name">Контроллер</string>
+    <string name="settings_controller_order_unplugged">Отключён</string>
 
     <!-- ===== Grip controller modal (Settings > components > GripControllerModal) ===== -->
 
@@ -2539,6 +2750,12 @@
         <item quantity="many">%1$d сохранений ожидает выгрузки</item>
         <item quantity="other">%1$d сохранения ожидает выгрузки</item>
     </plurals>
+    <plurals name="settings_hard_reset_local_history">
+        <item quantity="one">%1$d кэшированное сохранение или состояние игры без сервера не имеет другой копии и будет удалено</item>
+        <item quantity="few">%1$d кэшированных сохранения и состояния игр без сервера не имеют другой копии и будут удалены</item>
+        <item quantity="many">%1$d кэшированных сохранений и состояний игр без сервера не имеют другой копии и будут удалены</item>
+        <item quantity="other">%1$d кэшированного сохранения и состояния игр без сервера не имеют другой копии и будут удалены</item>
+    </plurals>
     <string name="settings_hard_reset_sync_first_connected">Сначала синхронизируйте их - сброс сейчас удалит их безвозвратно.</string>
     <string name="settings_hard_reset_sync_first_disconnected">Сначала подключитесь к серверу и синхронизируйте их - сброс сейчас удалит их безвозвратно.</string>
     <string name="settings_hard_reset_in_progress">Сброс...</string>
@@ -2557,7 +2774,7 @@
 
     <!-- ===== Path config item ===== -->
 
-    <string name="settings_path_config_coming_soon">(скоро)</string>
+    <string name="settings_path_config_coming_soon">Скоро</string>
     <string name="settings_path_config_reset_button">Сбросить</string>
     <string name="settings_path_config_change_button">Изменить</string>
     <string name="settings_path_config_auto_label">(авто)</string>
@@ -2587,9 +2804,9 @@
 
     <!-- ===== Save path option item ===== -->
 
-    <string name="settings_save_path_option_custom_badge">(свой)</string>
-    <string name="settings_save_path_option_detected_badge">(обнаружен)</string>
-    <string name="settings_save_path_option_coming_soon">(скоро)</string>
+    <string name="settings_save_path_option_custom_badge">Свой</string>
+    <string name="settings_save_path_option_detected_badge">Обнаружен</string>
+    <string name="settings_save_path_option_coming_soon">Скоро</string>
     <string name="settings_save_path_option_reset_button">Сбросить</string>
     <string name="settings_save_path_option_change_button">Изменить</string>
     <string name="settings_save_path_option_not_configured">Не настроено</string>
@@ -2744,12 +2961,7 @@
     <string name="settings_launch_args_flag_grant_uri_label">Предоставить чтение URI</string>
     <string name="settings_launch_args_flag_clear_top_label">Очистить верх</string>
 
-    <!-- ===== HudCorner display labels ===== -->
 
-    <string name="settings_hudcorner_top_left">Сверху слева</string>
-    <string name="settings_hudcorner_top_right">Сверху справа</string>
-    <string name="settings_hudcorner_bottom_left">Снизу слева</string>
-    <string name="settings_hudcorner_bottom_right">Снизу справа</string>
 
     <!-- ===== ShaderPickerModal: category headers ===== -->
 
@@ -2777,6 +2989,8 @@
     <string name="settings_libretro_def_overscan_crop_title">Обрезка overscan</string>
     <string name="settings_libretro_def_frame_title">Рамка</string>
     <string name="settings_libretro_def_frame_subtitle">Декоративная рамка вокруг игры</string>
+    <string name="settings_libretro_def_blurred_fill_title">Режим погружения</string>
+    <string name="settings_libretro_def_blurred_fill_subtitle">Заполняет пустое место вокруг игры её размытой копией. Отключено, пока задана рамка.</string>
     <string name="settings_libretro_def_black_frame_insertion_title">Вставка чёрных кадров</string>
     <string name="settings_libretro_def_black_frame_insertion_subtitle">Уменьшает смазывание движения (требуется экран 120Hz и выше)</string>
     <string name="settings_libretro_def_fast_forward_enabled_title">Включить перемотку вперёд</string>
@@ -2835,7 +3049,6 @@
     <!-- ===== Top level of the settings screen: Language row ===== -->
 
     <string name="settings_main_language_title">Язык</string>
-    <string name="settings_main_language_subtitle">Изменить язык текста во всём лаунчере</string>
     <string name="settings_main_language_system_default">Как в системе</string>
 
     <string name="settings_main_play_time_title">Время игры</string>
@@ -2850,7 +3063,6 @@
     <string name="settings_play_time_last_month_title">Итоги прошлого месяца</string>
     <string name="settings_play_time_last_month_subtitle">Время в игре, новые любимые игры и достижения за прошлый месяц</string>
     <string name="settings_play_time_loading_title">Чтение сессий...</string>
-    <string name="settings_play_time_loading_message">Ваши игровые привычки появятся через мгновение.</string>
     <string name="settings_play_time_empty_title">Игровых сессий пока нет</string>
     <string name="settings_play_time_empty_message">Поиграйте, и здесь начнут складываться ваши привычки. Обновите из RomM, чтобы учесть сессии с других устройств.</string>
     <string name="settings_play_time_summary_empty">Пока ничего не сыграно. Запустите игру, и она появится здесь.</string>
@@ -2948,7 +3160,6 @@
     <string name="settings_play_time_romm_last_refresh_title">Последнее обновление</string>
     <string name="settings_play_time_romm_last_refresh_never">Никогда</string>
     <string name="settings_play_time_romm_upload_title">Отправить сейчас</string>
-    <string name="settings_play_time_romm_upload_subtitle">Отправить локальные сессии на RomM</string>
     <string name="settings_play_time_romm_upload_busy">Отправка...</string>
     <string name="settings_play_time_romm_upload_offline">Подключитесь к RomM, чтобы отправить</string>
     <string name="settings_play_time_romm_upload_result">Отправлено %1$d, уже на RomM %2$d, отклонено %3$d</string>
@@ -3029,12 +3240,9 @@
     <string name="settings_client_cert_modal_title_none">Клиентский сертификат не импортирован</string>
     <string name="settings_client_cert_modal_title_active">%1$s · действителен до %2$s</string>
     <string name="settings_client_cert_use_romm_title">Использовать для RomM</string>
-    <string name="settings_client_cert_use_romm_subtitle">Предъявлять этот сертификат при подключении к вашему серверу RomM</string>
     <string name="settings_client_cert_use_jellyfin_title">Использовать для Jellyfin</string>
-    <string name="settings_client_cert_use_jellyfin_subtitle">Предъявлять этот сертификат при подключении к вашему серверу Jellyfin</string>
     <string name="settings_client_cert_import_subtitle">Выберите файл .p12 или .pfx с сертификатом и закрытым ключом</string>
     <string name="settings_client_cert_replace_subtitle">Импортировать другой файл .p12 или .pfx вместо этого</string>
-    <string name="settings_client_cert_remove_subtitle">Удалить сертификат и его закрытый ключ с этого устройства</string>
     <string name="settings_client_cert_import">Импортировать сертификат…</string>
     <string name="settings_client_cert_replace">Заменить сертификат…</string>
     <string name="settings_client_cert_remove">Удалить сертификат</string>
@@ -3066,6 +3274,7 @@
     <string name="settings_search_crumb_interface">Интерфейс</string>
     <string name="settings_search_crumb_box_art">Обложки</string>
     <string name="settings_search_crumb_controller_grip">Хват контроллера</string>
+    <string name="settings_search_crumb_overlay_editor">Игровой оверлей</string>
     <string name="settings_search_crumb_saves">Сохранения</string>
     <string name="settings_search_crumb_sync_settings">Настройки синхронизации</string>
     <string name="settings_search_crumb_social">Социальное</string>
@@ -3078,9 +3287,12 @@
     <string name="settings_search_crumb_presentation">Презентация</string>
     <string name="settings_search_crumb_library_view">Библиотека</string>
     <string name="settings_search_crumb_navigation">Навигация</string>
+    <string name="settings_search_crumb_game_buttons">Кнопки контроллера</string>
     <string name="settings_search_crumb_builtin_video">A/V и производительность</string>
     <string name="settings_search_crumb_builtin_controls">Управление</string>
     <string name="settings_search_crumb_builtin_saves">Сохранения</string>
     <string name="settings_search_label_home_layout_selector">Раскладка</string>
     <string name="settings_search_label_platform_emulator">Эмулятор</string>
+    <string name="settings_interface_section_overlay">Оверлей</string>
+    <string name="settings_builtin_section_overlay">Оверлей</string>
 </resources>

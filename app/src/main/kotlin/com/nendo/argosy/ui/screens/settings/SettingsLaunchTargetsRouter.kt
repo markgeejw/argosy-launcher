@@ -29,12 +29,11 @@ internal fun routeRefreshLaunchTargets(vm: SettingsViewModel) {
                 presentation = roles?.second?.let { numbers[it] },
                 appScreen = helper.appScreenDisplayId(rolesSwapped)?.let { numbers[it] }
             )
-            val listed = listedLaunchTargetPlatforms(vm).map { it.id }.toSet()
-            val platformsSet = vm.emulatorConfigRepo.getPlatformDisplayTargets().count {
-                it.platformId in listed &&
-                    EmulatorDisplayTarget.fromString(it.displayTarget) != EmulatorDisplayTarget.DEFAULT
+            val effective = effectivePlatformDisplayTargets(vm)
+            val platformsSet = listedLaunchTargetPlatforms(vm).count {
+                (effective[it.id] ?: EmulatorDisplayTarget.DEFAULT) != EmulatorDisplayTarget.DEFAULT
             }
-            val appsSet = vm.preferencesRepository.userPreferences.first().appDisplayTargets.keys
+            val appsSet = vm.preferencesRepository.userPreferences.first().app.appDisplayTargets.keys
                 .count { isLaunchTargetApp(vm, it) }
             screens to platformsSet + appsSet
         }
@@ -157,7 +156,7 @@ private fun storePlatformTarget(
 private fun storeAppPin(vm: SettingsViewModel, entry: LaunchTargetAppEntry, screenKey: String?) {
     if (screenKey == entry.pinnedKey) return
     vm.viewModelScope.launch {
-        vm.preferencesRepository.setAppDisplayTarget(entry.packageName, screenKey)
+        vm.appPreferences.setAppDisplayTarget(entry.packageName, screenKey)
         routeLoadLaunchTargetEntries(vm, entry.key)
     }
 }
@@ -220,9 +219,9 @@ private suspend fun readLaunchTargetInputs(vm: SettingsViewModel): LaunchTargetI
     }
     return LaunchTargetInputs(
         rolesSwapped = rolesSwapped,
-        gamesDefault = prefs.gamesDisplayTarget,
-        appsDefault = prefs.appsDisplayTarget,
-        appPins = prefs.appDisplayTargets,
+        gamesDefault = prefs.display.gamesDisplayTarget,
+        appsDefault = prefs.display.appsDisplayTarget,
+        appPins = prefs.app.appDisplayTargets,
         attached = attached
     )
 }
@@ -232,6 +231,14 @@ private suspend fun listedLaunchTargetPlatforms(vm: SettingsViewModel) = launchT
     showsDisplayTarget = EmulatorSettingScope.showsDisplayTarget(vm.displayAffinityHelper.hasSecondaryDisplay)
 )
 
+private suspend fun effectivePlatformDisplayTargets(vm: SettingsViewModel): Map<Long, EmulatorDisplayTarget> {
+    val stored = vm.emulatorConfigRepo.getPlatformDisplayTargets()
+        .associate { it.platformId to EmulatorDisplayTarget.fromString(it.displayTarget) }
+    return vm.platformRepository.observeSettingsPlatformIds().first()
+        .mapNotNull { (platformId, settingsRow) -> stored[settingsRow]?.let { platformId to it } }
+        .toMap()
+}
+
 private fun isLaunchTargetApp(vm: SettingsViewModel, packageName: String): Boolean =
     !EmulatorRegistry.isKnownPackage(packageName) && !vm.appsRepository.isArgosy(packageName)
 
@@ -239,8 +246,7 @@ private suspend fun platformEntries(
     vm: SettingsViewModel,
     inputs: LaunchTargetInputs
 ): List<LaunchTargetPlatformEntry> {
-    val stored = vm.emulatorConfigRepo.getPlatformDisplayTargets()
-        .associate { it.platformId to EmulatorDisplayTarget.fromString(it.displayTarget) }
+    val stored = effectivePlatformDisplayTargets(vm)
     val overrides = vm.emulatorConfigRepo.getGameDisplayTargetCounts()
         .associate { it.platformId to it.gameCount }
     return listedLaunchTargetPlatforms(vm).map { platform ->

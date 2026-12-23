@@ -12,7 +12,7 @@
     <string name="setup_library_romm_row_title">登入 RomM</string>
     <string name="setup_library_romm_row_subtitle">同步你的遊戲庫、存檔和遊戲時間</string>
     <string name="setup_library_local_row_title">使用這部裝置上的遊戲</string>
-    <string name="setup_library_local_row_unavailable">無法使用</string>
+    <string name="setup_library_local_row_subtitle">掃描資料夾並補上遊戲資訊和封面</string>
     <string name="setup_library_context_downloads">從你的遊戲庫下載遊戲</string>
     <string name="setup_library_context_saves">在遊玩前後同步存檔</string>
     <string name="setup_library_context_play_time">在各裝置間保留遊戲時間</string>
@@ -132,6 +132,10 @@
     <string name="setup_diagram_position_bottom_desc">下方按鍵，%1$s</string>
     <string name="setup_diagram_position_menu_left_desc">左側選單鍵，%1$s</string>
     <string name="setup_diagram_position_menu_right_desc">右側選單鍵，%1$s</string>
+    <string name="setup_diagram_shape_cross">叉</string>
+    <string name="setup_diagram_shape_circle">圓圈</string>
+    <string name="setup_diagram_shape_square">方塊</string>
+    <string name="setup_diagram_shape_triangle">三角</string>
 
     <string name="ui_permission_row_chip_allowed">已允許</string>
     <string name="ui_permission_row_chip_not_allowed">未允許</string>
@@ -140,4 +144,5 @@
     <string name="ui_permission_tier_required">必要</string>
     <string name="ui_permission_tier_recommended">建議</string>
     <string name="ui_permission_tier_other">其他</string>
+    <string name="setup_text_size_desc">文字大小</string>
 </resources>

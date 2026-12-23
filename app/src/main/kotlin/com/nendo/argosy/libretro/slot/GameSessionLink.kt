@@ -4,12 +4,13 @@ import com.nendo.argosy.core.notification.ResolvedNotice
 import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.LaunchOrigin
 import com.nendo.argosy.data.emulator.PlaySessionTracker
+import com.nendo.argosy.hardware.PerformanceProfileSession
+import com.nendo.argosy.hardware.pad.PadSessionReport
+import com.nendo.argosy.hardware.pad.VpadSessionPublisher
+import kotlinx.coroutines.launch
 import com.nendo.argosy.ui.screens.running.ResumeOverlay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CoroutineScope
 import java.time.Instant
 
@@ -28,7 +29,12 @@ data class SessionStartRequest(
  * the tracker directly; a game in a slot process reaches the same tracker over [SlotHostService].
  */
 interface GameSessionLink {
-    val sessionStart: StateFlow<Instant?>
+    /**
+     * The play session's start moved later by the time the screen spent off, as
+     * [com.nendo.argosy.data.emulator.PlaySessionTracker.playClockStart] gives it; null without a
+     * session.
+     */
+    val playClockStart: StateFlow<Instant?>
     val saveWrites: Flow<Unit>
 
     fun startSession(request: SessionStartRequest)
@@ -38,6 +44,24 @@ interface GameSessionLink {
     fun updateHardcore(gameId: Long, isHardcore: Boolean)
     fun reportSaveWritten()
     suspend fun cacheForQuit()
+
+    /**
+     * Tells Performance Tuning the frame rate [gameId] presents, or null when it sets no bound,
+     * so Auto offers no target the game cannot reach.
+     */
+    fun reportContentFps(gameId: Long, fps: Int?)
+
+    /**
+     * Tells Performance Tuning whether [gameId] is paused behind a menu, when its window keeps
+     * drawing frames that say nothing about the game.
+     */
+    fun reportMenuPause(gameId: Long, paused: Boolean)
+
+    /**
+     * Tells the main process whether this game holds the screen and the keys, and the mapping of
+     * each physical pad, so the pad daemon applies it while the game is in front.
+     */
+    fun reportPadSession(report: PadSessionReport)
 
     /**
      * Ends the session when it is still [gameId]'s built-in session; another game's session is
@@ -56,14 +80,15 @@ interface GameSessionLink {
 
 class LocalGameSessionLink(
     private val tracker: PlaySessionTracker,
-    scope: CoroutineScope,
+    private val tuning: PerformanceProfileSession,
+    private val scope: CoroutineScope,
     private val onGuideKey: (pressed: Boolean) -> Unit,
     private val onNotice: (ResolvedNotice) -> Unit,
-    private val resumeOverlay: () -> ResumeOverlay
+    private val resumeOverlay: () -> ResumeOverlay,
+    private val padSessions: () -> VpadSessionPublisher
 ) : GameSessionLink {
 
-    override val sessionStart: StateFlow<Instant?> =
-        tracker.activeSession.map { it?.startTime }.stateIn(scope, SharingStarted.Eagerly, tracker.activeSession.value?.startTime)
+    override val playClockStart: StateFlow<Instant?> = tracker.playClockStart
 
     override val saveWrites: Flow<Unit> = tracker.saveWrites
 
@@ -98,6 +123,16 @@ class LocalGameSessionLink(
 
     override suspend fun cacheForQuit() = cacheSessionForQuit(tracker)
 
+    override fun reportContentFps(gameId: Long, fps: Int?) {
+        scope.launch { tuning.reportContentFps(gameId, fps) }
+    }
+
+    override fun reportMenuPause(gameId: Long, paused: Boolean) {
+        scope.launch { tuning.reportMenuPause(gameId, paused) }
+    }
+
+    override fun reportPadSession(report: PadSessionReport) = padSessions().onSlotReport(LOCAL_SLOT, report)
+
     override fun endSessionIfOwned(gameId: Long, skipSaveSync: Boolean) =
         endBuiltInSessionIfOwned(tracker, gameId, skipSaveSync)
 
@@ -105,7 +140,14 @@ class LocalGameSessionLink(
         if (!resumeOverlay().show(displayId) { onClosed(true) }) onClosed(false)
     }
 
-    override fun release() = ResumedGameRouter.release(this)
+    override fun release() {
+        ResumedGameRouter.release(this)
+        padSessions().onSlotGone(LOCAL_SLOT)
+    }
+
+    private companion object {
+        const val LOCAL_SLOT = 0
+    }
 }
 
 internal suspend fun cacheSessionForQuit(tracker: PlaySessionTracker) {

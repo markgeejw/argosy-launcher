@@ -18,7 +18,8 @@ enum class SortOption(val defaultDescending: Boolean) {
     PLAY_COUNT(true),
     PLAY_TIME(true),
     LAST_PLAYED(true),
-    RECENTLY_ADDED(true)
+    RECENTLY_ADDED(true),
+    LOCAL_AND_RECENT(true)
 }
 
 data class ActiveSort(
@@ -73,7 +74,7 @@ fun <T> computePartitionedSections(
     props: SortableProps<T>,
     partition: SortPartition = SortPartition.NONE
 ): List<Section<T>> {
-    if (partition.isEmpty) return orderedSections(items, sort, props)
+    if (partition.isEmpty || sort.option == SortOption.LOCAL_AND_RECENT) return orderedSections(items, sort, props)
 
     val leading = mutableListOf<Section<T>>()
     var rest = items
@@ -102,14 +103,23 @@ private fun <T> orderedSections(
     props: SortableProps<T>
 ): List<Section<T>> {
     val sections = computeGenericSections(items, sort, props)
-    return if (sort.descending) sections else sections.reversed()
+    return if (sort.option == SortOption.LOCAL_AND_RECENT) sections else oriented(sections, sort.descending)
 }
 
-private fun <T> flatOrdered(
+private fun <T> oriented(sections: List<Section<T>>, descending: Boolean): List<Section<T>> =
+    if (descending) sections else sections.reversed()
+
+fun <T> flatOrdered(
     items: List<T>,
     sort: ActiveSort,
     props: SortableProps<T>
 ): List<T> = orderedSections(items, sort, props).flatMap { it.items }
+
+fun <T> titleOrdered(
+    items: List<T>,
+    descending: Boolean,
+    sortTitle: (T) -> String
+): List<T> = oriented(bucketByTitle(items, sortTitle), descending).flatMap { it.items }
 
 private val HOME_TITLE_ORDER = ActiveSort(SortOption.TITLE, descending = false)
 
@@ -135,7 +145,7 @@ fun <T> computeGenericSections(
     props: SortableProps<T>
 ): List<Section<T>> {
     return when (sort.option) {
-        SortOption.TITLE -> bucketByTitle(items, props)
+        SortOption.TITLE -> bucketByTitle(items, props::sortTitle)
         SortOption.RATING -> bucketByRating(items, props)
         SortOption.USER_RATING -> bucketByUserRating(items, props)
         SortOption.DIFFICULTY -> bucketByDifficulty(items, props)
@@ -144,8 +154,37 @@ fun <T> computeGenericSections(
         SortOption.PLAY_TIME -> bucketByPlayTime(items, props)
         SortOption.LAST_PLAYED -> bucketByLastPlayed(items, props)
         SortOption.RECENTLY_ADDED -> bucketByRecentlyAdded(items, props)
+        SortOption.LOCAL_AND_RECENT -> bucketByLocalAndRecent(items, props, sort.descending)
     }
 }
+
+fun <T> bucketByLocalAndRecent(
+    items: List<T>,
+    props: SortableProps<T>,
+    recentFirst: Boolean = true
+): List<Section<T>> {
+    val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
+    val order = localAndRecentOrder(props, recentFirst).thenBy(collator) { props.sortTitle(it) }
+    val byTier = items.sortedWith(order).groupBy { ownershipTier(it, props) }
+    return LOCAL_AND_RECENT_TIERS.mapIndexedNotNull { tier, (label, sidebarLabel) ->
+        byTier[tier]?.let { Section(label, sidebarLabel, it) }
+    }
+}
+
+fun <T> localAndRecentOrder(props: SortableProps<T>, recentFirst: Boolean = true): Comparator<T> =
+    compareBy<T> { ownershipTier(it, props) }
+        .thenBy { props.lastPlayedEpochMilli(it) == null }
+        .thenBy { item -> props.lastPlayedEpochMilli(item)?.let { if (recentFirst) -it else it } ?: 0L }
+
+fun <T> localAndRecentJumpLabel(item: T, props: SortableProps<T>): String =
+    LOCAL_AND_RECENT_TIERS[ownershipTier(item, props)].second
+
+private val LOCAL_AND_RECENT_TIERS = listOf(
+    "Installed Favorites" to "Inst+Fav",
+    "Installed" to "Inst",
+    "Favorites" to "Favs",
+    "Everything Else" to "Rest"
+)
 
 interface SortableProps<T> {
     fun isInstalled(item: T): Boolean
@@ -162,7 +201,8 @@ interface SortableProps<T> {
 }
 
 object GameEntityProps : SortableProps<com.nendo.argosy.data.local.entity.GameEntity> {
-    override fun isInstalled(item: com.nendo.argosy.data.local.entity.GameEntity) = item.localPath != null
+    override fun isInstalled(item: com.nendo.argosy.data.local.entity.GameEntity) =
+        item.localPath != null || item.playableInPeanuts
     override fun isFavorite(item: com.nendo.argosy.data.local.entity.GameEntity) = item.isFavorite
     override fun sortTitle(item: com.nendo.argosy.data.local.entity.GameEntity) = item.sortTitle
     override fun rating(item: com.nendo.argosy.data.local.entity.GameEntity) = item.rating
@@ -178,7 +218,7 @@ object GameEntityProps : SortableProps<com.nendo.argosy.data.local.entity.GameEn
 }
 
 object GameListItemProps : SortableProps<GameListItem> {
-    override fun isInstalled(item: GameListItem) = item.localPath != null
+    override fun isInstalled(item: GameListItem) = item.localPath != null || item.playableInPeanuts
     override fun isFavorite(item: GameListItem) = item.isFavorite
     override fun sortTitle(item: GameListItem) = item.sortTitle
     override fun rating(item: GameListItem) = item.rating
@@ -191,11 +231,14 @@ object GameListItemProps : SortableProps<GameListItem> {
     override fun addedAtEpochMilli(item: GameListItem) = item.addedAt.toEpochMilli()
 }
 
-private fun <T> bucketByTitle(items: List<T>, p: SortableProps<T>): List<Section<T>> {
+private fun <T> bucketByTitle(items: List<T>, sortTitle: (T) -> String): List<Section<T>> {
     val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
-    val sorted = items.sortedWith(compareBy(collator) { p.sortTitle(it) })
+    val sorted = items
+        .map { it to collator.getCollationKey(sortTitle(it)) }
+        .sortedBy { (_, key) -> key }
+        .map { (item, _) -> item }
     val grouped = sorted.groupBy { item ->
-        val first = p.sortTitle(item).uppercase().firstOrNull()
+        val first = sortTitle(item).uppercase().firstOrNull()
         if (first != null && first.isLetter()) first.toString() else "#"
     }
     val letterKeys = grouped.keys.filter { it != "#" }.sortedWith(collator.reversed())

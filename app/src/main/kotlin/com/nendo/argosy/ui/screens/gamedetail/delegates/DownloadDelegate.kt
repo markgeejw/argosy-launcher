@@ -6,9 +6,8 @@ import android.net.Uri
 import com.nendo.argosy.R
 import com.nendo.argosy.data.download.DownloadManager
 import com.nendo.argosy.data.download.DownloadState
-import com.nendo.argosy.data.remote.playstore.PlayStoreService
+import com.nendo.argosy.data.scanner.AndroidAppMetadataFetcher
 import com.nendo.argosy.data.remote.romm.RomMRepository
-import com.nendo.argosy.data.model.ArtSlot
 import com.nendo.argosy.data.model.VariantCategory
 import com.nendo.argosy.data.remote.romm.RomMResult
 import com.nendo.argosy.data.model.FilePickerRow
@@ -22,6 +21,7 @@ import com.nendo.argosy.core.notification.NotificationText
 import com.nendo.argosy.core.notification.showError
 import com.nendo.argosy.core.notification.showSuccess
 import com.nendo.argosy.ui.screens.common.GameActionsDelegate
+import com.nendo.argosy.ui.screens.common.GameDeletion
 import com.nendo.argosy.ui.screens.gamedetail.ExtractionFailedInfo
 import com.nendo.argosy.ui.screens.gamedetail.GameDownloadStatus
 import com.nendo.argosy.ui.screens.gamedetail.DownloadWaitStatus
@@ -70,12 +70,10 @@ class DownloadDelegate @Inject constructor(
     private val soundManager: SoundFeedbackManager,
     private val romMRepository: RomMRepository,
     private val apkInstallManager: ApkInstallManager,
-    private val playStoreService: PlayStoreService,
-    private val imageCacheManager: com.nendo.argosy.data.cache.ImageCacheManager,
+    private val androidAppMetadata: AndroidAppMetadataFetcher,
     private val gameRepository: com.nendo.argosy.data.repository.GameRepository,
     private val gameFileDao: com.nendo.argosy.data.local.dao.GameFileDao,
-    private val filePickerFlow: com.nendo.argosy.domain.usecase.download.FilePickerFlowUseCase,
-    private val artSourceRecorder: com.nendo.argosy.data.cache.ArtSourceRecorder
+    private val filePickerFlow: com.nendo.argosy.domain.usecase.download.FilePickerFlowUseCase
 ) {
     private val _state = MutableStateFlow(DownloadUiState())
     val state: StateFlow<DownloadUiState> = _state.asStateFlow()
@@ -383,11 +381,20 @@ class DownloadDelegate @Inject constructor(
 
     fun deleteLocalFile(scope: CoroutineScope, gameId: Long, withSoundtrack: Boolean, onGameDeleted: () -> Unit) {
         scope.launch {
-            gameActions.deleteLocalFile(gameId, withSoundtrack)
-            notificationManager.showSuccess(
-                NotificationText.Res(R.string.gamedetail_notice_download_deleted)
-            )
-            onGameDeleted()
+            when (gameActions.deleteLocalFile(gameId, withSoundtrack)) {
+                GameDeletion.LEFT_LIBRARY -> {
+                    notificationManager.showSuccess(
+                        NotificationText.Res(R.string.gamedetail_notice_game_deleted)
+                    )
+                    _launchEvents.emit(LaunchEvent.NavigateBack)
+                }
+                GameDeletion.FILES_DELETED -> {
+                    notificationManager.showSuccess(
+                        NotificationText.Res(R.string.gamedetail_notice_download_deleted)
+                    )
+                    onGameDeleted()
+                }
+            }
         }
     }
 
@@ -441,34 +448,11 @@ class DownloadDelegate @Inject constructor(
         scope.launch {
             _state.update { it.copy(isRefreshingGameData = true) }
             try {
-                val details = playStoreService.getAppDetails(packageName).getOrNull()
-                if (details != null) {
-                    val game = gameRepository.getById(gameId)
-                    if (game != null) {
-                        val updated = game.copy(
-                            description = details.description ?: game.description,
-                            developer = details.developer ?: game.developer,
-                            genre = details.genre ?: game.genre,
-                            rating = details.ratingPercent ?: game.rating
-                        )
-                        gameRepository.update(updated)
-
-                        details.coverUrl?.let { url ->
-                            artSourceRecorder.record(gameId, ArtSlot.COVER, listOf(url), game.title)
-                        }
-                        details.screenshotUrls.firstOrNull()?.let { url ->
-                            artSourceRecorder.record(gameId, ArtSlot.BACKGROUND, listOf(url), game.title)
-                        }
-                        if (details.screenshotUrls.isNotEmpty()) {
-                            gameRepository.replaceScreenshotSources(gameId, details.screenshotUrls)
-                            imageCacheManager.queueScreenshotCacheByGameId(gameId)
-                        }
-
-                        notificationManager.showSuccess(
-                            NotificationText.Res(R.string.gamedetail_notice_android_data_refreshed)
-                        )
-                        onSuccess()
-                    }
+                if (androidAppMetadata.fetch(gameId, packageName)) {
+                    notificationManager.showSuccess(
+                        NotificationText.Res(R.string.gamedetail_notice_android_data_refreshed)
+                    )
+                    onSuccess()
                 } else {
                     notificationManager.showError(
                         NotificationText.Res(R.string.gamedetail_notice_app_data_failed)

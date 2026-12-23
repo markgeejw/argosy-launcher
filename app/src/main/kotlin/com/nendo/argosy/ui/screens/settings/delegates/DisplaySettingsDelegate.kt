@@ -1,6 +1,5 @@
 package com.nendo.argosy.ui.screens.settings.delegates
 
-import androidx.core.graphics.ColorUtils
 import com.nendo.argosy.data.cache.GradientPreset
 import com.nendo.argosy.data.preferences.GripReserveMode
 import com.nendo.argosy.data.preferences.RecentNewGamesLimit
@@ -9,12 +8,13 @@ import com.nendo.argosy.data.preferences.BackdropEdgeStyle
 import com.nendo.argosy.data.preferences.BackdropMotion
 import com.nendo.argosy.data.preferences.BackdropPreset
 import com.nendo.argosy.data.preferences.BackdropVertexIcon
+import com.nendo.argosy.data.preferences.SurfaceMaterial
+import com.nendo.argosy.data.preferences.clampSurfaceMaterialStrength
 import com.nendo.argosy.ui.theme.AccentHue
 import com.nendo.argosy.ui.theme.GRIP_RESERVE_MAX_PERCENT
 import com.nendo.argosy.ui.theme.GRIP_RESERVE_MIN_PERCENT
 import com.nendo.argosy.ui.theme.backdrop.BackdropConfig
-import com.nendo.argosy.ui.theme.backdrop.defaultEdgeStyle
-import com.nendo.argosy.ui.theme.backdrop.defaultVertexIcons
+import com.nendo.argosy.ui.theme.backdrop.withPreset
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import java.security.SecureRandom
 import com.nendo.argosy.data.preferences.BoxArtBorderStyle
@@ -23,6 +23,8 @@ import com.nendo.argosy.data.preferences.BoxArtCornerRadius
 import com.nendo.argosy.data.preferences.BoxArtGlowStrength
 import com.nendo.argosy.data.preferences.BoxArtShape
 import com.nendo.argosy.data.preferences.NewBadgePlacement
+import com.nendo.argosy.data.preferences.VideoWallpaperDim
+import com.nendo.argosy.data.preferences.VideoWallpaperStyle
 import com.nendo.argosy.data.preferences.BoxArtInnerEffect
 import com.nendo.argosy.data.preferences.GlassBorderTint
 import com.nendo.argosy.data.preferences.BoxArtInnerEffectThickness
@@ -36,21 +38,23 @@ import com.nendo.argosy.data.preferences.PlatformIndicatorContent
 import com.nendo.argosy.data.preferences.PlatformIndicatorStyle
 import com.nendo.argosy.data.preferences.SystemIconPadding
 import com.nendo.argosy.data.preferences.SystemIconPosition
+import com.nendo.argosy.data.preferences.NoticeCorner
+import com.nendo.argosy.data.preferences.FilePickerMode
+import com.nendo.argosy.data.preferences.LockScreenStyle
 import com.nendo.argosy.data.preferences.ScreenOrientationMode
 import com.nendo.argosy.data.preferences.ThemeMode
+import com.nendo.argosy.data.preferences.UiScaleStep
 import com.nendo.argosy.data.preferences.AmbientLedColorMode
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.AppPreferencesRepository
+import com.nendo.argosy.data.preferences.BuiltinEmulatorPreferencesRepository
+import com.nendo.argosy.data.preferences.ControlsPreferencesRepository
+import com.nendo.argosy.data.preferences.DisplayPreferencesRepository
 import com.nendo.argosy.hardware.LEDController
 import com.nendo.argosy.hardware.LedBrightnessSteps
 import com.nendo.argosy.hardware.ScreenCaptureManager
 import com.nendo.argosy.data.local.entity.GameListItem
-import com.nendo.argosy.data.preferences.SyncPreferencesRepository
-import com.nendo.argosy.data.repository.CustomGridShapeStore
 import com.nendo.argosy.data.repository.GameRepository
-import com.nendo.argosy.data.repository.HomeTileRepository
-import com.nendo.argosy.domain.model.CustomGridConfig
-import com.nendo.argosy.domain.model.CustomGridLayout
-import com.nendo.argosy.domain.model.CustomGridShape
+import com.nendo.argosy.data.repository.HomeLayoutWriter
 import com.nendo.argosy.data.preferences.EmulatorDisplayTarget
 import com.nendo.argosy.ui.screens.settings.DisplayState
 import com.nendo.argosy.ui.screens.settings.LaunchTargetScreens
@@ -64,26 +68,25 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 class DisplaySettingsDelegate @Inject constructor(
-    private val preferencesRepository: UserPreferencesRepository,
+    private val displayPreferences: DisplayPreferencesRepository,
+    private val controlsPreferences: ControlsPreferencesRepository,
+    private val appPreferences: AppPreferencesRepository,
+    private val builtinEmulatorPreferences: BuiltinEmulatorPreferencesRepository,
     private val gameRepository: GameRepository,
     private val ledController: LEDController,
     private val screenCaptureManager: ScreenCaptureManager,
-    private val customGridShapeStore: CustomGridShapeStore,
-    private val homeTileRepository: HomeTileRepository,
-    private val syncPreferencesRepository: SyncPreferencesRepository,
+    private val homeLayoutWriter: HomeLayoutWriter,
     private val homeAppAvailability: HomeAppAvailability
 ) {
     private val _state = MutableStateFlow(DisplayState())
     val state: StateFlow<DisplayState> = _state.asStateFlow()
-
-    private val scrollReflowLock = Mutex()
 
     private val _openBackgroundPickerEvent = MutableSharedFlow<Unit>()
     val openBackgroundPickerEvent: SharedFlow<Unit> = _openBackgroundPickerEvent.asSharedFlow()
@@ -130,12 +133,12 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setGamesLaunchTarget(scope: CoroutineScope, target: EmulatorDisplayTarget) {
         _state.update { it.copy(gamesLaunchTarget = target) }
-        scope.launch { preferencesRepository.setGamesDisplayTarget(target) }
+        scope.launch { displayPreferences.setGamesDisplayTarget(target) }
     }
 
     fun setAppsLaunchTarget(scope: CoroutineScope, target: EmulatorDisplayTarget) {
         _state.update { it.copy(appsLaunchTarget = target) }
-        scope.launch { preferencesRepository.setAppsDisplayTarget(target) }
+        scope.launch { displayPreferences.setAppsDisplayTarget(target) }
     }
 
     fun setLaunchTargetSummary(screens: LaunchTargetScreens, setCount: Int) {
@@ -152,14 +155,14 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setThemeMode(scope: CoroutineScope, mode: ThemeMode) {
         scope.launch {
-            preferencesRepository.setThemeMode(mode)
+            displayPreferences.setThemeMode(mode)
             _state.update { it.copy(themeMode = mode) }
         }
     }
 
     fun setPrimaryColor(scope: CoroutineScope, color: Int?) {
         scope.launch {
-            preferencesRepository.setPrimaryColor(color)
+            displayPreferences.setPrimaryColor(color)
             _state.update { it.copy(primaryColor = color) }
         }
     }
@@ -182,21 +185,10 @@ class DisplaySettingsDelegate @Inject constructor(
         setPrimaryColor(scope, null)
     }
 
-    fun setSecondaryColor(scope: CoroutineScope, color: Int?) {
-        scope.launch {
-            preferencesRepository.setSecondaryColor(color)
-            _state.update { it.copy(secondaryColor = color) }
-        }
-    }
-
-    fun resetToDefaultSecondaryColor(scope: CoroutineScope) {
-        setSecondaryColor(scope, null)
-    }
-
     fun setSurfaceTintBleed(scope: CoroutineScope, bleed: Int) {
         val clamped = bleed.coerceIn(0, 100)
         scope.launch {
-            preferencesRepository.setSurfaceTintBleed(clamped)
+            displayPreferences.setSurfaceTintBleed(clamped)
             _state.update { it.copy(surfaceTintBleed = clamped) }
         }
     }
@@ -214,6 +206,27 @@ class DisplaySettingsDelegate @Inject constructor(
         setSurfaceTintBleed(scope, next)
     }
 
+    fun setSurfaceMaterial(scope: CoroutineScope, material: SurfaceMaterial) {
+        scope.launch {
+            displayPreferences.setSurfaceMaterial(material)
+            _state.update { it.copy(surfaceMaterial = material) }
+        }
+    }
+
+    fun setSurfaceMaterialStrength(scope: CoroutineScope, strength: Int) {
+        val clamped = clampSurfaceMaterialStrength(strength)
+        scope.launch {
+            displayPreferences.setSurfaceMaterialStrength(clamped)
+            _state.update { it.copy(surfaceMaterialStrength = clamped) }
+        }
+    }
+
+    fun adjustSurfaceMaterialStrength(scope: CoroutineScope, delta: Int) {
+        val current = _state.value.surfaceMaterialStrength
+        val newValue = clampSurfaceMaterialStrength(current + delta)
+        if (newValue != current) setSurfaceMaterialStrength(scope, newValue)
+    }
+
     private fun updateBackdrop(scope: CoroutineScope, write: suspend () -> Unit, transform: (BackdropConfig) -> BackdropConfig) {
         scope.launch {
             write()
@@ -222,13 +235,12 @@ class DisplaySettingsDelegate @Inject constructor(
     }
 
     fun setBackdropEnabled(scope: CoroutineScope, enabled: Boolean) =
-        updateBackdrop(scope, { preferencesRepository.setBackdropEnabled(enabled) }) { it.copy(enabled = enabled) }
+        updateBackdrop(scope, { displayPreferences.setBackdropEnabled(enabled) }) { it.copy(enabled = enabled) }
 
     fun setBackdropPreset(scope: CoroutineScope, preset: BackdropPreset) {
-        val edge = preset.defaultEdgeStyle
-        val vertex = preset.defaultVertexIcons
-        updateBackdrop(scope, { preferencesRepository.setBackdropPreset(preset, edge, vertex) }) {
-            it.copy(preset = preset, edgeStyle = edge, vertexIcons = vertex)
+        val next = _state.value.surfaceBackdrop.withPreset(preset)
+        updateBackdrop(scope, { displayPreferences.setBackdropPreset(preset, next.edgeStyle, next.vertexIcons) }) {
+            it.withPreset(preset)
         }
     }
 
@@ -237,7 +249,7 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setBackdropCellSize(scope: CoroutineScope, sizeDp: Int) {
         val clamped = sizeDp.coerceIn(CELL_SIZE_MIN, CELL_SIZE_MAX)
-        updateBackdrop(scope, { preferencesRepository.setBackdropCellSize(clamped) }) { it.copy(cellSize = clamped) }
+        updateBackdrop(scope, { displayPreferences.setBackdropCellSize(clamped) }) { it.copy(cellSize = clamped) }
     }
 
     fun adjustBackdropCellSize(scope: CoroutineScope, delta: Int) {
@@ -253,7 +265,7 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setBackdropScatter(scope: CoroutineScope, scatter: Int) {
         val clamped = scatter.coerceIn(0, 200)
-        updateBackdrop(scope, { preferencesRepository.setBackdropScatter(clamped) }) { it.copy(scatter = clamped) }
+        updateBackdrop(scope, { displayPreferences.setBackdropScatter(clamped) }) { it.copy(scatter = clamped) }
     }
 
     fun adjustBackdropScatter(scope: CoroutineScope, delta: Int) {
@@ -269,7 +281,7 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setBackdropScaleJitter(scope: CoroutineScope, jitter: Int) {
         val clamped = jitter.coerceIn(0, 200)
-        updateBackdrop(scope, { preferencesRepository.setBackdropScaleJitter(clamped) }) { it.copy(scaleJitter = clamped) }
+        updateBackdrop(scope, { displayPreferences.setBackdropScaleJitter(clamped) }) { it.copy(scaleJitter = clamped) }
     }
 
     fun adjustBackdropScaleJitter(scope: CoroutineScope, delta: Int) {
@@ -285,7 +297,7 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setBackdropStrength(scope: CoroutineScope, strength: Int) {
         val clamped = strength.coerceIn(10, 100)
-        updateBackdrop(scope, { preferencesRepository.setBackdropStrength(clamped) }) { it.copy(strength = clamped) }
+        updateBackdrop(scope, { displayPreferences.setBackdropStrength(clamped) }) { it.copy(strength = clamped) }
     }
 
     fun adjustBackdropStrength(scope: CoroutineScope, delta: Int) {
@@ -300,20 +312,20 @@ class DisplaySettingsDelegate @Inject constructor(
     }
 
     fun setBackdropEdgeStyle(scope: CoroutineScope, style: BackdropEdgeStyle) =
-        updateBackdrop(scope, { preferencesRepository.setBackdropEdgeStyle(style) }) { it.copy(edgeStyle = style) }
+        updateBackdrop(scope, { displayPreferences.setBackdropEdgeStyle(style) }) { it.copy(edgeStyle = style) }
 
     fun cycleBackdropEdgeStyle(scope: CoroutineScope, direction: Int = 1) =
         setBackdropEdgeStyle(scope, cycleEnum(_state.value.surfaceBackdrop.edgeStyle, direction))
 
     fun setBackdropVertexIcons(scope: CoroutineScope, icons: BackdropVertexIcon) =
-        updateBackdrop(scope, { preferencesRepository.setBackdropVertexIcons(icons) }) { it.copy(vertexIcons = icons) }
+        updateBackdrop(scope, { displayPreferences.setBackdropVertexIcons(icons) }) { it.copy(vertexIcons = icons) }
 
     fun setBackdropMotion(scope: CoroutineScope, motion: BackdropMotion) =
-        updateBackdrop(scope, { preferencesRepository.setBackdropMotion(motion) }) { it.copy(motion = motion) }
+        updateBackdrop(scope, { displayPreferences.setBackdropMotion(motion) }) { it.copy(motion = motion) }
 
     fun setBackdropMotionSpeed(scope: CoroutineScope, speed: Int) {
         val clamped = speed.coerceIn(MOTION_SPEED_MIN, MOTION_SPEED_MAX)
-        updateBackdrop(scope, { preferencesRepository.setBackdropMotionSpeed(clamped) }) { it.copy(motionSpeed = clamped) }
+        updateBackdrop(scope, { displayPreferences.setBackdropMotionSpeed(clamped) }) { it.copy(motionSpeed = clamped) }
     }
 
     fun adjustBackdropMotionSpeed(scope: CoroutineScope, delta: Int) {
@@ -332,7 +344,7 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setBackdropDriftAngle(scope: CoroutineScope, angle: Float) {
         val wrapped = angle.mod(360f)
-        updateBackdrop(scope, { preferencesRepository.setBackdropDriftAngle(wrapped) }) { it.copy(driftAngle = wrapped) }
+        updateBackdrop(scope, { displayPreferences.setBackdropDriftAngle(wrapped) }) { it.copy(driftAngle = wrapped) }
     }
 
     fun adjustBackdropDriftAngle(scope: CoroutineScope, deltaDegrees: Float) =
@@ -340,7 +352,7 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun reshuffleBackdropSeed(scope: CoroutineScope) {
         val seed = SecureRandom().nextLong()
-        updateBackdrop(scope, { preferencesRepository.setBackdropSeed(seed) }) { it.copy(seed = seed) }
+        updateBackdrop(scope, { displayPreferences.setBackdropSeed(seed) }) { it.copy(seed = seed) }
     }
 
     private fun fontScaleOf(slot: FontSlot): Int = when (slot) {
@@ -351,7 +363,7 @@ class DisplaySettingsDelegate @Inject constructor(
     fun setFontScale(scope: CoroutineScope, slot: FontSlot, scale: Int) {
         val clamped = scale.coerceIn(50, 150)
         scope.launch {
-            preferencesRepository.setFontScale(slot, clamped)
+            displayPreferences.setFontScale(slot, clamped)
             _state.update {
                 when (slot) {
                     FontSlot.DISPLAY -> it.copy(displayFontScale = clamped)
@@ -374,81 +386,48 @@ class DisplaySettingsDelegate @Inject constructor(
         setFontScale(scope, slot, next)
     }
 
-    fun adjustSecondaryHue(scope: CoroutineScope, delta: Float) {
-        val currentColor = _state.value.secondaryColor
-        val currentHue = if (currentColor != null) {
-            val hsl = FloatArray(3)
-            ColorUtils.colorToHSL(currentColor, hsl)
-            hsl[0]
-        } else {
-            val primaryColor = _state.value.primaryColor
-            if (primaryColor != null) {
-                val hsl = FloatArray(3)
-                ColorUtils.colorToHSL(primaryColor, hsl)
-                hsl[0]
-            } else {
-                180f
-            }
-        }
-        val newHue = (currentHue + delta).mod(360f)
-        val newColor = ColorUtils.HSLToColor(floatArrayOf(newHue, 0.7f, 0.5f))
-        setSecondaryColor(scope, newColor)
-    }
-
     fun setGridDensity(scope: CoroutineScope, density: GridDensity) {
         scope.launch {
-            preferencesRepository.setGridDensity(density)
+            displayPreferences.setGridDensity(density)
             _state.update { it.copy(gridDensity = density) }
         }
     }
 
     fun setLibraryLayout(scope: CoroutineScope, layout: com.nendo.argosy.data.preferences.LibraryLayout) {
         scope.launch {
-            preferencesRepository.setLibraryLayout(layout)
+            displayPreferences.setLibraryLayout(layout)
             _state.update { it.copy(libraryLayout = layout) }
-        }
-    }
-
-    fun setLibraryListStyle(scope: CoroutineScope, style: com.nendo.argosy.data.preferences.LibraryListStyle) {
-        scope.launch {
-            preferencesRepository.setLibraryListStyle(style)
-            _state.update { it.copy(libraryListStyle = style) }
         }
     }
 
     fun setLibraryBoxArt3d(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setLibraryBoxArt3d(enabled)
+            displayPreferences.setLibraryBoxArt3d(enabled)
             _state.update { it.copy(libraryBoxArt3d = enabled) }
         }
     }
 
-    fun setUiScale(scope: CoroutineScope, scale: Int) {
-        val newValue = scale.coerceIn(50, 150)
-        scope.launch {
-            preferencesRepository.setUiScale(newValue)
-            _state.update { it.copy(uiScale = newValue) }
-        }
+    fun setUiScaleStep(scope: CoroutineScope, step: UiScaleStep) {
+        _state.update { it.copy(uiScaleStep = step) }
+        scope.launch { displayPreferences.setUiScaleStep(step) }
+    }
+
+    fun cycleUiScaleStep(scope: CoroutineScope, direction: Int) {
+        val steps = UiScaleStep.entries
+        val next = steps[(steps.indexOf(_state.value.uiScaleStep) + direction).mod(steps.size)]
+        setUiScaleStep(scope, next)
     }
 
     fun setReduceAnimations(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setReduceAnimations(enabled)
+            displayPreferences.setReduceAnimations(enabled)
             _state.update { it.copy(reduceAnimations = enabled) }
-        }
-    }
-
-    fun adjustUiScale(scope: CoroutineScope, delta: Int) {
-        val current = _state.value.uiScale
-        val newValue = (current + delta).coerceIn(50, 150)
-        if (newValue != current) {
-            setUiScale(scope, newValue)
         }
     }
 
     fun setGripReserveMode(scope: CoroutineScope, mode: GripReserveMode) {
         scope.launch {
-            preferencesRepository.setGripReserveMode(mode)
+            displayPreferences.setGripReserveMode(mode)
             _state.update { it.copy(gripReserveMode = mode) }
         }
     }
@@ -456,7 +435,7 @@ class DisplaySettingsDelegate @Inject constructor(
     fun setGripReservePercent(scope: CoroutineScope, percent: Int) {
         val newValue = percent.coerceIn(GRIP_RESERVE_MIN_PERCENT, GRIP_RESERVE_MAX_PERCENT)
         scope.launch {
-            preferencesRepository.setGripReservePercent(newValue)
+            displayPreferences.setGripReservePercent(newValue)
             _state.update { it.copy(gripReservePercent = newValue) }
         }
     }
@@ -469,13 +448,13 @@ class DisplaySettingsDelegate @Inject constructor(
         }
     }
 
-    fun adjustBackgroundBlur(scope: CoroutineScope, delta: Int) {
-        val current = _state.value.backgroundBlur
+    fun adjustHomeArtBlur(scope: CoroutineScope, delta: Int) {
+        val current = _state.value.homeArtBlur
         val newValue = (current + delta).coerceIn(0, 100)
         if (newValue != current) {
             scope.launch {
-                preferencesRepository.setBackgroundBlur(newValue)
-                _state.update { it.copy(backgroundBlur = newValue) }
+                displayPreferences.setHomeArtBlur(newValue)
+                _state.update { it.copy(homeArtBlur = newValue) }
             }
         }
     }
@@ -485,7 +464,7 @@ class DisplaySettingsDelegate @Inject constructor(
         val newValue = (current + delta).coerceIn(0, 100)
         if (newValue != current) {
             scope.launch {
-                preferencesRepository.setBackgroundSaturation(newValue)
+                displayPreferences.setBackgroundSaturation(newValue)
                 _state.update { it.copy(backgroundSaturation = newValue) }
             }
         }
@@ -496,7 +475,7 @@ class DisplaySettingsDelegate @Inject constructor(
         val newValue = (current + delta).coerceIn(0, 100)
         if (newValue != current) {
             scope.launch {
-                preferencesRepository.setBackgroundOpacity(newValue)
+                displayPreferences.setBackgroundOpacity(newValue)
                 _state.update { it.copy(backgroundOpacity = newValue) }
             }
         }
@@ -504,56 +483,28 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setUseGameBackground(scope: CoroutineScope, use: Boolean) {
         scope.launch {
-            preferencesRepository.setUseGameBackground(use)
+            displayPreferences.setUseGameBackground(use)
             _state.update { it.copy(useGameBackground = use) }
         }
     }
 
     fun setHomeBackgroundMode(scope: CoroutineScope, mode: HomeBackgroundMode) {
         scope.launch {
-            preferencesRepository.setHomeBackgroundMode(mode)
+            displayPreferences.setHomeBackgroundMode(mode)
             _state.update { it.copy(homeBackgroundMode = mode) }
         }
     }
 
-    fun customGridShape(): CustomGridShape =
-        customGridShapeStore.shapeFor(_state.value.homeLayout.customGrid)
-
     fun setHomeLayout(scope: CoroutineScope, settings: com.nendo.argosy.domain.model.HomeLayoutSettings) {
         val previous = _state.value.homeLayout.customGrid
-        val next = settings.customGrid
-        if (previous.columns == next.columns && previous.rows == next.rows) {
-            storeHomeLayout(scope, settings)
-            return
-        }
-        val from = arrangedFrom(previous)
-        val to = customGridShapeStore.layoutFor(next)
-        val arrangement = to.scrollArrangement ?: from?.scrollArrangement
-        storeHomeLayout(scope, settings.copy(customGrid = next.copy(scrollArrangement = arrangement)))
-        reflowScrollGrid(scope, from, to)
-    }
-
-    private fun storeHomeLayout(scope: CoroutineScope, settings: com.nendo.argosy.domain.model.HomeLayoutSettings) {
-        _state.update { it.copy(homeLayout = settings) }
-        scope.launch { preferencesRepository.setHomeLayout(settings) }
-    }
-
-    private fun arrangedFrom(previous: CustomGridConfig): CustomGridLayout? =
-        previous.scrollArrangement?.layout
-            ?: customGridShapeStore.layoutFor(previous).takeIf { it.scrollAxis != null }
-
-    private fun reflowScrollGrid(scope: CoroutineScope, from: CustomGridLayout?, to: CustomGridLayout) {
-        if (from == null || !from.needsScrollReflowTo(to)) return
-        scope.launch {
-            scrollReflowLock.withLock {
-                homeTileRepository.reflowScroll(syncPreferencesRepository.getRommUserId(), from, to)
-            }
-        }
+        val settled = homeLayoutWriter.settle(previous, settings)
+        _state.update { it.copy(homeLayout = settled) }
+        scope.launch { homeLayoutWriter.write(previous, settled) }
     }
 
     fun setPresentationStyle(scope: CoroutineScope, style: com.nendo.argosy.domain.model.PresentationStyle) {
         _state.update { it.copy(presentationStyle = style) }
-        scope.launch { preferencesRepository.setPresentationStyle(style) }
+        scope.launch { displayPreferences.setPresentationStyle(style) }
     }
 
     fun adjustPresentationBackgroundBlur(scope: CoroutineScope, delta: Int) {
@@ -561,43 +512,29 @@ class DisplaySettingsDelegate @Inject constructor(
         val newValue = (current + delta).coerceIn(0, 100)
         if (newValue != current) {
             scope.launch {
-                preferencesRepository.setPresentationBackgroundBlur(newValue)
+                displayPreferences.setPresentationBackgroundBlur(newValue)
                 _state.update { it.copy(presentationBackgroundBlur = newValue) }
             }
         }
     }
 
-    fun setUseAccentColorFooter(scope: CoroutineScope, use: Boolean) {
-        scope.launch {
-            preferencesRepository.setUseAccentColorFooter(use)
-            _state.update { it.copy(useAccentColorFooter = use) }
-        }
-    }
-
-    fun setCompactFooter(scope: CoroutineScope, enabled: Boolean) {
-        scope.launch {
-            preferencesRepository.setCompactFooter(enabled)
-            _state.update { it.copy(compactFooter = enabled) }
-        }
-    }
-
     fun setHideSystemNavigationBar(scope: CoroutineScope, hide: Boolean) {
         scope.launch {
-            preferencesRepository.setHideSystemNavigationBar(hide)
+            displayPreferences.setHideSystemNavigationBar(hide)
             _state.update { it.copy(hideSystemNavigationBar = hide) }
         }
     }
 
     fun setHideSystemStatusBar(scope: CoroutineScope, hide: Boolean) {
         scope.launch {
-            preferencesRepository.setHideSystemStatusBar(hide)
+            displayPreferences.setHideSystemStatusBar(hide)
             _state.update { it.copy(hideSystemStatusBar = hide) }
         }
     }
 
     fun setScreenOrientation(scope: CoroutineScope, mode: ScreenOrientationMode) {
         _state.update { it.copy(screenOrientation = mode) }
-        scope.launch { preferencesRepository.setScreenOrientation(mode) }
+        scope.launch { displayPreferences.setScreenOrientation(mode) }
     }
 
     fun cycleScreenOrientation(scope: CoroutineScope, direction: Int) {
@@ -606,9 +543,20 @@ class DisplaySettingsDelegate @Inject constructor(
         setScreenOrientation(scope, next)
     }
 
+    fun setFilePicker(scope: CoroutineScope, mode: FilePickerMode) {
+        _state.update { it.copy(filePicker = mode) }
+        scope.launch { displayPreferences.setFilePicker(mode) }
+    }
+
+    fun cycleFilePicker(scope: CoroutineScope, direction: Int) {
+        val modes = FilePickerMode.entries
+        val next = modes[(modes.indexOf(_state.value.filePicker) + direction).mod(modes.size)]
+        setFilePicker(scope, next)
+    }
+
     fun setQuickPanelInEmulators(scope: CoroutineScope, enabled: Boolean, serviceEnabled: Boolean) {
         scope.launch {
-            preferencesRepository.setQuickPanelInEmulators(enabled)
+            controlsPreferences.setQuickPanelInEmulators(enabled)
             _state.update {
                 it.copy(
                     quickPanelInEmulators = enabled,
@@ -624,65 +572,87 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setLockScreenArt(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setLockScreenArt(enabled)
-            _state.update { it.copy(lockScreenArt = enabled) }
+            displayPreferences.setLockScreenArt(enabled)
+            _state.update { it.copy(lockScreen = it.lockScreen.copy(showsArt = enabled)) }
         }
+    }
+
+    fun setLockScreenStyle(scope: CoroutineScope, style: LockScreenStyle) {
+        _state.update { it.copy(lockScreen = it.lockScreen.copy(style = style)) }
+        scope.launch { displayPreferences.setLockScreenStyle(style) }
+    }
+
+    fun cycleLockScreenStyle(scope: CoroutineScope, direction: Int) {
+        val styles = LockScreenStyle.entries
+        val next = styles[(styles.indexOf(_state.value.lockScreen.style) + direction).mod(styles.size)]
+        setLockScreenStyle(scope, next)
     }
 
     fun setLidSleepEnabled(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setLidSleepEnabled(enabled)
+            displayPreferences.setLidSleepEnabled(enabled)
             _state.update { it.copy(lidSleepEnabled = enabled) }
         }
     }
 
     fun setPreLaunchRecaps(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setPreLaunchRecapsEnabled(enabled)
+            appPreferences.setPreLaunchRecapsEnabled(enabled)
             _state.update { it.copy(preLaunchRecaps = enabled) }
         }
     }
 
     fun setMonthlyRecap(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setMonthlyRecapEnabled(enabled)
+            appPreferences.setMonthlyRecapEnabled(enabled)
             _state.update { it.copy(monthlyRecap = enabled) }
         }
     }
 
     fun setNotificationsEnabled(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setNotificationsEnabled(enabled)
+            appPreferences.setNotificationsEnabled(enabled)
             _state.update { it.copy(notificationsEnabled = enabled) }
         }
     }
 
     fun setNotifyDownloadsFinished(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setNotifyDownloadsFinished(enabled)
+            appPreferences.setNotifyDownloadsFinished(enabled)
             _state.update { it.copy(notifyDownloadsFinished = enabled) }
         }
     }
 
     fun setNotifyBattery(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setNotifyBattery(enabled)
+            appPreferences.setNotifyBattery(enabled)
             _state.update { it.copy(notifyBattery = enabled) }
         }
     }
 
     fun setNotifyCharging(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setNotifyCharging(enabled)
+            appPreferences.setNotifyCharging(enabled)
             _state.update { it.copy(notifyCharging = enabled) }
         }
     }
 
     fun setNotifyControllers(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setNotifyControllers(enabled)
+            appPreferences.setNotifyControllers(enabled)
             _state.update { it.copy(notifyControllers = enabled) }
         }
+    }
+
+    fun setNoticeCorner(scope: CoroutineScope, corner: NoticeCorner) {
+        _state.update { it.copy(noticeCorner = corner) }
+        scope.launch { appPreferences.setNoticeCorner(corner) }
+    }
+
+    fun cycleNoticeCorner(scope: CoroutineScope, direction: Int) {
+        val corners = NoticeCorner.entries
+        val next = corners[(corners.indexOf(_state.value.noticeCorner) + direction).mod(corners.size)]
+        setNoticeCorner(scope, next)
     }
 
     fun setHomeAppAvailable(scope: CoroutineScope, available: Boolean) {
@@ -703,7 +673,7 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setIconPack(scope: CoroutineScope, packageName: String?) {
         scope.launch {
-            preferencesRepository.setIconPack(packageName)
+            displayPreferences.setIconPack(packageName)
             _state.update { it.copy(iconPack = packageName) }
         }
     }
@@ -736,14 +706,14 @@ class DisplaySettingsDelegate @Inject constructor(
     ) {
         scope.launch {
             val updated = transform(_state.value.gripAutoControllers)
-            preferencesRepository.setGripAutoControllers(updated)
+            displayPreferences.setGripAutoControllers(updated)
             _state.update { it.copy(gripAutoControllers = updated) }
         }
     }
 
     fun setCustomBackgroundPath(scope: CoroutineScope, path: String?) {
         scope.launch {
-            preferencesRepository.setCustomBackgroundPath(path)
+            displayPreferences.setCustomBackgroundPath(path)
             _state.update { it.copy(customBackgroundPath = path) }
         }
     }
@@ -756,7 +726,7 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setBoxArtShape(scope: CoroutineScope, next: BoxArtShape) {
         scope.launch {
-            preferencesRepository.setBoxArtShape(next)
+            displayPreferences.setBoxArtShape(next)
             _state.update { it.copy(boxArtShape = next) }
         }
     }
@@ -764,21 +734,21 @@ class DisplaySettingsDelegate @Inject constructor(
     fun cycleBoxArtCornerRadius(scope: CoroutineScope, direction: Int = 1) {
         val next = cycleEnum(_state.value.boxArtCornerRadius, direction)
         scope.launch {
-            preferencesRepository.setBoxArtCornerRadius(next)
+            displayPreferences.setBoxArtCornerRadius(next)
             _state.update { it.copy(boxArtCornerRadius = next) }
         }
     }
 
     fun setBoxArtBorderThickness(scope: CoroutineScope, next: BoxArtBorderThickness) {
         scope.launch {
-            preferencesRepository.setBoxArtBorderThickness(next)
+            displayPreferences.setBoxArtBorderThickness(next)
             _state.update { it.copy(boxArtBorderThickness = next) }
         }
     }
 
     fun setBoxArtBorderStyle(scope: CoroutineScope, next: BoxArtBorderStyle) {
         scope.launch {
-            preferencesRepository.setBoxArtBorderStyle(next)
+            displayPreferences.setBoxArtBorderStyle(next)
             _state.update { it.copy(boxArtBorderStyle = next) }
         }
     }
@@ -786,7 +756,7 @@ class DisplaySettingsDelegate @Inject constructor(
     fun cycleGlassBorderTint(scope: CoroutineScope, direction: Int = 1) {
         val next = cycleEnum(_state.value.glassBorderTint, direction)
         scope.launch {
-            preferencesRepository.setGlassBorderTint(next)
+            displayPreferences.setGlassBorderTint(next)
             _state.update { it.copy(glassBorderTint = next) }
         }
     }
@@ -794,28 +764,28 @@ class DisplaySettingsDelegate @Inject constructor(
     fun cycleBoxArtGlowStrength(scope: CoroutineScope, direction: Int = 1) {
         val next = cycleEnum(_state.value.boxArtGlowStrength, direction)
         scope.launch {
-            preferencesRepository.setBoxArtGlowStrength(next)
+            displayPreferences.setBoxArtGlowStrength(next)
             _state.update { it.copy(boxArtGlowStrength = next) }
         }
     }
 
     fun setBoxArtOuterEffect(scope: CoroutineScope, next: BoxArtOuterEffect) {
         scope.launch {
-            preferencesRepository.setBoxArtOuterEffect(next)
+            displayPreferences.setBoxArtOuterEffect(next)
             _state.update { it.copy(boxArtOuterEffect = next) }
         }
     }
 
     fun setBoxArtOuterEffectThickness(scope: CoroutineScope, next: BoxArtOuterEffectThickness) {
         scope.launch {
-            preferencesRepository.setBoxArtOuterEffectThickness(next)
+            displayPreferences.setBoxArtOuterEffectThickness(next)
             _state.update { it.copy(boxArtOuterEffectThickness = next) }
         }
     }
 
     fun setGlowColorMode(scope: CoroutineScope, next: GlowColorMode) {
         scope.launch {
-            preferencesRepository.setGlowColorMode(next)
+            displayPreferences.setGlowColorMode(next)
             _state.update { it.copy(glowColorMode = next) }
         }
     }
@@ -826,28 +796,28 @@ class DisplaySettingsDelegate @Inject constructor(
         val idx = corners.indexOf(current).coerceAtLeast(0)
         val next = corners[(idx + direction).mod(corners.size)]
         scope.launch {
-            preferencesRepository.setSystemIconPosition(next)
+            displayPreferences.setSystemIconPosition(next)
             _state.update { it.copy(systemIconPosition = next) }
         }
     }
 
     fun setSystemIconPadding(scope: CoroutineScope, next: SystemIconPadding) {
         scope.launch {
-            preferencesRepository.setSystemIconPadding(next)
+            displayPreferences.setSystemIconPadding(next)
             _state.update { it.copy(systemIconPadding = next) }
         }
     }
 
     fun setPlatformIndicatorStyle(scope: CoroutineScope, next: PlatformIndicatorStyle) {
         scope.launch {
-            preferencesRepository.setPlatformIndicatorStyle(next)
+            displayPreferences.setPlatformIndicatorStyle(next)
             _state.update { it.copy(platformIndicatorStyle = next) }
         }
     }
 
     fun setPlatformIndicatorContent(scope: CoroutineScope, next: PlatformIndicatorContent) {
         scope.launch {
-            preferencesRepository.setPlatformIndicatorContent(next)
+            displayPreferences.setPlatformIndicatorContent(next)
             _state.update { it.copy(platformIndicatorContent = next) }
         }
     }
@@ -855,14 +825,14 @@ class DisplaySettingsDelegate @Inject constructor(
     fun cycleBoxArtInnerEffect(scope: CoroutineScope, direction: Int = 1) {
         val next = cycleEnum(_state.value.boxArtInnerEffect, direction)
         scope.launch {
-            preferencesRepository.setBoxArtInnerEffect(next)
+            displayPreferences.setBoxArtInnerEffect(next)
             _state.update { it.copy(boxArtInnerEffect = next) }
         }
     }
 
     fun setBoxArtInnerEffectThickness(scope: CoroutineScope, next: BoxArtInnerEffectThickness) {
         scope.launch {
-            preferencesRepository.setBoxArtInnerEffectThickness(next)
+            displayPreferences.setBoxArtInnerEffectThickness(next)
             _state.update { it.copy(boxArtInnerEffectThickness = next) }
         }
     }
@@ -872,7 +842,7 @@ class DisplaySettingsDelegate @Inject constructor(
             .getOrElse(index / 2) { com.nendo.argosy.data.model.SortOption.TITLE }
         val descending = index % 2 == 1
         scope.launch {
-            preferencesRepository.setLibraryDefaultSort(option.name, descending)
+            displayPreferences.setLibraryDefaultSort(option.name, descending)
             _state.update { it.copy(libraryDefaultSort = option.name, libraryDefaultSortDescending = descending) }
         }
     }
@@ -889,28 +859,28 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setSortInstalledFirst(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setSortInstalledFirst(enabled)
+            displayPreferences.setSortInstalledFirst(enabled)
             _state.update { it.copy(sortInstalledFirst = enabled) }
         }
     }
 
     fun setSortFavoritesFirst(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setSortFavoritesFirst(enabled)
+            displayPreferences.setSortFavoritesFirst(enabled)
             _state.update { it.copy(sortFavoritesFirst = enabled) }
         }
     }
 
     fun setLibraryDefaultSource(scope: CoroutineScope, source: String) {
         scope.launch {
-            preferencesRepository.setLibraryDefaultSource(source)
+            displayPreferences.setLibraryDefaultSource(source)
             _state.update { it.copy(libraryDefaultSource = source) }
         }
     }
 
     fun setLibraryDefaultPlatform(scope: CoroutineScope, platformId: Long?) {
         scope.launch {
-            preferencesRepository.setLibraryDefaultPlatformId(platformId)
+            displayPreferences.setLibraryDefaultPlatformId(platformId)
             _state.update { it.copy(libraryDefaultPlatformId = platformId) }
         }
     }
@@ -925,7 +895,7 @@ class DisplaySettingsDelegate @Inject constructor(
         val current = _state.value.libraryDefaultRegions
         val updated = if (region in current) current - region else current + region
         _state.update { it.copy(libraryDefaultRegions = updated) }
-        scope.launch { preferencesRepository.setLibraryDefaultRegions(updated) }
+        scope.launch { displayPreferences.setLibraryDefaultRegions(updated) }
     }
 
     fun setLibraryDefaultPlayers(
@@ -933,7 +903,7 @@ class DisplaySettingsDelegate @Inject constructor(
         bucket: com.nendo.argosy.domain.model.PlayerCountBucket?
     ) {
         scope.launch {
-            preferencesRepository.setLibraryDefaultPlayers(bucket)
+            displayPreferences.setLibraryDefaultPlayers(bucket)
             _state.update { it.copy(libraryDefaultPlayers = bucket) }
         }
     }
@@ -947,21 +917,21 @@ class DisplaySettingsDelegate @Inject constructor(
     fun setGradientPreset(scope: CoroutineScope, preset: GradientPreset) {
         _state.update { it.copy(gradientPreset = preset) }
         scope.launch {
-            preferencesRepository.setGradientPreset(preset)
+            displayPreferences.setGradientPreset(preset)
         }
     }
 
     fun toggleGradientAdvancedMode(scope: CoroutineScope) {
         val newAdvanced = !_state.value.gradientAdvancedMode
         scope.launch {
-            preferencesRepository.setGradientAdvancedMode(newAdvanced)
+            displayPreferences.setGradientAdvancedMode(newAdvanced)
             _state.update { it.copy(gradientAdvancedMode = newAdvanced) }
         }
     }
 
     fun setVideoWallpaperEnabled(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setVideoWallpaperEnabled(enabled)
+            displayPreferences.setVideoWallpaperEnabled(enabled)
             _state.update { it.copy(videoWallpaperEnabled = enabled) }
         }
     }
@@ -969,7 +939,7 @@ class DisplaySettingsDelegate @Inject constructor(
     fun cycleVideoWallpaperDelay(scope: CoroutineScope, direction: Int = 1) {
         val next = cycleInList(_state.value.videoWallpaperDelaySeconds, VIDEO_DELAY_SECONDS, direction)
         scope.launch {
-            preferencesRepository.setVideoWallpaperDelaySeconds(next)
+            displayPreferences.setVideoWallpaperDelaySeconds(next)
             _state.update { it.copy(videoWallpaperDelaySeconds = next) }
         }
     }
@@ -986,8 +956,22 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setVideoWallpaperMuted(scope: CoroutineScope, muted: Boolean) {
         scope.launch {
-            preferencesRepository.setVideoWallpaperMuted(muted)
+            displayPreferences.setVideoWallpaperMuted(muted)
             _state.update { it.copy(videoWallpaperMuted = muted) }
+        }
+    }
+
+    fun setVideoWallpaperStyle(scope: CoroutineScope, style: VideoWallpaperStyle) {
+        scope.launch {
+            displayPreferences.setVideoWallpaperStyle(style)
+            _state.update { it.copy(videoWallpaperStyle = style) }
+        }
+    }
+
+    fun setVideoWallpaperDim(scope: CoroutineScope, dim: VideoWallpaperDim) {
+        scope.launch {
+            displayPreferences.setVideoWallpaperDim(dim)
+            _state.update { it.copy(videoWallpaperDim = dim) }
         }
     }
 
@@ -995,12 +979,12 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setDualScreenMatchSize(scope: CoroutineScope, enabled: Boolean) {
         _state.update { it.copy(dualScreenMatchSize = enabled) }
-        scope.launch { preferencesRepository.setBuiltinDualScreenMatchSize(enabled) }
+        scope.launch { builtinEmulatorPreferences.setBuiltinDualScreenMatchSize(enabled) }
     }
 
     fun setAmbientLedEnabled(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setAmbientLedEnabled(enabled)
+            displayPreferences.setAmbientLedEnabled(enabled)
             _state.update { it.copy(ambientLedEnabled = enabled) }
         }
     }
@@ -1008,7 +992,7 @@ class DisplaySettingsDelegate @Inject constructor(
     fun setAmbientLedBrightness(scope: CoroutineScope, brightness: Int) {
         scope.launch {
             val clamped = brightness.coerceIn(0, LedBrightnessSteps.MAX)
-            preferencesRepository.setAmbientLedBrightness(clamped)
+            displayPreferences.setAmbientLedBrightness(clamped)
             _state.update { it.copy(ambientLedBrightness = clamped) }
         }
     }
@@ -1019,14 +1003,14 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setAmbientLedAudioBrightness(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setAmbientLedAudioBrightness(enabled)
+            displayPreferences.setAmbientLedAudioBrightness(enabled)
             _state.update { it.copy(ambientLedAudioBrightness = enabled) }
         }
     }
 
     fun setAmbientLedAudioColors(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setAmbientLedAudioColors(enabled)
+            displayPreferences.setAmbientLedAudioColors(enabled)
             _state.update { it.copy(ambientLedAudioColors = enabled) }
         }
     }
@@ -1034,21 +1018,21 @@ class DisplaySettingsDelegate @Inject constructor(
     fun cycleAmbientLedColorMode(scope: CoroutineScope, direction: Int = 1) {
         val next = cycleEnum(_state.value.ambientLedColorMode, direction)
         scope.launch {
-            preferencesRepository.setAmbientLedColorMode(next)
+            displayPreferences.setAmbientLedColorMode(next)
             _state.update { it.copy(ambientLedColorMode = next) }
         }
     }
 
     fun setAmbientLedCoverArtEnabled(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setAmbientLedCoverArtEnabled(enabled)
+            displayPreferences.setAmbientLedCoverArtEnabled(enabled)
             _state.update { it.copy(ambientLedCoverArtEnabled = enabled) }
         }
     }
 
     fun setAmbientLedCustomColor(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setAmbientLedCustomColor(enabled)
+            displayPreferences.setAmbientLedCustomColor(enabled)
             _state.update { it.copy(ambientLedCustomColor = enabled) }
         }
     }
@@ -1056,7 +1040,7 @@ class DisplaySettingsDelegate @Inject constructor(
     fun setAmbientLedCustomColorHue(scope: CoroutineScope, hue: Int) {
         scope.launch {
             val clamped = hue.coerceIn(0, 360)
-            preferencesRepository.setAmbientLedCustomColorHue(clamped)
+            displayPreferences.setAmbientLedCustomColorHue(clamped)
             _state.update { it.copy(ambientLedCustomColorHue = clamped) }
         }
     }
@@ -1069,7 +1053,7 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setAmbientLedTransitionMs(scope: CoroutineScope, ms: Int) {
         scope.launch {
-            preferencesRepository.setAmbientLedTransitionMs(ms)
+            displayPreferences.setAmbientLedTransitionMs(ms)
             _state.update { it.copy(ambientLedTransitionMs = ms) }
         }
     }
@@ -1090,21 +1074,21 @@ class DisplaySettingsDelegate @Inject constructor(
 
     fun setAmbientLedScreenEnabled(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setAmbientLedScreenEnabled(enabled)
+            displayPreferences.setAmbientLedScreenEnabled(enabled)
             _state.update { it.copy(ambientLedScreenEnabled = enabled) }
         }
     }
 
     fun setAmbientLedAchievementFlash(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setAmbientLedAchievementFlash(enabled)
+            displayPreferences.setAmbientLedAchievementFlash(enabled)
             _state.update { it.copy(ambientLedAchievementFlash = enabled) }
         }
     }
 
     fun setInstalledOnlyHome(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setInstalledOnlyHome(enabled)
+            displayPreferences.setInstalledOnlyHome(enabled)
             _state.update { it.copy(installedOnlyHome = enabled) }
         }
     }
@@ -1112,36 +1096,43 @@ class DisplaySettingsDelegate @Inject constructor(
     fun cycleRecentNewGamesLimit(scope: CoroutineScope, direction: Int = 1) {
         val next = cycleInList(_state.value.recentNewGamesLimit, RecentNewGamesLimit.STEPS, direction)
         scope.launch {
-            preferencesRepository.setRecentNewGamesLimit(next)
+            displayPreferences.setRecentNewGamesLimit(next)
             _state.update { it.copy(recentNewGamesLimit = next) }
         }
     }
 
     fun setNewBadgePlacement(scope: CoroutineScope, placement: NewBadgePlacement) {
         scope.launch {
-            preferencesRepository.setNewBadgePlacement(placement)
+            displayPreferences.setNewBadgePlacement(placement)
             _state.update { it.copy(newBadgePlacement = placement) }
         }
     }
 
     fun setShowStatusClock(scope: CoroutineScope, show: Boolean) {
         scope.launch {
-            preferencesRepository.setShowStatusClock(show)
+            displayPreferences.setShowStatusClock(show)
             _state.update { it.copy(showStatusClock = show) }
         }
     }
 
     fun setShowStatusBattery(scope: CoroutineScope, show: Boolean) {
         scope.launch {
-            preferencesRepository.setShowStatusBattery(show)
+            displayPreferences.setShowStatusBattery(show)
             _state.update { it.copy(showStatusBattery = show) }
         }
     }
 
     fun setShowStatusNetwork(scope: CoroutineScope, show: Boolean) {
         scope.launch {
-            preferencesRepository.setShowStatusNetwork(show)
+            displayPreferences.setShowStatusNetwork(show)
             _state.update { it.copy(showStatusNetwork = show) }
+        }
+    }
+
+    fun setCompactStatusBar(scope: CoroutineScope, compact: Boolean) {
+        scope.launch {
+            displayPreferences.setCompactStatusBar(compact)
+            _state.update { it.copy(compactStatusBar = compact) }
         }
     }
 
@@ -1151,6 +1142,14 @@ class DisplaySettingsDelegate @Inject constructor(
         scope.launch {
             screenCaptureManager.hasPermission.collect { hasPermission ->
                 _state.update { it.copy(hasScreenCapturePermission = hasPermission) }
+            }
+        }
+    }
+
+    fun observeDisplayRole(scope: CoroutineScope) {
+        scope.launch {
+            displayPreferences.preferences.map { it.displayRoleOverride }.distinctUntilChanged().collect { role ->
+                _state.update { it.copy(displayRoleOverride = role) }
             }
         }
     }

@@ -5,6 +5,7 @@ import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.SavePathConfig
 import com.nendo.argosy.data.emulator.SavePathRegistry
 import com.nendo.argosy.data.emulator.savepath.Pcsx2CardBase
+import com.nendo.argosy.data.emulator.savepath.SaveTreeSnap
 import com.nendo.argosy.data.platform.PlatformDefinitions
 import com.nendo.argosy.data.repository.EmulatorSaveConfigRepository
 import com.nendo.argosy.data.storage.FileAccessLayer
@@ -30,7 +31,7 @@ class PlatformSaveHandlerRegistry @Inject constructor(
     @ApplicationContext private val context: Context,
     private val fal: FileAccessLayer,
     private val saveArchiver: SaveArchiver,
-    private val switchSaveHandler: SwitchSaveHandler,
+    val switchSaveHandler: SwitchSaveHandler,
     private val gciSaveHandler: GciSaveHandler,
     private val retroArchSaveHandler: RetroArchSaveHandler,
     private val dreamcastSaveHandler: DreamcastSaveHandler,
@@ -149,13 +150,13 @@ class PlatformSaveHandlerRegistry @Inject constructor(
 
     /**
      * Resolve a path the user picked to the root their platform actually scans from, so
-     * choosing a parent or a child of it lands in the same place. Returns the path unchanged
-     * for platforms that do not define a layout.
+     * choosing a parent, a child or a sibling of it lands in the same place. Returns the path
+     * unchanged for emulators whose packaged paths describe no folder tree.
      */
-    fun normalizeUserChosenSavePath(emulatorId: String, path: String): String {
-        val handler = getFolderHandlerForEmulator(emulatorId) ?: return path
-        val config = SavePathRegistry.getConfig(emulatorId) ?: return path
-        val resolved = handler.resolveBasePath(config, path) ?: return path
+    fun normalizeUserChosenSavePath(emulatorId: String, platformSlug: String, path: String): String {
+        val config = SavePathRegistry.getConfigForPlatform(emulatorId, platformSlug) ?: return path
+        val resolved = getFolderHandlerForEmulator(emulatorId)?.resolveBasePath(config, path)
+            ?: SaveTreeSnap.snapOverride(path, config, fal::isDirectory)
         if (resolved != path) {
             Logger.debug(TAG, "normalizeUserChosenSavePath: chosen=$path, resolved=$resolved, emulator=$emulatorId")
         }
@@ -253,34 +254,7 @@ private class PspFolderHandler(
         private const val TAG = "PspFolderHandler"
         private const val PARAM_SFO = "PARAM.SFO"
         private const val MAX_SFO_BYTES = 64 * 1024L
-        private const val SAVEDATA_DIR = "SAVEDATA"
-        private const val PSP_DIR = "PSP"
         private val SAVEDATA_KEYS = listOf("SAVEDATA_PARAMS", "SAVEDATA_FILE_LIST")
-    }
-
-    /**
-     * PPSSPP's memory stick, its `PSP` folder and the `SAVEDATA` folder inside it are all places a
-     * user pointing at "the PSP saves" lands, so a chosen path is walked down to `SAVEDATA`. A
-     * path already at or below it is trimmed back to it.
-     */
-    override fun normalizeBasePath(path: String): String {
-        val trimmed = path.trimEnd('/')
-        val segments = trimmed.split('/')
-        val savedataIndex = segments.indexOfLast { it.equals(SAVEDATA_DIR, ignoreCase = true) }
-        if (savedataIndex >= 0) {
-            return segments.take(savedataIndex + 1).joinToString("/")
-        }
-
-        val candidates = listOf(
-            "$trimmed/$SAVEDATA_DIR",
-            "$trimmed/$PSP_DIR/$SAVEDATA_DIR"
-        )
-        val resolved = candidates.firstOrNull { fal.exists(it) && fal.isDirectory(it) }
-        if (resolved != null) {
-            Logger.debug(TAG, "normalizeBasePath: resolved SAVEDATA below the chosen path | chosen=$path, base=$resolved")
-            return resolved
-        }
-        return trimmed
     }
 
     override fun findAllSaveFoldersBySaveId(basePath: String, saveId: String): List<String> =
@@ -317,39 +291,12 @@ private class PspFolderHandler(
  */
 private class Ps3FolderHandler(
     context: Context,
-    private val fal: FileAccessLayer,
+    fal: FileAccessLayer,
     saveArchiver: SaveArchiver
 ) : PrefixBundleFolderHandler(context, fal, saveArchiver, platformSlug = "ps3", tag = TAG) {
 
     companion object {
         private const val TAG = "Ps3FolderHandler"
-        private const val SAVEDATA_DIR = "savedata"
-        private const val APS3E_USER = "00000001"
-    }
-
-    /**
-     * The user directory and the `savedata` directory under it are both places a user pointing at
-     * "the PS3 saves folder" lands, so a chosen path is walked down to the one saves are actually
-     * filed in. A path already at or below `savedata` is trimmed back to it.
-     */
-    override fun normalizeBasePath(path: String): String {
-        val trimmed = path.trimEnd('/')
-        val segments = trimmed.split('/')
-        val savedataIndex = segments.indexOfLast { it.equals(SAVEDATA_DIR, ignoreCase = true) }
-        if (savedataIndex >= 0) {
-            return segments.take(savedataIndex + 1).joinToString("/")
-        }
-
-        val candidates = listOf(
-            "$trimmed/$SAVEDATA_DIR",
-            "$trimmed/$APS3E_USER/$SAVEDATA_DIR"
-        )
-        val resolved = candidates.firstOrNull { fal.exists(it) && fal.isDirectory(it) }
-        if (resolved != null) {
-            Logger.debug(TAG, "normalizeBasePath: resolved savedata below the chosen path | chosen=$path, base=$resolved")
-            return resolved
-        }
-        return trimmed
     }
 }
 
@@ -378,30 +325,8 @@ private class Xbox360FolderHandler(
         private const val TAG = "Xbox360FolderHandler"
         private const val SAVED_GAME_CONTENT_TYPE = "00000001"
         private const val MACHINE_XUID = "0000000000000000"
-        private const val CONTENT_DIR = "content"
         private const val XUID_LENGTH = 16
         private const val SAVE_ID_LENGTH = 8
-    }
-
-    /**
-     * Saves hang off `content`, one level inside the emulator's own directory, so a chosen path at
-     * either level resolves to the same root. A path already inside the tree is trimmed back to
-     * `content` rather than treated as a base holding profiles.
-     */
-    override fun normalizeBasePath(path: String): String {
-        val trimmed = path.trimEnd('/')
-        val segments = trimmed.split('/')
-        val contentIndex = segments.indexOfLast { it.equals(CONTENT_DIR, ignoreCase = true) }
-        if (contentIndex >= 0) {
-            return segments.take(contentIndex + 1).joinToString("/")
-        }
-
-        val below = "$trimmed/$CONTENT_DIR"
-        if (fal.exists(below) && fal.isDirectory(below)) {
-            Logger.debug(TAG, "normalizeBasePath: resolved content below the chosen path | chosen=$path, base=$below")
-            return below
-        }
-        return trimmed
     }
 
     /**
@@ -504,8 +429,6 @@ private class N3dsFolderHandler(
 
     companion object {
         private const val TAG = "N3dsFolderHandler"
-        private const val SDMC_DIR = "sdmc"
-        private const val SD_ROOT = "Nintendo 3DS"
         private const val TITLE_DIR = "title"
         private const val TITLE_DATA_ROOT = "data"
         private const val EXTDATA_DIR = "extdata"
@@ -520,31 +443,6 @@ private class N3dsFolderHandler(
      * the destination is what identifies the save.
      */
     override val unidentifiedArchiveRoots: Set<String> = setOf(TITLE_DATA_ROOT, EXTDATA_DIR)
-
-    /**
-     * Saves live under `<userDir>/sdmc/Nintendo 3DS/<id0>/<id1>/title/...`, and which part of
-     * that a user considers "the save path" varies by emulator. Any level is accepted: a path
-     * containing the SD root is trimmed back to it, and one above it is walked down.
-     */
-    override fun normalizeBasePath(path: String): String {
-        val trimmed = path.trimEnd('/')
-        val segments = trimmed.split('/')
-        val rootIndex = segments.indexOfLast { it.equals(SD_ROOT, ignoreCase = true) }
-        if (rootIndex >= 0) {
-            return segments.take(rootIndex + 1).joinToString("/")
-        }
-
-        val candidates = listOf(
-            "$trimmed/$SD_ROOT",
-            "$trimmed/$SDMC_DIR/$SD_ROOT"
-        )
-        val resolved = candidates.firstOrNull { fal.exists(it) && fal.isDirectory(it) }
-        if (resolved != null) {
-            Logger.debug(TAG, "normalizeBasePath: resolved SD root below the chosen path | chosen=$path, base=$resolved")
-            return resolved
-        }
-        return trimmed
-    }
 
     /**
      * The resolved path stays the title `data` directory whenever it exists, so sync rows written
@@ -602,6 +500,19 @@ private class N3dsFolderHandler(
 
     override fun namedArchiveRoots(savePath: String, saveId: String): List<ArchiveRoot>? =
         unitAt(savePath, N3dsTitleIds.fromSaveId(saveId))?.let(::existingComponents)
+
+    /**
+     * The title `data` folder and the extdata folder of the unit at or below [savePath]: the
+     * unit written most recently when one exists, else the one under the first id1 root.
+     */
+    override fun watchFolders(savePath: String, saveId: String, config: SavePathConfig): List<String> {
+        val key = N3dsTitleIds.fromSaveId(saveId)
+        val unit = unitAt(savePath, key) ?: run {
+            val base = SaveTreeSnap.snapOverride(savePath, config, ::isDir)
+            discoverUnit(base, key) ?: id1Roots(base).firstOrNull()?.let { unitUnder(it, key) }
+        } ?: return emptyList()
+        return listOfNotNull(unit.titleData, unit.extdata)
+    }
 
     override suspend fun sourcePathsFor(
         localPath: String,
@@ -666,7 +577,13 @@ private class N3dsFolderHandler(
     override fun pathsClearedBeforeRestore(paths: List<String>, archiveRoots: Set<String>?): List<String> =
         emptyList()
 
-    override fun unpackArchive(tempFile: File, targetFolder: File, saveId: String?): Boolean {
+    override fun unpackArchive(
+        tempFile: File,
+        targetFolder: File,
+        saveId: String?,
+        config: SavePathConfig?,
+        emulatorPackage: String?
+    ): Boolean {
         val unit = try {
             saveId?.let { unitAt(targetFolder.path, N3dsTitleIds.fromSaveId(it)) }
         } catch (e: SaveAccessException) {
@@ -831,7 +748,13 @@ private class Ps2FolderHandler(
      * the card itself; doing it to a game-folder-rooted archive would empty the folder's
      * contents loose into the card, which is not a save layout any emulator reads.
      */
-    override fun unpackArchive(tempFile: File, targetFolder: File, saveId: String?): Boolean {
+    override fun unpackArchive(
+        tempFile: File,
+        targetFolder: File,
+        saveId: String?,
+        config: SavePathConfig?,
+        emulatorPackage: String?
+    ): Boolean {
         val roots = saveArchiver.peekRootEntryNames(tempFile)
         val rootIsGameFolder = saveId != null && roots.isNotEmpty() &&
             roots.all { folderMatches(it, saveId) }

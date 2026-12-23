@@ -31,16 +31,56 @@
     <string name="settings_main_retroachievements_subtitle_logged_out">尚未登入</string>
     <string name="settings_main_bios_title">BIOS檔案</string>
     <string name="settings_main_drivers_title">GPU驅動程式</string>
+    <string name="settings_main_performance_profiles_title">效能設定檔</string>
+    <string name="settings_main_performance_profiles_subtitle_off">使用裝置本身的模式</string>
+    <string name="settings_main_performance_profiles_subtitle_on">CPU 與 GPU 上限，依遊戲、核心或平台儲存為設定檔</string>
+    <string name="settings_perf_profiles_tuning_title">效能調校</string>
+    <string name="settings_perf_profiles_tuning_subtitle">遊戲執行時套用已儲存的 CPU 與 GPU 上限</string>
+    <string name="settings_perf_profiles_default_title">預設設定檔</string>
+    <string name="settings_perf_profiles_default_subtitle">遊戲、核心或平台沒有自己的設定檔時使用</string>
+    <string name="settings_perf_profiles_default_none">無</string>
+    <string name="settings_perf_profiles_default_stock">原廠</string>
+    <string name="settings_perf_profiles_header">設定檔</string>
+    <string name="settings_perf_profiles_platforms_header">平台</string>
+    <string name="settings_perf_profiles_summary">%1$s GHz &#183; GPU %2$d MHz</string>
+    <string name="settings_perf_profiles_made_on">建立於 %1$s</string>
+    <string name="settings_perf_profiles_empty">在編輯器或快速面板中調整一個上限並儲存，即可建立自己的設定檔。</string>
+    <string name="settings_perf_profiles_new_title">新增設定檔</string>
+    <string name="settings_perf_profiles_new_subtitle">從裝置目前的上限開始</string>
+    <string name="settings_perf_profiles_new_name">設定檔 %1$d</string>
+    <string name="settings_perf_profiles_options_header">設定檔</string>
+    <string name="settings_perf_profiles_action_rename">重新命名</string>
+    <string name="settings_perf_profiles_action_duplicate">複製</string>
+    <string name="settings_perf_profiles_action_delete">刪除</string>
+    <string name="settings_perf_profiles_rename_title">重新命名設定檔</string>
+    <string name="settings_perf_profiles_rename_label">名稱</string>
+    <string name="settings_perf_profiles_rename_confirm">儲存</string>
+    <string name="settings_perf_profiles_rename_cancel">取消</string>
+    <string name="settings_perf_profiles_delete_title">刪除設定檔？</string>
+    <string name="settings_perf_profiles_delete_message">%1$s 將被刪除。使用它的遊戲、核心與平台會改用下一個設定檔。</string>
+    <string name="settings_perf_profiles_delete_confirm">刪除</string>
+    <string name="settings_perf_editor_limit_cores">核心 %1$d-%2$d</string>
+    <string name="settings_perf_editor_limit_core">核心 %1$d</string>
+    <string name="settings_perf_editor_limit_gpu">GPU</string>
+    <string name="settings_perf_editor_limit_ghz">%1$s GHz</string>
+    <string name="settings_perf_editor_limit_mhz">%1$d MHz</string>
+    <string name="settings_perf_editor_limit_stock">原廠</string>
+    <string name="settings_perf_editor_save_title">儲存</string>
+    <string name="settings_perf_editor_save_subtitle_clean">沒有未儲存的變更</string>
+    <string name="settings_perf_editor_discard_title">捨棄變更？</string>
+    <string name="settings_perf_editor_discard_message">%1$s 中變更的上限將恢復為已儲存的值。</string>
+    <string name="settings_perf_editor_discard_confirm">捨棄</string>
+    <string name="settings_perf_editor_discard_keep">繼續編輯</string>
 
     <string name="settings_main_platforms_title">平台</string>
     <plurals name="settings_main_platforms_subtitle">
         <item quantity="other">%d個平台</item>
     </plurals>
     <string name="settings_main_storage_title">儲存空間</string>
-    <plurals name="settings_main_storage_subtitle_downloaded">
-        <item quantity="other">已下載%d個</item>
+    <plurals name="settings_main_storage_subtitle_on_device">
+        <item quantity="other">本裝置上有%d個遊戲</item>
     </plurals>
-    <string name="settings_main_storage_subtitle_empty">沒有下載項目</string>
+    <string name="settings_main_storage_subtitle_empty">本裝置上沒有遊戲</string>
 
     <string name="settings_main_romm_subtitle_unconfigured">伺服器尚未設定</string>
     <string name="settings_main_romm_subtitle_checking">正在檢查連線&#8230;</string>
@@ -61,7 +101,6 @@
     <string name="settings_main_permissions_subtitle_all">已全部授予</string>
     <string name="settings_main_permissions_subtitle_partial">已授予%1$d／%2$d項</string>
     <string name="settings_main_device_title">Android設定</string>
-    <string name="settings_main_device_subtitle">系統設定</string>
     <string name="settings_main_about_title">關於</string>
     <string name="settings_main_about_subtitle">版本%1$s</string>
 
@@ -81,25 +120,31 @@
     <string name="settings_theme_mode_system">系統</string>
 
     <string name="settings_theme_accent_color_title">強調色</string>
-    <string name="settings_theme_secondary_color_title">次要色</string>
-    <string name="settings_theme_accent_footer_title">頁尾使用強調色</string>
-    <string name="settings_theme_accent_footer_subtitle">頁尾背景使用強調色</string>
     <string name="settings_theme_tint_bleed_title">表面色調</string>
+    <string name="settings_theme_section_surfaces">表面</string>
+    <string name="settings_theme_material_title">材質</string>
+    <string name="settings_theme_material_subtitle">面板與選單疊在背景上的方式。自動會在封面光暈上變為半透明。</string>
+    <string name="settings_theme_material_auto">自動</string>
+    <string name="settings_theme_material_solid">實色</string>
+    <string name="settings_theme_material_translucent">半透明</string>
+    <string name="settings_theme_material_glass">玻璃</string>
+    <string name="settings_theme_material_strength_title">材質強度</string>
 
     <string name="settings_theme_backdrop_title">介面背景</string>
     <string name="settings_theme_backdrop_subtitle_off">關閉</string>
     <string name="settings_theme_fonts_title">字型</string>
     <string name="settings_theme_fonts_subtitle_default">預設</string>
     <string name="settings_theme_icon_pack_title">圖示包</string>
-    <string name="settings_theme_icon_pack_subtitle">使用已安裝的圖示包取代應用程式圖示</string>
     <string name="settings_theme_icon_pack_subtitle_none">未安裝圖示包</string>
     <string name="settings_theme_icon_pack_system">系統圖示</string>
 
     <string name="settings_interface_ui_scale_title">介面縮放</string>
+    <string name="settings_interface_ui_scale_compact">緊湊</string>
+    <string name="settings_interface_ui_scale_default">預設</string>
+    <string name="settings_interface_ui_scale_large">大</string>
+    <string name="settings_interface_ui_scale_extra_large">特大</string>
     <string name="settings_interface_reduced_motion">減少動態效果</string>
     <string name="settings_interface_reduced_motion_subtitle">關閉動畫、影片預覽與循環效果，讓較慢的裝置運作更順暢</string>
-    <string name="settings_interface_compact_footer_title">精簡頁尾</string>
-    <string name="settings_interface_compact_footer_subtitle">使用較窄的操作提示列</string>
     <string name="settings_interface_hide_system_nav_bar_title">隱藏系統導覽列</string>
     <string name="settings_interface_hide_system_nav_bar_subtitle">隱藏 Android 的返回、主畫面和最近使用按鈕或手勢列。從邊緣滑動即可顯示</string>
     <string name="settings_interface_hide_system_status_bar_title">隱藏系統狀態列</string>
@@ -109,15 +154,38 @@
     <string name="settings_interface_screen_orientation_auto">自動</string>
     <string name="settings_interface_screen_orientation_landscape">橫向</string>
     <string name="settings_interface_screen_orientation_portrait">直向</string>
+    <string name="settings_interface_file_picker_title">檔案選擇器</string>
+    <string name="settings_interface_file_picker_subtitle">選擇檔案或資料夾時開啟哪個瀏覽器</string>
+    <string name="settings_interface_file_picker_builtin">Argosy</string>
+    <string name="settings_interface_file_picker_system">系統</string>
     <string name="settings_interface_quick_panel_in_emulators_title">在其他模擬器中使用快速面板</string>
     <string name="settings_interface_quick_panel_in_emulators_subtitle">在 Argosy 啟動的模擬器中長按返回即可開啟快速面板。需要 Argosy 的無障礙服務</string>
     <string name="settings_interface_quick_panel_in_emulators_service_off">無障礙服務已關閉。請在權限中開啟</string>
     <string name="settings_interface_lock_screen_art_title">鎖定畫面圖片</string>
     <string name="settings_interface_lock_screen_art_subtitle">當 Argosy 是你的主畫面應用程式時，鎖定畫面會顯示你的遊戲庫或尚未結束的遊戲。會永久取代你的鎖定畫面桌布。</string>
+    <string name="settings_interface_lock_screen_style_title">鎖定畫面樣式</string>
+    <string name="settings_interface_lock_screen_style_still_mosaic">靜態馬賽克</string>
+    <string name="settings_interface_lock_screen_style_mosaic">動態馬賽克</string>
+    <string name="settings_interface_lock_screen_style_game_hall">遊戲長廊</string>
+    <string name="settings_interface_lock_screen_style_still_mosaic_cost">封面靜止不動。耗電最低</string>
+    <string name="settings_interface_lock_screen_style_mosaic_cost">封面緩緩滑過。鎖定畫面亮起時耗電中等</string>
+    <string name="settings_interface_lock_screen_style_game_hall_cost">封面從兩側經過。鎖定畫面亮起時耗電最高</string>
     <string name="settings_interface_home_app_title">可作為主畫面應用程式</string>
     <string name="settings_interface_home_app_subtitle">讓 Android 可以將 Argosy 作為主畫面提供。只有在關閉此項時，Samsung DeX 才能開啟 Argosy。</string>
     <string name="settings_interface_home_app_locked_value">開啟</string>
     <string name="settings_interface_home_app_locked_subtitle">Argosy 是你的主畫面應用程式。請先在 Android 設定中選擇其他主畫面應用程式，再關閉此項。</string>
+    <string name="settings_interface_argosy_keyboard_title">Argosy 鍵盤</string>
+    <string name="settings_interface_argosy_keyboard_off_value">關閉</string>
+    <string name="settings_interface_argosy_keyboard_off_subtitle">在其他應用程式中用控制器輸入</string>
+    <string name="settings_interface_argosy_keyboard_enabled_value">開啟</string>
+    <string name="settings_interface_argosy_keyboard_enabled_subtitle">將其選為目前鍵盤</string>
+    <string name="settings_interface_argosy_keyboard_active_value">使用中</string>
+    <string name="settings_interface_argosy_keyboard_active_subtitle">其他應用程式會用它輸入文字</string>
+    <string name="settings_interface_keyboard_size_title">鍵盤大小</string>
+    <string name="settings_interface_keyboard_size_subtitle">Argosy 及其他應用程式中手把鍵盤的大小</string>
+    <string name="settings_interface_keyboard_size_comfort">舒適</string>
+    <string name="settings_interface_keyboard_size_half_screen">半螢幕</string>
+    <string name="settings_interface_keyboard_size_full_screen">全螢幕</string>
     <string name="settings_interface_controller_grip_title">控制器握把</string>
     <string name="settings_interface_controller_grip_subtitle">將介面上移，避開握把遮擋的區域</string>
     <string name="settings_interface_home_screen_title">主畫面</string>
@@ -135,8 +203,8 @@
     <string name="settings_navigation_nav_bar_pages_subtitle">選擇並排列導覽列與肩鍵切換的頁面</string>
     <string name="settings_navigation_quick_navigation_title">快速導覽</string>
     <string name="settings_navigation_quick_navigation_subtitle">肩鍵透過導覽列切換頁面。關閉時，肩鍵切換平台與分頁，扳機鍵在字母間跳轉</string>
-    <string name="settings_navigation_nav_bar_auto_hide_title">自動隱藏導覽列</string>
-    <string name="settings_navigation_nav_bar_auto_hide_subtitle">導覽列在數秒後隱藏，由按鍵提示取代其位置。關閉時，導覽列始終顯示</string>
+    <string name="settings_navigation_nav_bar_keep_title">保持顯示導覽列</string>
+    <string name="settings_navigation_nav_bar_keep_subtitle">導覽列固定顯示在其所屬每個頁面的底部。關閉時，切換頁面數秒後導覽列會隱藏</string>
     <string name="settings_navigation_nav_bar_pages_count">%1$d / %2$d</string>
     <string name="settings_nav_ring_modal_title">導覽列頁面</string>
     <string name="settings_nav_ring_modal_subtitle">開啟或關閉頁面並設定順序</string>
@@ -144,6 +212,12 @@
     <string name="settings_nav_ring_hint_reorder">重新排序</string>
     <string name="settings_nav_ring_hint_move">移動</string>
     <string name="settings_nav_ring_hint_cancel">取消</string>
+    <string name="settings_navigation_drawer_pages_title">導覽頁面</string>
+    <string name="settings_navigation_drawer_pages_subtitle">選擇導覽選單與導覽列顯示的頁面</string>
+    <string name="settings_navigation_drawer_pages_count">%1$d / %2$d</string>
+    <string name="settings_drawer_pages_modal_title">導覽頁面</string>
+    <string name="settings_drawer_pages_modal_subtitle">在導覽選單與導覽列中顯示或隱藏頁面</string>
+    <string name="settings_drawer_pages_fixed">永遠顯示</string>
     <string name="settings_shell_header_installers">受管安裝程式</string>
     <string name="settings_installers_add_title">新增儲存庫</string>
     <string name="settings_installers_add_subtitle">貼上 GitHub 儲存庫連結</string>
@@ -182,9 +256,7 @@
     <string name="settings_installers_ime_enable_title">在系統設定中啟用</string>
     <string name="settings_installers_ime_enable_subtitle">Android 要求在系統設定中啟用鍵盤</string>
     <string name="settings_installers_ime_select_title">選擇目前鍵盤</string>
-    <string name="settings_installers_ime_select_subtitle">將它設為輸入鍵盤</string>
     <string name="settings_installers_prereleases_title">包含預先發行版本</string>
-    <string name="settings_installers_prereleases_subtitle">測試版和每夜版最新時也安裝</string>
 
     <string name="settings_navigation_controller_layout_title">控制器按鍵配置</string>
     <string name="settings_navigation_controller_layout_auto">自動</string>
@@ -192,14 +264,16 @@
     <string name="settings_navigation_controller_layout_detected">已偵測：%1$s</string>
     <string name="settings_navigation_controller_layout_undetected">未偵測到控制器</string>
 
+    <string name="settings_navigation_button_icons_title">按鍵圖示</string>
+    <string name="settings_navigation_button_icons_position">位置</string>
+    <string name="settings_navigation_button_icons_letters">字母</string>
+    <string name="settings_navigation_button_icons_shapes">形狀</string>
+
     <string name="settings_navigation_swap_ab_title">交換A／B鍵</string>
-    <string name="settings_navigation_swap_ab_subtitle">交換確認鍵與返回鍵</string>
     <string name="settings_navigation_swap_xy_title">交換X／Y鍵</string>
-    <string name="settings_navigation_swap_xy_subtitle">交換選單鍵與次要動作鍵</string>
     <string name="settings_navigation_swap_start_select_title">交換Start／Select鍵</string>
-    <string name="settings_navigation_swap_start_select_subtitle">交換Start鍵與Select鍵的功能</string>
     <string name="settings_navigation_forget_controller_title">忘記此控制器</string>
-    <string name="settings_navigation_forget_controller_subtitle">讓此控制器恢復預設配置與按鍵交換設定</string>
+    <string name="settings_navigation_forget_controller_subtitle">讓此控制器恢復預設配置、按鍵交換與圖示設定</string>
     <string name="settings_navigation_ignore_controller_touchpad_title">遊戲中忽略觸控板</string>
     <string name="settings_navigation_ignore_controller_touchpad_subtitle">遊戲執行時，控制器觸控板無法點擊啟動器</string>
 
@@ -213,21 +287,52 @@
     <string name="settings_navigation_menu_wrap_auto">自動</string>
 
     <string name="settings_navigation_select_l_combo_title">Select + L</string>
-    <string name="settings_navigation_select_l_combo_subtitle">按住Select再按L1</string>
     <string name="settings_navigation_select_r_combo_title">Select + R</string>
-    <string name="settings_navigation_select_r_combo_subtitle">按住Select再按R1</string>
     <string name="settings_navigation_combo_quick_menu">快速選單</string>
     <string name="settings_navigation_combo_quick_settings">快速設定</string>
     <string name="settings_navigation_combo_none">無</string>
+    <string name="settings_navigation_game_buttons_title">控制器按鍵</string>
+    <string name="settings_navigation_game_buttons_subtitle">選擇每個按鍵對清單中的遊戲執行的操作</string>
+    <string name="game_buttons_slot_a">A</string>
+    <string name="game_buttons_slot_x">X</string>
+    <string name="game_buttons_slot_y">Y</string>
+    <string name="game_buttons_slot_select">Select</string>
+    <string name="game_buttons_slot_start">Start</string>
+    <string name="game_buttons_slot_b">B</string>
+    <string name="game_buttons_slot_cross">叉</string>
+    <string name="game_buttons_slot_circle">圓圈</string>
+    <string name="game_buttons_slot_square">方塊</string>
+    <string name="game_buttons_slot_triangle">三角</string>
+    <string name="game_buttons_gesture_press">按下</string>
+    <string name="game_buttons_gesture_hold">長按</string>
+    <string name="game_buttons_picker_title_press">按下 %1$s</string>
+    <string name="game_buttons_picker_title_hold">長按 %1$s</string>
+    <string name="game_buttons_picker_refused_a_press">此按鍵必須執行操作</string>
+    <string name="game_buttons_picker_refused_options">選項至少需要一個按鍵</string>
+    <string name="game_buttons_action_play">開始遊戲</string>
+    <string name="game_buttons_action_details">詳細資料</string>
+    <string name="game_buttons_action_options">選項</string>
+    <string name="game_buttons_action_favorite">我的最愛</string>
+    <string name="game_buttons_action_unfavorite">取消最愛</string>
+    <string name="game_buttons_action_add_to_collection">加入收藏集</string>
+    <string name="game_buttons_action_filter">篩選</string>
+    <string name="game_buttons_action_view_settings">檢視設定</string>
+    <string name="game_buttons_action_nothing">無</string>
+    <string name="game_buttons_scope_filter">僅限遊戲庫和開啟的收藏集內</string>
+    <string name="game_buttons_scope_view_settings">僅限主畫面、遊戲庫和收藏集</string>
+    <string name="game_buttons_same_as_everywhere">與全域相同</string>
+    <string name="game_buttons_view_title_home">主畫面按鍵</string>
+    <string name="game_buttons_view_title_library">遊戲庫按鍵</string>
+    <string name="game_buttons_view_title_collections">收藏集按鍵</string>
+    <string name="game_buttons_panel_row">按鍵</string>
+    <string name="game_buttons_editor_card">按鍵</string>
+    <string name="game_buttons_collections_panel_title">收藏集設定</string>
     <string name="settings_navigation_select_swap_title">交換螢幕</string>
-    <string name="settings_navigation_select_swap_subtitle">選擇按下還是長按 Select 來交換螢幕</string>
     <string name="settings_navigation_select_swap_hold">長按 Select</string>
     <string name="settings_navigation_select_swap_tap">按下 Select</string>
     <string name="settings_navigation_section_shortcuts">快捷鍵</string>
     <string name="settings_navigation_open_navigation_title">開啟導覽</string>
-    <string name="settings_navigation_open_navigation_subtitle">用來開啟導覽抽屜的按鍵</string>
     <string name="settings_navigation_open_quick_panel_title">開啟快速面板</string>
-    <string name="settings_navigation_open_quick_panel_subtitle">用來開啟快速設定的按鍵。長按返回也能開啟</string>
     <string name="settings_navigation_shortcut_unassigned">未指派</string>
     <string name="settings_navigation_shortcut_capture_title">指派按鍵</string>
     <string name="settings_navigation_shortcut_capture_prompt">請按下一個按鍵</string>
@@ -235,8 +340,8 @@
     <string name="settings_navigation_shortcut_capture_reserved">%1$s 用於選單導覽，無法指派</string>
     <string name="settings_navigation_shortcut_capture_hint_cancel">取消</string>
     <string name="settings_navigation_section_system_buttons">全域快速鍵</string>
-    <string name="settings_navigation_system_hotkeys_title">主畫面與返回組合鍵</string>
-    <string name="settings_navigation_system_hotkeys_subtitle">在其他應用程式開啟時用作主畫面和返回的控制器組合鍵</string>
+    <string name="settings_navigation_system_hotkeys_title">系統組合鍵</string>
+    <string name="settings_navigation_system_hotkeys_subtitle">用於主畫面、返回和截圖的控制器組合鍵。主畫面和返回在其他應用程式開啟時生效</string>
     <string name="settings_navigation_home_button_in_games_title">長按主畫面鍵開啟遊戲切換器</string>
     <string name="settings_navigation_home_button_in_games_subtitle">在 Argosy 啟動的遊戲中長按裝置的主畫面鍵可開啟遊戲切換器。關閉後主畫面鍵交還給裝置。需要 root</string>
     <string name="settings_navigation_system_hotkeys_access_title">無障礙服務</string>
@@ -247,6 +352,8 @@
     <string name="settings_navigation_system_home_subtitle">同時按住 2 秒。按一下 Guide 鍵也會回到主畫面</string>
     <string name="settings_navigation_system_back_title">返回</string>
     <string name="settings_navigation_system_back_subtitle">先按住前面的按鍵，再按最後一個。遊戲中按住組合鍵 3 秒會改為開啟快速面板</string>
+    <string name="settings_navigation_system_screenshot_title">截圖</string>
+    <string name="settings_navigation_system_screenshot_subtitle">先按住前面的按鍵，再按最後一個。在任何應用程式中都可用</string>
     <string name="settings_navigation_system_combo_capture_prompt">依序按住 2 或 3 個按鍵...</string>
 
     <string name="settings_displays_section_screen_safety">螢幕保護</string>
@@ -263,7 +370,6 @@
     <string name="settings_displays_lid_sleep_subtitle">若闔蓋後按鍵將裝置喚醒，則讓其重新休眠</string>
 
     <string name="settings_displays_dual_screen_title">啟用雙螢幕模式</string>
-    <string name="settings_displays_dual_screen_subtitle">將第二螢幕作為隨附螢幕使用</string>
     <string name="settings_displays_dual_screen_subtitle_unsupported">此系統不允許在第二螢幕上執行隨附應用程式，請關閉再重新開啟以重試</string>
 
     <string name="settings_displays_display_roles_title">操作螢幕</string>
@@ -325,7 +431,6 @@
     <string name="settings_interface_section_recaps">回顧</string>
     <string name="settings_presentation_layout_title">版面</string>
     <string name="settings_presentation_layout_cinematic">影院</string>
-    <string name="settings_presentation_layout_journal">日誌</string>
     <string name="settings_presentation_layout_logo">僅標誌</string>
     <string name="settings_presentation_section_background">背景</string>
     <string name="settings_presentation_section_artwork">封面圖</string>
@@ -364,7 +469,6 @@
     <string name="settings_screens_role_off">關閉</string>
     <string name="settings_screens_role_off_detail">Argosy 不在此螢幕顯示任何內容</string>
     <string name="settings_displays_ambient_led_title">LED控制</string>
-    <string name="settings_displays_ambient_led_subtitle">搖桿LED色彩與效果</string>
 
     <string name="settings_grip_mode_title">模式</string>
     <string name="settings_grip_mode_off">關閉</string>
@@ -386,32 +490,33 @@
     <string name="settings_home_screen_section_video">動態桌布</string>
     <string name="settings_home_screen_section_content">內容</string>
     <string name="settings_interface_status_clock_title">時鐘</string>
-    <string name="settings_interface_status_clock_subtitle">在狀態列顯示目前時間</string>
     <string name="settings_interface_status_battery_title">電量</string>
-    <string name="settings_interface_status_battery_subtitle">在狀態列顯示電池電量</string>
     <string name="settings_interface_status_network_title">網路</string>
-    <string name="settings_interface_status_network_subtitle">在狀態列顯示目前連線</string>
+    <string name="settings_interface_compact_status_bar_title">精簡狀態列</string>
+    <string name="settings_interface_compact_status_bar_subtitle">狀態列僅顯示圖示和時鐘</string>
     <string name="settings_interface_pre_launch_recaps_title">啟動前回顧</string>
-    <string name="settings_interface_pre_launch_recaps_subtitle">啟動一週未玩的 RetroAchievements 遊戲前，顯示上次停在哪裡</string>
+    <string name="settings_interface_pre_launch_recaps_subtitle">啟動一週未玩的 RetroAchievements 或 Steam 遊戲前，顯示上次停在哪裡</string>
     <string name="settings_interface_monthly_recap_title">每月回顧</string>
     <string name="settings_interface_monthly_recap_subtitle">每月初在主頁顯示上個月的遊玩總結</string>
     <string name="settings_interface_section_notifications">通知</string>
     <string name="settings_interface_notifications_title">通知</string>
     <string name="settings_interface_notifications_subtitle">在啟動器中和遊戲上方顯示 Argosy 通知。電量通知仍會顯示</string>
     <string name="settings_interface_notify_downloads_finished_title">下載完成</string>
-    <string name="settings_interface_notify_downloads_finished_subtitle">下載完成時顯示通知</string>
     <string name="settings_interface_notify_battery_title">電量</string>
     <string name="settings_interface_notify_battery_subtitle" formatted="false">在 15% 和 5% 時提醒。內建遊戲在 5% 時仍會存檔</string>
     <string name="settings_interface_notify_charging_title">充電</string>
     <string name="settings_interface_notify_charging_subtitle">遊戲中插上或拔下充電器時顯示通知</string>
     <string name="settings_interface_notify_controllers_title">控制器</string>
     <string name="settings_interface_notify_controllers_subtitle">控制器連接、中斷或電量不足時顯示通知</string>
+    <string name="settings_interface_notice_corner_title">通知位置</string>
+    <string name="settings_interface_notice_corner_top_start">左上</string>
+    <string name="settings_interface_notice_corner_top_end">右上</string>
+    <string name="settings_interface_notice_corner_bottom_start">左下</string>
+    <string name="settings_interface_notice_corner_bottom_end">右下</string>
 
     <string name="settings_home_screen_background_title">背景</string>
-    <string name="settings_home_screen_background_subtitle">遊戲美術圖或背景圖案</string>
     <string name="settings_home_screen_background_mode_game_art">遊戲美術圖</string>
     <string name="settings_home_screen_background_mode_pattern">圖案</string>
-
     <string name="settings_home_screen_game_artwork_title">遊戲美術圖</string>
     <string name="settings_home_screen_game_artwork_subtitle">使用遊戲封面作為背景</string>
     <string name="settings_home_screen_custom_image_title">自訂圖片</string>
@@ -423,21 +528,27 @@
     <string name="settings_home_screen_opacity_title">不透明度</string>
 
     <string name="settings_home_screen_video_wallpaper_title">顯示動態桌布</string>
-    <string name="settings_home_screen_video_wallpaper_subtitle">在主畫面播放動態背景</string>
     <string name="settings_home_screen_video_delay_title">播放前延遲</string>
     <string name="settings_home_screen_video_delay_instant">立即</string>
     <plurals name="settings_home_screen_video_delay_seconds">
         <item quantity="other">%d秒</item>
     </plurals>
     <string name="settings_home_screen_video_muted_title">靜音播放</string>
-    <string name="settings_home_screen_video_muted_subtitle">將影片靜音</string>
+    <string name="settings_home_screen_video_style_title">影片樣式</string>
+    <string name="settings_home_screen_video_style_full_screen">全螢幕</string>
+    <string name="settings_home_screen_video_style_behind_menu">選單後方</string>
+    <string name="settings_home_screen_video_dim_title">影片調暗</string>
+    <string name="settings_home_screen_video_dim_light">輕度</string>
+    <string name="settings_home_screen_video_dim_medium">中度</string>
+    <string name="settings_home_screen_video_dim_strong">重度</string>
 
     <string name="settings_home_screen_installed_only_title">僅限已安裝的遊戲</string>
     <string name="settings_home_screen_box_art_title">封面圖</string>
     <string name="settings_home_screen_box_art_subtitle">為有 3D 盒裝圖的遊戲顯示 3D 盒裝</string>
+    <string name="settings_home_screen_edit_home_title">編輯主畫面</string>
+    <string name="settings_home_screen_edit_home_subtitle">直接在主畫面上編輯格線形狀、頁面和圖塊</string>
     <string name="settings_home_screen_box_art_option_2d">2D 封面</string>
     <string name="settings_home_screen_box_art_option_3d">3D 盒裝</string>
-    <string name="settings_home_screen_installed_only_subtitle">主畫面僅顯示已下載的遊戲</string>
     <string name="settings_home_screen_recent_new_games_title">最近中的新遊戲</string>
     <string name="settings_home_screen_recent_new_games_subtitle">過去一天內加入且尚未遊玩的遊戲</string>
     <string name="settings_home_screen_recent_new_games_none">無</string>
@@ -447,7 +558,6 @@
     </plurals>
 
     <string name="settings_home_screen_new_badge_title">「新」徽章</string>
-    <string name="settings_home_screen_new_badge_subtitle">主頁卡片上「新」徽章的位置，或將其隱藏</string>
     <string name="settings_home_screen_new_badge_option_right">右側</string>
     <string name="settings_home_screen_new_badge_option_left">左側</string>
     <string name="settings_home_screen_new_badge_option_hidden">隱藏</string>
@@ -456,15 +566,12 @@
     <string name="settings_saves_section_manage">管理</string>
 
     <string name="settings_saves_save_sync_title">存檔同步</string>
-    <string name="settings_saves_save_sync_subtitle">與伺服器同步遊戲存檔</string>
     <string name="settings_saves_save_sync_locked_value">無法使用</string>
     <string name="settings_saves_save_sync_locked_subtitle">需要RomM伺服器</string>
 
     <string name="settings_saves_secure_saves_title">安全存檔</string>
     <string name="settings_saves_secure_saves_subtitle_on">Argosy會管理並強制執行存檔規則</string>
     <string name="settings_saves_secure_saves_subtitle_off">Argosy會嘗試同步由啟動器以外管理的存檔</string>
-    <string name="settings_saves_secure_saves_locked_value">無法使用</string>
-    <string name="settings_saves_secure_saves_locked_subtitle">需要RomM伺服器</string>
 
     <string name="settings_saves_cache_limit_title">本機存檔快取</string>
     <plurals name="settings_saves_cache_limit_value">
@@ -507,7 +614,6 @@
     <string name="settings_sync_cache_box_art_title">快取3D封面</string>
     <string name="settings_sync_cache_box_art_subtitle">下載封底與書背掃描圖，用於3D封面顯示</string>
     <string name="settings_sync_upload_screenshots_title">上傳螢幕截圖</string>
-    <string name="settings_sync_upload_screenshots_subtitle">將遊玩時拍攝的螢幕截圖傳送至RomM</string>
     <string name="settings_sync_upload_screenshots_subtitle_unsupported">需要RomM 5.0以上版本</string>
 
     <string name="settings_sync_image_cache_title">圖片快取位置</string>
@@ -530,7 +636,6 @@
     <string name="settings_ra_section_account">帳號</string>
     <string name="settings_ra_logout_title">登出</string>
     <string name="settings_ra_logout_title_busy">登出中&#8230;</string>
-    <string name="settings_ra_logout_subtitle">登出RetroAchievements</string>
     <string name="settings_ra_web_api_key_title">Web API 金鑰（選用）</string>
     <string name="settings_ra_web_api_key_subtitle">可在 RetroAchievements 控制台的 Keys 區段找到。讓回顧更快、更豐富，並顯示成就留言。</string>
     <string name="settings_ra_web_api_key_value_not_set">未設定</string>
@@ -570,7 +675,6 @@
 
     <string name="settings_ra_intro_subtitle">遊玩經典遊戲的同時解鎖成就</string>
     <string name="settings_ra_login_row_title">登入</string>
-    <string name="settings_ra_login_row_subtitle">使用您的RetroAchievements帳號登入</string>
 
     <string name="settings_ra_section_offline_proxy">離線代理</string>
     <string name="settings_ra_proxy_title">RetroAchievements代理伺服器</string>
@@ -582,9 +686,7 @@
     <string name="settings_ra_login_password_label">密碼</string>
     <string name="settings_ra_login_submit_title">登入</string>
     <string name="settings_ra_login_submit_title_busy">登入中&#8230;</string>
-    <string name="settings_ra_login_submit_subtitle">登入RetroAchievements</string>
     <string name="settings_ra_login_cancel_title">取消</string>
-    <string name="settings_ra_login_cancel_subtitle">返回RetroAchievements設定</string>
 
     <string name="settings_bios_path_title">BIOS目錄</string>
     <string name="settings_bios_path_internal">內部儲存空間（預設）</string>
@@ -592,9 +694,27 @@
     <string name="settings_bios_section_platforms">平台</string>
     <string name="settings_bios_empty_notice">尚未同步任何BIOS檔案。同步收藏庫即可探索可用的韌體。</string>
     <string name="settings_bios_footer_note">BIOS檔案會從您的RomM伺服器下載並儲存在本機。使用「分發」即可將其複製到各模擬器目錄。</string>
+    <string name="settings_bios_empty_notice_local">請將BIOS檔案放入遊戲資料夾或平台資料夾中名為 bios 的資料夾，然後選擇「在此裝置上尋找BIOS檔案」。</string>
+    <string name="settings_bios_footer_note_local">Argosy會將遊戲資料夾中的BIOS檔案複製給內建模擬器。外部模擬器會從各自的BIOS資料夾讀取韌體。</string>
+    <string name="settings_bios_find_local_title">在此裝置上尋找BIOS檔案</string>
+    <string name="settings_bios_find_local_subtitle">在遊戲資料夾及其平台資料夾的 bios 資料夾中尋找</string>
+    <string name="settings_bios_find_local_searching">正在搜尋遊戲資料夾...</string>
+    <string name="settings_bios_find_local_no_folder">尚未設定遊戲資料夾。請在「設定 > 儲存空間」中選擇一個，然後重新尋找。</string>
+    <string name="settings_bios_find_local_none_added">找不到新的BIOS檔案</string>
+    <plurals name="settings_bios_find_local_added">
+        <item quantity="other">已新增%d個BIOS檔案</item>
+    </plurals>
+    <plurals name="settings_bios_find_local_wrong_version">
+        <item quantity="other">%1$d個檔案的版本與內建模擬器讀取的版本不同：%2$s</item>
+    </plurals>
+    <string name="settings_bios_firmware_from_device">來自此裝置</string>
 
     <string name="settings_bios_firmware_downloaded">已下載</string>
     <string name="settings_bios_firmware_downloading">下載中&#8230;</string>
+    <string name="settings_bios_firmware_removed">已移除</string>
+    <string name="settings_bios_prune_confirm_title">從此裝置移除？</string>
+    <string name="settings_bios_prune_confirm_message">%1$s 將從此裝置刪除，批次下載 BIOS 檔案時會略過它。再次選取即可下載。已提供給模擬器的副本保持不變。</string>
+    <string name="settings_bios_prune_confirm_action">移除</string>
 
     <string name="settings_bios_summary_title">BIOS狀態</string>
     <string name="settings_bios_summary_empty">找不到BIOS檔案</string>
@@ -621,6 +741,8 @@
     <string name="settings_bios_distribute_failure_keys_mismatch">金鑰與此韌體不相符</string>
     <string name="settings_bios_distribute_failure_emulator_missing">模擬器未安裝</string>
     <string name="settings_bios_distribute_failure_install_failed">無法安裝</string>
+    <string name="settings_bios_distribute_pick_firmware_in_emulator">金鑰已安裝。請在模擬器設定中從 BIOS 資料夾選擇韌體 zip</string>
+    <string name="settings_bios_distribute_pick_keys_and_firmware_in_emulator">請在模擬器設定中從 BIOS 資料夾選擇 prod.keys 和韌體 zip</string>
 
     <string name="settings_bios_download_failed_title">部分檔案未下載</string>
     <plurals name="settings_bios_download_failed_message">
@@ -673,20 +795,16 @@
     <string name="settings_about_update_subtitle_current_prerelease">已是最新版本（搶先版）</string>
     <string name="settings_about_update_subtitle_current">已是最新版本</string>
     <string name="settings_about_update_subtitle_on_prerelease">目前執行搶先版</string>
-    <string name="settings_about_update_subtitle_idle">檢查是否有新版本</string>
     <string name="settings_about_update_action_install">安裝</string>
     <string name="settings_about_update_action_check">檢查</string>
     <string name="settings_about_update_action_changelog">更新日誌</string>
     <string name="settings_about_changelog_preview_title">新功能 - %1$s</string>
 
     <string name="settings_about_beta_updates_title">搶先版更新</string>
-    <string name="settings_about_beta_updates_subtitle_on">正在接收搶先版</string>
-    <string name="settings_about_beta_updates_subtitle_off">僅接收穩定版</string>
 
     <string name="settings_about_export_title">匯出設定</string>
     <string name="settings_about_export_subtitle">將您的外觀與導覽設定寫入%1$s，不包含帳號、伺服器或同步狀態。</string>
     <string name="settings_about_import_title">匯入設定</string>
-    <string name="settings_about_import_subtitle">從備份檔案套用設定</string>
 
     <string name="settings_about_systemize_title">防止高負載模擬器當機</string>
     <string name="settings_about_systemize_subtitle">當高負載模擬器占用大部分記憶體時，Argosy可能會被強制關閉。這會將Argosy設為系統應用程式，使其不再被關閉。需要root權限。</string>
@@ -694,11 +812,9 @@
     <string name="settings_about_unsystemize_subtitle">讓Argosy重新成為一般應用程式，以便解除安裝。遊戲、存檔和設定都會保留。需要root權限並重新啟動。</string>
     <string name="settings_about_system_image_subtitle">此裝置的Android已將Argosy內建為系統應用程式，因此在高負載模擬器下也會持續執行。</string>
     <string name="settings_about_restart_title">重新啟動Argosy</string>
-    <string name="settings_about_restart_subtitle">關閉並重新開啟啟動器</string>
 
     <string name="settings_about_file_logging_title">檔案記錄</string>
     <string name="settings_about_file_logging_enable_title">啟用檔案記錄</string>
-    <string name="settings_about_file_logging_enable_subtitle">將記錄寫入檔案以供偵錯</string>
     <string name="settings_about_log_path_internal">內部儲存空間</string>
     <string name="settings_about_log_path_sd_card">SD卡／%1$s</string>
     <string name="settings_about_log_level_title">記錄層級</string>
@@ -707,8 +823,6 @@
     <string name="settings_about_log_level_warn">警告</string>
     <string name="settings_about_log_level_error">錯誤</string>
     <string name="settings_about_save_debug_title">存檔偵錯記錄</string>
-    <string name="settings_about_save_debug_subtitle_on">已記錄詳細的存檔操作</string>
-    <string name="settings_about_save_debug_subtitle_off">記錄存檔同步、快取與頻道事件</string>
 
     <string name="settings_about_version_romm_value">v%1$s</string>
     <string name="settings_about_licenses_label">授權</string>
@@ -717,7 +831,7 @@
     <string name="settings_backdrop_section_layers">圖層</string>
 
     <string name="settings_backdrop_enabled_title">介面背景</string>
-    <string name="settings_backdrop_enabled_subtitle">選單與隨附螢幕背後的重複圖案</string>
+    <string name="settings_backdrop_enabled_subtitle">顯示在選單與隨附螢幕背後</string>
 
     <string name="settings_backdrop_preset_title">圖案</string>
     <string name="settings_backdrop_preset_dots">圓點</string>
@@ -725,6 +839,7 @@
     <string name="settings_backdrop_preset_hex">六邊形</string>
     <string name="settings_backdrop_preset_icon_grid">圖示格線</string>
     <string name="settings_backdrop_preset_platforms">平台</string>
+    <string name="settings_backdrop_preset_cover_glow">封面光暈</string>
 
     <string name="settings_backdrop_density_title">密度</string>
     <string name="settings_backdrop_scatter_title">散佈</string>
@@ -751,7 +866,6 @@
     <string name="settings_backdrop_direction_title">方向</string>
     <string name="settings_backdrop_direction_value">%1$d&#176;</string>
     <string name="settings_backdrop_reshuffle_title">重新隨機排列</string>
-    <string name="settings_backdrop_reshuffle_subtitle">重新產生圖案的隨機擾動</string>
 
     <string name="settings_fonts_section_display">標題字型</string>
     <string name="settings_fonts_section_body">內文字型</string>
@@ -762,13 +876,11 @@
     <string name="settings_fonts_slot_default">預設</string>
     <string name="settings_fonts_display_scale_title">標題字型縮放</string>
     <string name="settings_fonts_display_revert_title">還原為預設值</string>
-    <string name="settings_fonts_display_revert_subtitle">移除匯入的標題字型</string>
 
     <string name="settings_fonts_body_slot_title">內文字型</string>
     <string name="settings_fonts_body_slot_subtitle">所有其他介面文字</string>
     <string name="settings_fonts_body_scale_title">內文字型縮放</string>
     <string name="settings_fonts_body_revert_title">還原為預設值</string>
-    <string name="settings_fonts_body_revert_subtitle">移除匯入的內文字型</string>
 
     <string name="settings_fonts_guideline_formats">僅支援TTF與OTF檔案，匯入時會驗證字型。</string>
     <string name="settings_fonts_guideline_legibility">建議選擇在電視觀看距離仍清晰易讀的字體。</string>
@@ -784,7 +896,6 @@
     <string name="settings_music_section_storage">儲存空間</string>
 
     <string name="settings_music_toggle_title">背景音樂</string>
-    <string name="settings_music_toggle_subtitle">使用啟動器時播放音樂</string>
     <string name="settings_music_volume_title">音量</string>
     <string name="settings_music_game_volume_title">遊戲中的音樂音量</string>
 
@@ -801,7 +912,6 @@
     <string name="settings_music_location_title">音樂位置</string>
 
     <string name="settings_music_shuffle_title">隨機播放</string>
-    <string name="settings_music_shuffle_subtitle">以隨機順序播放</string>
     <string name="settings_music_game_themes_title">遊戲主題曲</string>
     <string name="settings_music_game_themes_subtitle">在遊戲詳細資料頁播放該遊戲的標題主題曲</string>
 
@@ -809,7 +919,6 @@
     <string name="settings_sounds_section_customize">自訂</string>
 
     <string name="settings_sounds_toggle_title">介面音效</string>
-    <string name="settings_sounds_toggle_subtitle">導覽與選取時播放音效</string>
     <string name="settings_sounds_volume_title">音量</string>
 
     <string name="settings_sounds_type_silent">靜音</string>
@@ -836,19 +945,14 @@
     <string name="settings_led_section_reactive_screen">螢幕感應</string>
 
     <string name="settings_led_enable_title">啟用LED</string>
-    <string name="settings_led_enable_subtitle">搖桿燈光的主開關</string>
     <string name="settings_led_brightness_title">亮度</string>
 
     <string name="settings_led_custom_color_title">自訂預設色彩</string>
-    <string name="settings_led_custom_color_subtitle_on">使用自訂色相</string>
-    <string name="settings_led_custom_color_subtitle_off">使用強調色</string>
     <string name="settings_led_custom_color_hue_title">預設色彩色相</string>
 
     <string name="settings_led_achievement_flash_title">成就閃光</string>
-    <string name="settings_led_achievement_flash_subtitle">解鎖成就時搖桿會閃爍</string>
 
     <string name="settings_led_cover_art_title">封面色彩</string>
-    <string name="settings_led_cover_art_subtitle">LED會配合遊戲封面的漸層色彩</string>
     <string name="settings_led_transition_title">轉換速度</string>
     <string name="settings_led_transition_instant">立即</string>
     <string name="settings_led_transition_100ms">100ms</string>
@@ -863,7 +967,6 @@
     <string name="settings_led_audio_colors_subtitle">強度會在不同色帶間變化</string>
 
     <string name="settings_led_screen_colors_title">螢幕色彩</string>
-    <string name="settings_led_screen_colors_subtitle">LED會配合遊戲畫面內容</string>
     <string name="settings_led_screen_colors_subtitle_locked">需要螢幕擷取權限</string>
     <string name="settings_led_color_mode_title">色彩選取方式</string>
     <string name="settings_led_color_mode_dominant">主要色彩</string>
@@ -958,7 +1061,7 @@
     <string name="settings_storage_local_only_tab_empty_message">這裡沒有僅存於本機的遊戲。</string>
 
     <plurals name="settings_storage_games_totals_count">
-        <item quantity="other">已下載%d個</item>
+        <item quantity="other">本裝置上有%d個遊戲</item>
     </plurals>
     <string name="settings_storage_games_totals_used">已使用%1$s</string>
 
@@ -968,11 +1071,11 @@
 
     <string name="settings_storage_games_empty_computing_title">正在計算儲存空間用量&#8230;</string>
     <string name="settings_storage_games_empty_computing_message">掃描完成後，這裡會顯示各平台的遊戲大小。</string>
-    <string name="settings_storage_games_empty_title">沒有已下載的遊戲</string>
-    <string name="settings_storage_games_empty_message">從收藏庫下載遊戲後，這裡會顯示各平台的用量。</string>
+    <string name="settings_storage_games_empty_title">本裝置上沒有遊戲</string>
+    <string name="settings_storage_games_empty_message">本裝置上的遊戲及各平台的用量會顯示在這裡。</string>
 
     <plurals name="settings_storage_games_platform_count">
-        <item quantity="other">已下載%d個</item>
+        <item quantity="other">%d個遊戲</item>
     </plurals>
 
     <string name="settings_storage_media_artwork_title">美術圖片快取</string>
@@ -1015,8 +1118,8 @@
     <string name="settings_storage_media_location_unavailable">無法使用</string>
 
     <string name="settings_storage_platform_games_loading">載入中&#8230;</string>
-    <string name="settings_storage_platform_games_empty_title">沒有已下載的遊戲</string>
-    <string name="settings_storage_platform_games_empty_message">%1$s已下載的遊戲會依類別顯示於此。</string>
+    <string name="settings_storage_platform_games_empty_title">本裝置上沒有遊戲</string>
+    <string name="settings_storage_platform_games_empty_message">本裝置上的%1$s遊戲會依類別顯示於此。</string>
     <string name="settings_storage_platform_games_tab_empty_message">此處沒有儲存%1$s遊戲。</string>
     <plurals name="settings_storage_platform_games_summary">
         <item quantity="other">%1$d 款遊戲，%2$s</item>
@@ -1174,7 +1277,6 @@
     <string name="settings_steam_sync_error">錯誤：%1$s</string>
 
     <string name="settings_steam_add_manual_title">依App ID新增</string>
-    <string name="settings_steam_add_manual_subtitle">依Steam遊戲的App ID新增遊戲</string>
 
     <string name="settings_steam_gamenative_library_title">GameNative收藏庫</string>
     <string name="settings_steam_gamenative_library_folders">資料夾</string>
@@ -1196,7 +1298,6 @@
     <string name="settings_steam_storage_note_title">授予儲存空間權限</string>
     <string name="settings_steam_storage_note_subtitle">Steam整合功能需要此權限</string>
     <string name="settings_steam_disconnect_title">中斷連線</string>
-    <string name="settings_steam_disconnect_subtitle">登出Steam</string>
     <string name="settings_steam_reset_library_title">重設Steam收藏庫</string>
     <string name="settings_steam_reset_library_subtitle">移除所有已同步的Steam遊戲</string>
 
@@ -1232,27 +1333,16 @@
 
     <string name="settings_social_account_handle">\@%1$s</string>
     <string name="settings_social_edit_avatar_title">編輯大頭貼塗鴉</string>
-    <string name="settings_social_edit_avatar_subtitle">繪製自訂大頭貼</string>
     <string name="settings_social_use_doodle_title">使用塗鴉大頭貼</string>
-    <string name="settings_social_use_doodle_subtitle_on">顯示您的塗鴉</string>
-    <string name="settings_social_use_doodle_subtitle_off">顯示您的姓名縮寫</string>
 
     <string name="settings_social_online_status_title">上線狀態</string>
-    <string name="settings_social_online_status_subtitle_on">對好友顯示為上線</string>
-    <string name="settings_social_online_status_subtitle_off">對好友顯示為離線</string>
     <string name="settings_social_now_playing_title">顯示目前遊玩內容</string>
     <string name="settings_social_now_playing_subtitle_locked">請先啟用上線狀態</string>
-    <string name="settings_social_now_playing_subtitle_on">分享您正在遊玩的遊戲</string>
-    <string name="settings_social_now_playing_subtitle_off">對好友隱藏遊戲活動</string>
 
     <string name="settings_social_notify_online_title">好友上線</string>
     <string name="settings_social_notify_online_subtitle_locked">請先啟用上線狀態</string>
-    <string name="settings_social_notify_online_subtitle_on">好友上線時顯示通知</string>
-    <string name="settings_social_notify_online_subtitle_off">通知已停用</string>
     <string name="settings_social_notify_playing_title">好友開始遊玩</string>
     <string name="settings_social_notify_playing_subtitle_locked">請先啟用上線狀態</string>
-    <string name="settings_social_notify_playing_subtitle_on">好友開始遊玩時顯示通知</string>
-    <string name="settings_social_notify_playing_subtitle_off">通知已停用</string>
     <string name="settings_social_suppress_title">遊玩時靜音通知</string>
     <string name="settings_social_suppress_subtitle_locked">請先啟用上線狀態</string>
     <string name="settings_social_suppress_subtitle_on">遊玩期間隱藏好友通知</string>
@@ -1262,7 +1352,6 @@
     <string name="settings_social_quaypass_subtitle_off">關閉</string>
 
     <string name="settings_social_unlink_title">取消連結帳號</string>
-    <string name="settings_social_unlink_subtitle">中斷社群功能連結</string>
 
     <string name="settings_social_not_linked_title">登入以啟用社群功能</string>
     <string name="settings_social_not_linked_message">與好友互動、分享合輯，並查看其他人正在遊玩的內容。</string>
@@ -1308,7 +1397,6 @@
     <string name="settings_jellyfin_sync_reading">正在讀取您的媒體庫</string>
     <string name="settings_jellyfin_sync_signed_out">登入即可匯入您的電影與影集</string>
     <string name="settings_jellyfin_sync_last">上次：%1$s</string>
-    <string name="settings_jellyfin_sync_subtitle">讓您的電影、影集與集數與伺服器保持一致</string>
 
     <string name="settings_jellyfin_streaming_title">串流畫質</string>
     <string name="settings_jellyfin_streaming_subtitle_auto">以原始畫質播放所有作品，不會占用伺服器資源</string>
@@ -1328,8 +1416,6 @@
     <string name="settings_jellyfin_burn_in_subtitle_off">新的播放預設關閉圖片字幕軌。可在字幕選擇器中針對單一作品開啟</string>
 
     <string name="settings_jellyfin_confirm_exit_title">離開播放器前提示</string>
-    <string name="settings_jellyfin_confirm_exit_subtitle_on">關閉播放器前會先要求確認</string>
-    <string name="settings_jellyfin_confirm_exit_subtitle_off">關閉播放器會立即離開</string>
 
     <string name="settings_jellyfin_download_quality_title">下載畫質</string>
     <string name="settings_jellyfin_download_subtitle_original">依伺服器上的原始檔案下載</string>
@@ -1354,7 +1440,6 @@
     <string name="settings_romm_sign_out_title">登出</string>
     <string name="settings_romm_sign_out_title_busy">登出中&#8230;</string>
     <string name="settings_romm_sign_out_signed_in_as">以%1$s身分登入</string>
-    <string name="settings_romm_sign_out_subtitle">忘記此RomM帳號</string>
 
     <string name="settings_romm_accounts_title">帳號</string>
     <string name="settings_romm_accounts_empty">沒有已配對的帳號</string>
@@ -1423,25 +1508,9 @@
         <item quantity="other">%d個更新</item>
     </plurals>
     <string name="settings_builtin_core_options_title">核心選項</string>
-    <string name="settings_builtin_core_options_subtitle">各核心的設定與覆寫</string>
 
     <string name="settings_builtin_two_column_title">雙欄選單</string>
-    <string name="settings_builtin_two_column_subtitle_on">遊戲內選單在寬螢幕上使用雙欄配置</string>
-    <string name="settings_builtin_two_column_subtitle_off">遊戲內選單使用單欄配置</string>
 
-    <string name="settings_builtin_section_hud">狀態列</string>
-    <string name="settings_builtin_hud_enabled_title">遊戲內狀態列</string>
-    <string name="settings_builtin_hud_enabled_subtitle_on">在遊戲畫面上顯示小型狀態列</string>
-    <string name="settings_builtin_hud_enabled_subtitle_off">遊玩時不顯示狀態列</string>
-    <string name="settings_builtin_hud_corner_title">狀態列位置</string>
-    <string name="settings_builtin_hud_battery_title">顯示電量</string>
-    <string name="settings_builtin_hud_clock_title">顯示時鐘</string>
-    <string name="settings_builtin_hud_playtime_title">顯示本次遊玩時間</string>
-    <string name="settings_builtin_hud_playtime_subtitle">本次工作階段開始至今的時間</string>
-    <string name="settings_builtin_hud_fps_title">顯示FPS</string>
-    <string name="settings_builtin_hud_fps_subtitle">顯示每秒畫面數；快轉時會隱藏</string>
-    <string name="settings_builtin_hud_last_save_title">顯示最近的即時存檔</string>
-    <string name="settings_builtin_hud_last_save_subtitle">距離上次寫入即時存檔的時間</string>
 
     <string name="settings_builtin_controls_section_controllers">控制器</string>
     <string name="settings_builtin_controls_section_sticks">類比搖桿</string>
@@ -1454,35 +1523,25 @@
     <string name="settings_builtin_controls_percent_value">%1$d%%</string>
 
     <string name="settings_builtin_controls_rumble_title">震動</string>
-    <string name="settings_builtin_controls_rumble_subtitle">啟用控制器震動回饋</string>
     <string name="settings_builtin_controls_motion_title">體感操控</string>
     <string name="settings_builtin_controls_motion_subtitle">允許遊戲讀取裝置的傾斜與旋轉</string>
     <string name="settings_builtin_controls_gyro_sensitivity_title">陀螺儀瞄準靈敏度</string>
-    <string name="settings_builtin_controls_gyro_sensitivity_subtitle">轉動裝置時準星移動的幅度</string>
     <string name="settings_builtin_controls_gyro_invert_x_title">反轉陀螺儀水平瞄準</string>
-    <string name="settings_builtin_controls_gyro_invert_x_subtitle">向左轉動時準星向右移動</string>
     <string name="settings_builtin_controls_gyro_invert_y_title">反轉陀螺儀垂直瞄準</string>
-    <string name="settings_builtin_controls_gyro_invert_y_subtitle">向上傾斜時準星向下移動</string>
     <string name="settings_builtin_controls_order_title">控制器順序</string>
-    <string name="settings_builtin_controls_order_subtitle">在各控制器上按下按鍵以設定玩家順序</string>
     <plurals name="settings_builtin_controls_order_assigned">
         <item quantity="other">已指派%d個控制器</item>
     </plurals>
     <string name="settings_builtin_controls_mapping_title">按鍵對應</string>
-    <string name="settings_builtin_controls_mapping_subtitle">為各控制器重新對應按鍵</string>
     <string name="settings_builtin_controls_controller_type_title">玩家 %1$d 控制器</string>
     <string name="settings_builtin_controls_controller_type_subtitle">遊戲識別到的控制器。下次啟動遊戲時生效。</string>
     <string name="settings_builtin_controls_controller_type_auto">自動（%1$s）</string>
 
     <string name="settings_builtin_controls_analog_as_dpad_title">左搖桿作為方向鍵</string>
-    <string name="settings_builtin_controls_analog_as_dpad_subtitle">將左類比搖桿對應至方向鍵輸入</string>
     <string name="settings_builtin_controls_dpad_as_analog_title">方向鍵作為左搖桿</string>
-    <string name="settings_builtin_controls_dpad_as_analog_subtitle">將方向鍵對應至左類比搖桿輸入</string>
 
     <string name="settings_builtin_controls_hotkeys_title">快捷鍵</string>
-    <string name="settings_builtin_controls_hotkeys_subtitle">設定選單、快轉、倒轉的快捷鍵</string>
     <string name="settings_builtin_controls_limit_hotkeys_title">僅限玩家1使用快捷鍵</string>
-    <string name="settings_builtin_controls_limit_hotkeys_subtitle">只有玩家1的控制器可以觸發快捷鍵</string>
     <string name="settings_builtin_controls_confirm_return_title">返回 Argosy 前確認</string>
     <string name="settings_builtin_controls_confirm_return_subtitle">按 Home 離開遊戲前先詢問</string>
     <string name="settings_builtin_controls_select_as_back_title">Select 視為返回</string>
@@ -1499,32 +1558,24 @@
     <string name="settings_speedrun_start_on_reset_title">重置時開始計時</string>
     <string name="settings_speedrun_start_on_reset_subtitle">重置遊戲會開始新的計時挑戰（關閉時需透過分段快捷鍵手動開始）</string>
     <string name="settings_speedrun_panel_side_title">分段面板顯示於左側</string>
-    <string name="settings_speedrun_panel_side_subtitle">在左側邊緣顯示分段面板（關閉時顯示於右側）</string>
     <string name="settings_speedrun_panel_width_title">分段面板寬度</string>
     <string name="settings_speedrun_panel_width_subtitle">面板文字會自動縮放以符合大小</string>
 
     <string name="settings_touch_enabled_title">未連接控制器時顯示觸控操作</string>
-    <string name="settings_touch_enabled_subtitle">未連接控制器時顯示螢幕疊層</string>
     <string name="settings_touch_current_percent">目前為%1$d%%</string>
     <string name="settings_touch_opacity_landscape_title">橫向不透明度</string>
     <string name="settings_touch_opacity_portrait_title">直向不透明度</string>
     <string name="settings_touch_size_title">按鍵大小</string>
     <string name="settings_touch_haptic_title">觸覺回饋</string>
-    <string name="settings_touch_haptic_subtitle">觸碰時短暫震動</string>
     <string name="settings_touch_fade_title">閒置後淡出</string>
     <string name="settings_touch_fade_subtitle">5秒無輸入後調暗操作按鍵</string>
     <string name="settings_touch_swap_handed_title">交換左右操作</string>
-    <string name="settings_touch_swap_handed_subtitle">水平鏡射版面配置</string>
     <string name="settings_touch_lock_orientation_title">遊戲中鎖定方向</string>
-    <string name="settings_touch_lock_orientation_subtitle">遊玩時不自動旋轉</string>
     <string name="settings_touch_mirror_title">翻轉180&#176;時鏡射操作按鍵</string>
     <string name="settings_touch_mirror_subtitle">手機翻轉時，操作按鍵保持在同一實體側</string>
     <string name="settings_touch_coloured_faces_title">PSX按鍵上色</string>
-    <string name="settings_touch_coloured_faces_subtitle">以標準色彩為&#9651; &#9633; &#9675; &#10005;上色</string>
     <string name="settings_touch_genesis6_title">Genesis六鍵模式</string>
-    <string name="settings_touch_genesis6_subtitle">顯示Genesis／Mega Drive的全部六個按鍵</string>
     <string name="settings_touch_customize_title">自訂版面配置&#8230;</string>
-    <string name="settings_touch_customize_subtitle">依平台拖曳並調整觸控操作大小</string>
 
     <string name="settings_box_art_section_styling">樣式</string>
     <string name="settings_box_art_section_icon">系統圖示</string>
@@ -1637,7 +1688,12 @@
     <string name="settings_emulators_close_on_session_end_subtitle_off">遊戲將繼續在背景執行</string>
     <string name="settings_emulators_close_on_session_end_subtitle_built_in_only">內建遊戲保持開啟。其他模擬器僅在已 root 的裝置上保持開啟。</string>
     <string name="settings_emulators_check_updates_title">檢查更新</string>
-    <string name="settings_emulators_check_updates_subtitle">檢查模擬器更新</string>
+    <string name="settings_emulators_update_list_title">更新模擬器清單</string>
+    <string name="settings_emulators_update_list_checking">正在檢查…</string>
+    <string name="settings_emulators_update_list_updated">已更新</string>
+    <string name="settings_emulators_update_list_unchanged">已是最新</string>
+    <string name="settings_emulators_update_list_failed">無法連線至伺服器</string>
+    <string name="settings_emulators_update_list_needs_newer_app">最新清單需要較新版本的 Argosy</string>
     <plurals name="settings_emulators_check_updates_available">
         <item quantity="other">有%d個可用更新</item>
     </plurals>
@@ -1647,6 +1703,9 @@
         <item quantity="other">%d款遊戲</item>
     </plurals>
     <string name="settings_emulators_platform_no_games">沒有遊戲</string>
+    <string name="settings_emulators_platform_source_device">本裝置</string>
+    <string name="settings_emulators_platform_source_server">來自 RomM</string>
+    <string name="settings_emulators_platform_subtitle_with_source">%1$s - %2$s</string>
     <string name="settings_emulators_platform_unconfigured">尚未設定</string>
     <string name="settings_emulators_platform_update_badge">更新</string>
 
@@ -1666,9 +1725,15 @@
     <string name="settings_platform_core_title">核心</string>
     <string name="settings_platform_core_default">預設</string>
     <string name="settings_platform_core_netplay_tag">Netplay</string>
+    <string name="settings_platform_core_no_save_sync_desc">不同步存檔</string>
     <string name="settings_platform_extension_title">副檔名</string>
     <string name="settings_platform_extension_default">預設</string>
     <string name="settings_platform_display_target_title">顯示目標</string>
+    <string name="settings_platform_performance_profile_title">效能設定檔</string>
+    <string name="settings_platform_performance_profile_inherit">使用預設（%1$s）</string>
+    <string name="settings_platform_performance_profile_none">不變更</string>
+    <string name="settings_platform_performance_profile_stock">原廠</string>
+    <string name="settings_platform_performance_profile_unavailable">此裝置無法使用</string>
     <string name="settings_platform_display_target_default">預設</string>
     <string name="settings_platform_display_target_default_resolved">預設（%1$s）</string>
     <string name="settings_platform_display_target_presentation">展示螢幕</string>
@@ -1677,7 +1742,6 @@
     <string name="settings_platform_legacy_mode_title">舊版模式</string>
     <string name="settings_platform_legacy_mode_subtitle">為Drastic使用file://網址格式</string>
     <string name="settings_platform_launch_args_title">啟動參數</string>
-    <string name="settings_platform_launch_args_subtitle">自訂Argosy啟動此模擬器的方式</string>
     <string name="settings_platform_builtin_video_title">內建影音與效能</string>
     <string name="settings_platform_builtin_video_subtitle">顯示與效能覆寫</string>
     <string name="settings_platform_builtin_controls_title">內建控制</string>
@@ -1685,9 +1749,10 @@
     <string name="settings_platform_builtin_saves_title">內建存檔</string>
     <string name="settings_platform_builtin_saves_subtitle">即時存檔與資料夾覆寫</string>
     <string name="settings_platform_core_options_title">核心選項</string>
-    <string name="settings_platform_core_options_subtitle">此平台各核心的設定</string>
     <string name="settings_platform_emulator_options_title">模擬器選項</string>
     <string name="settings_platform_emulator_options_subtitle">設定檔及其中的值</string>
+    <string name="settings_platform_peanuts_build_folder_title">Peanuts 建置資料夾</string>
+    <string name="settings_platform_peanuts_build_folder_unset">未設定。將在 Switch 遊戲資料夾中尋找建置版本。</string>
 
     <!-- ===== Emulator options submenu ===== -->
     <string name="settings_emulator_options_header">模擬器選項</string>
@@ -1725,7 +1790,6 @@
     <plurals name="settings_emulator_options_other_keys_count">
         <item quantity="other">%d 個鍵</item>
     </plurals>
-    <string name="settings_emulator_options_footer_files">檔案</string>
     <string name="settings_emulator_options_edit_applying">正在套用變更</string>
     <string name="settings_emulator_options_option_blocked">%1$s（%2$s）</string>
     <string name="settings_emulator_options_undo_title">復原變更</string>
@@ -1746,7 +1810,7 @@
     <string name="settings_emulator_options_edit_failed_game_running">此模擬器中有遊戲正在執行。請先關閉遊戲</string>
 
     <string name="settings_platform_stat_total_games">收藏庫中的遊戲</string>
-    <string name="settings_platform_stat_downloaded">已下載</string>
+    <string name="settings_platform_stat_downloaded">本裝置上</string>
     <string name="settings_platform_stat_favorites">最愛</string>
     <string name="settings_platform_stat_play_time">遊玩時間</string>
     <string name="settings_platform_stat_sync">同步</string>
@@ -1779,6 +1843,12 @@
     <string name="settings_platform_rom_path_title">ROM路徑</string>
     <string name="settings_platform_save_path_title">存檔路徑</string>
     <string name="settings_platform_save_path_blocked">Android 封鎖了此資料夾。請選擇 Argosy 可以讀取的存檔資料夾。</string>
+    <string name="settings_platform_save_path_named_title">存檔路徑：%1$s</string>
+    <string name="settings_platform_save_path_extra_title">存檔路徑：%1$s</string>
+    <plurals name="settings_platform_save_path_extra_games">
+        <item quantity="other">%d個遊戲使用</item>
+    </plurals>
+    <string name="settings_platform_save_path_builtin_layout">Argosy 會在你選擇的資料夾內加入 %1$s</string>
     <string name="settings_platform_state_path_title">即時存檔路徑</string>
     <string name="settings_platform_retroarch_config_loaded">來自%1$s</string>
     <string name="settings_platform_retroarch_config_unreadable">無法讀取%1$s，請設定RetroArch使用的資料夾</string>
@@ -1794,14 +1864,18 @@
     <string name="settings_platform_memcard_unselected_subtitle">找到多張記憶卡。請選擇存檔同步要使用的那一張。</string>
 
     <string name="settings_platform_sync_toggle_title">已啟用同步</string>
-    <string name="settings_platform_sync_toggle_subtitle">在收藏庫同步時包含此平台</string>
+    <string name="settings_platform_library_visibility_title">在收藏庫中顯示</string>
+    <string name="settings_platform_library_visibility_subtitle">在首頁和收藏庫中列出此平台的遊戲</string>
+    <string name="settings_platform_stat_source">來源</string>
     <string name="settings_platform_combine_content_title">合併內容</string>
     <string name="settings_platform_combine_content_subtitle">所有遊戲放在同一資料夾，所有更新與DLC放在extcontent</string>
+    <string name="settings_platform_decompress_nsw_title">轉換 NSZ 與 XCZ</string>
+    <string name="settings_platform_decompress_nsw_subtitle">下載內容解壓為 NSP 與 XCI</string>
     <string name="settings_platform_skip_full_sync_title">完整同步時略過</string>
     <string name="settings_platform_skip_full_sync_subtitle">增量同步仍會檢查其變更</string>
     <string name="settings_platform_sync_now_title">立即同步</string>
     <string name="settings_platform_sync_now_busy">同步進行中&#8230;</string>
-    <string name="settings_platform_sync_now_subtitle">將此平台與RomM同步</string>
+    <string name="settings_platform_sync_now_offline">伺服器離線時無法使用</string>
 
     <string name="settings_platform_download_defaults_title">下載預設值</string>
     <string name="settings_platform_download_defaults_subtitle">預先選取的檔案類型</string>
@@ -1821,7 +1895,7 @@
     </plurals>
     <string name="settings_platform_remove_confirm_title">移除本機檔案</string>
     <plurals name="settings_platform_remove_confirm_message">
-        <item quantity="other">要刪除%2$s的%1$d個ROM檔案嗎？遊戲仍會保留在收藏庫中，但需要重新下載才能遊玩。</item>
+        <item quantity="other">要刪除%2$s的%1$d個ROM檔案嗎？遊戲仍會保留在收藏庫中，但需要重新下載才能遊玩。本機收藏庫中的檔案會保留。</item>
     </plurals>
     <string name="settings_platform_remove_confirm_action">刪除</string>
 
@@ -1841,7 +1915,20 @@
     <string name="settings_platform_bios_install_subtitle">將BIOS複製到%1$s</string>
     <string name="settings_platform_bios_install_fallback">模擬器</string>
     <string name="settings_platform_bios_copy_title">複製到&#8230;</string>
-    <string name="settings_platform_bios_copy_subtitle">將BIOS檔案複製到其他資料夾</string>
+    <string name="settings_platform_bios_folder_title">模擬器 BIOS 資料夾</string>
+    <string name="settings_platform_bios_folder_source_custom">自訂</string>
+    <string name="settings_platform_bios_folder_source_retroarch">來自 RetroArch</string>
+    <string name="settings_platform_bios_folder_source_default">預設</string>
+    <string name="settings_platform_bios_folder_type_button">輸入路徑</string>
+    <string name="settings_platform_bios_folder_footer_type">輸入路徑</string>
+    <string name="settings_platform_bios_folder_picker_title">%1$s 的 BIOS 資料夾</string>
+    <string name="settings_platform_bios_folder_editor_title">%1$s 的 BIOS 資料夾</string>
+    <string name="settings_platform_bios_folder_editor_label">資料夾路徑</string>
+    <string name="settings_platform_bios_folder_editor_save">儲存</string>
+    <string name="settings_platform_bios_folder_editor_cancel">取消</string>
+    <string name="settings_platform_bios_folder_editor_error">請輸入以 / 開頭的完整路徑</string>
+    <string name="settings_bios_distribute_failure_open_emulator_once">請先開啟一次此模擬器以建立其資料夾, 然後重試</string>
+    <string name="settings_bios_distribute_failure_folder_needs_root">建立此 BIOS 資料夾需要 root 權限, 請改選一個已存在的資料夾</string>
 
     <string name="settings_gamenative_folders_title">啟動程式同步資料夾</string>
     <string name="settings_gamenative_folders_subtitle">為每個商店指定GameNative匯出安裝項目的資料夾，並為DroidDeck指定其遊戲檔案資料夾。Steam標記僅會將擁有的遊戲標示為已安裝；其他商店則會新增或移除遊戲以符合實際狀況。</string>
@@ -1869,26 +1956,21 @@
     <string name="settings_library_layout_title">版面配置</string>
     <string name="settings_library_layout_grid">格線</string>
     <string name="settings_library_layout_list">清單</string>
-    <string name="settings_library_list_style_title">清單樣式</string>
-    <string name="settings_library_list_style_relaxed">寬鬆</string>
-    <string name="settings_library_list_style_compact">精簡</string>
     <string name="settings_library_box_art_title">封面圖</string>
     <string name="settings_library_box_art_subtitle">為有 3D 盒裝圖的遊戲顯示 3D 盒裝</string>
     <string name="settings_library_box_art_option_2d">2D 封面</string>
     <string name="settings_library_box_art_option_3d">3D 盒裝</string>
     <string name="settings_library_grid_density_title">格線密度</string>
-    <string name="settings_library_grid_density_compact">緊湊</string>
-    <string name="settings_library_grid_density_normal">一般</string>
-    <string name="settings_library_grid_density_spacious">寬鬆</string>
+    <string name="settings_library_grid_density_large">大</string>
+    <string name="settings_library_grid_density_medium">中</string>
+    <string name="settings_library_grid_density_small">小</string>
 
     <string name="settings_library_default_sort_title">預設排序</string>
     <string name="settings_library_default_sort_value_ascending">%1$s ^</string>
     <string name="settings_library_default_sort_value_descending">%1$s v</string>
 
     <string name="settings_library_installed_first_title">已安裝優先</string>
-    <string name="settings_library_installed_first_subtitle">將已下載的遊戲排列在其他遊戲之前</string>
     <string name="settings_library_favorites_first_title">最愛優先</string>
-    <string name="settings_library_favorites_first_subtitle">將您的最愛排列在其他項目之前</string>
 
     <string name="settings_library_default_platform_title">預設平台</string>
     <string name="settings_library_default_source_title">預設篩選條件</string>
@@ -1948,6 +2030,18 @@
     <string name="settings_hotkeys_action_sun_brighter">增強陽光</string>
     <string name="settings_hotkeys_action_sun_dimmer">減弱陽光</string>
     <string name="settings_hotkeys_action_recenter_gyro_aim">陀螺儀瞄準回中</string>
+    <string name="settings_hotkeys_action_next_screen_layout">下一個螢幕配置</string>
+    <string name="settings_platform_section_ds_layout">螢幕配置</string>
+    <string name="settings_platform_ds_layout_upright_title">直向</string>
+    <string name="settings_platform_ds_layout_sideways_title">橫向</string>
+    <string name="settings_ds_screen_layout_top_bottom">上/下</string>
+    <string name="settings_ds_screen_layout_bottom_top">下/上</string>
+    <string name="settings_ds_screen_layout_side_by_side">左右並排</string>
+    <string name="settings_ds_screen_layout_side_by_side_swapped">左右並排（互換）</string>
+    <string name="settings_ds_screen_layout_top_only">僅上螢幕</string>
+    <string name="settings_ds_screen_layout_bottom_only">僅下螢幕</string>
+    <string name="settings_ds_screen_layout_hybrid_top">混合（上螢幕放大）</string>
+    <string name="settings_ds_screen_layout_hybrid_bottom">混合（下螢幕放大）</string>
 
     <string name="settings_input_mapping_title">按鍵對應</string>
     <string name="settings_input_mapping_subtitle">選擇要設定的控制器</string>
@@ -2057,7 +2151,6 @@
     <string name="settings_romm_config_connect_pair_title">配對裝置</string>
     <string name="settings_romm_config_connect_title">連線</string>
     <string name="settings_romm_config_connect_device_subtitle">產生配對用QR Code</string>
-    <string name="settings_romm_config_connect_subtitle">連線至RomM伺服器</string>
     <string name="settings_romm_config_certificate_title">新增憑證</string>
     <string name="settings_romm_config_certificate_subtitle">信任使用私有憑證授權單位的伺服器</string>
     <plurals name="settings_romm_config_certificate_subtitle_count">
@@ -2066,11 +2159,9 @@
     <string name="settings_romm_config_certificate_import_failed">該檔案不是可讀取的憑證。</string>
     <string name="settings_romm_config_error_untrusted_certificate">此裝置不信任伺服器的憑證。新增憑證後即可連線。</string>
     <string name="settings_romm_config_cancel_title">取消</string>
-    <string name="settings_romm_config_cancel_subtitle">返回伺服器設定</string>
     <string name="settings_romm_device_pairing_title">掃描以配對</string>
     <string name="settings_romm_device_pairing_subtitle">使用手機掃描此代碼，然後在RomM中核准此裝置。</string>
     <string name="settings_romm_device_pairing_cancel_title">取消</string>
-    <string name="settings_romm_device_pairing_cancel_subtitle">停止配對</string>
 
     <!-- ===== RomM config form, signed-in address cards ===== -->
 
@@ -2111,17 +2202,13 @@
     <string name="settings_jellyfin_config_server_address_label">伺服器位址</string>
     <string name="settings_jellyfin_config_server_address_placeholder">https://jellyfin.example.com</string>
     <string name="settings_jellyfin_config_save_title">儲存</string>
-    <string name="settings_jellyfin_config_save_subtitle">將此位址用於您的媒體庫</string>
     <string name="settings_jellyfin_config_cancel_title">取消</string>
-    <string name="settings_jellyfin_config_cancel_subtitle">返回Jellyfin設定</string>
 
     <string name="settings_jellyfin_signin_username_label">使用者名稱</string>
     <string name="settings_jellyfin_signin_password_label">密碼</string>
     <string name="settings_jellyfin_signin_submitting_title">登入中&#8230;</string>
     <string name="settings_jellyfin_signin_submit_title">登入</string>
-    <string name="settings_jellyfin_signin_submit_subtitle">將此帳號用於您的媒體庫</string>
     <string name="settings_jellyfin_signin_cancel_title">取消</string>
-    <string name="settings_jellyfin_signin_cancel_subtitle">返回Jellyfin設定</string>
 
     <string name="settings_emulator_picker_title">選擇模擬器</string>
     <string name="settings_emulator_picker_auto_name">自動</string>
@@ -2187,11 +2274,44 @@
     <string name="settings_driver_picker_download_progress">%1$s／%2$s</string>
 
     <string name="settings_shader_picker_title">新增著色器</string>
-    <string name="settings_shader_picker_hint_section">分類</string>
     <string name="settings_shader_picker_hint_add">新增</string>
     <string name="settings_shader_picker_hint_cancel">取消</string>
     <string name="settings_shader_picker_custom_badge">自訂</string>
     <string name="settings_shader_picker_download_badge">下載</string>
+    <string name="settings_shader_picker_failed_badge">失敗</string>
+    <string name="settings_shader_picker_remote_loading">正在載入線上預設</string>
+    <string name="settings_shader_picker_remote_failed">無法取得線上預設</string>
+    <string name="settings_shader_picker_sources_header">你的來源</string>
+    <string name="settings_shader_picker_action_add_github">從 GitHub 新增</string>
+    <string name="settings_shader_picker_action_import_file">匯入檔案</string>
+    <string name="settings_shader_picker_source_loading">載入中</string>
+    <string name="settings_shader_picker_source_failed">無法使用，選取以重試</string>
+    <string name="settings_shader_picker_source_empty">沒有支援的預設</string>
+    <string name="settings_shader_picker_hint_remove_source">移除</string>
+    <string name="settings_shader_picker_importing">匯入中</string>
+    <string name="settings_shader_import_error_missing">匯入失敗。缺少檔案：%1$s</string>
+    <string name="settings_shader_import_error_no_presets">此封存檔沒有 .glslp 或 .slangp 預設</string>
+    <string name="settings_shader_import_error_failed">無法匯入此檔案</string>
+    <string name="settings_shader_import_browser_title">匯入著色器</string>
+    <string name="settings_shader_source_entry_title">從 GitHub 新增</string>
+    <string name="settings_shader_source_entry_field">儲存庫 URL</string>
+    <string name="settings_shader_source_entry_placeholder">github.com/owner/repo</string>
+    <string name="settings_shader_source_entry_message">列出 GitHub 儲存庫中的 .glslp 和 .slangp 預設。加上 /tree/branch/folder 只列出一個分支或資料夾。</string>
+    <string name="settings_shader_source_entry_add">新增</string>
+    <string name="settings_shader_source_entry_cancel">取消</string>
+    <string name="settings_shader_source_error_invalid">請輸入 GitHub 儲存庫 URL，例如 github.com/owner/repo</string>
+    <string name="settings_shader_source_error_builtin">著色器庫已列出此儲存庫</string>
+    <string name="settings_shader_source_remove_title">移除 %1$s？</string>
+    <string name="settings_shader_source_remove_message">從此來源下載的預設會保留安裝。</string>
+    <string name="settings_shader_source_remove_confirm">移除</string>
+    <string name="settings_shader_picker_library_header">著色器庫</string>
+    <string name="settings_shader_picker_built_in_header">內建</string>
+    <plurals name="settings_shader_picker_library_presets">
+        <item quantity="other">%d 個預設</item>
+    </plurals>
+    <plurals name="settings_shader_picker_library_installed">
+        <item quantity="other">已安裝 %d 個</item>
+    </plurals>
 
     <string name="settings_sound_picker_hint_select">選取</string>
     <string name="settings_sound_picker_hint_close">關閉</string>
@@ -2199,12 +2319,73 @@
     <string name="settings_app_picker_title">選擇應用程式 - %1$s</string>
     <string name="settings_app_picker_intro">Argosy未偵測到此平台已安裝任何已知的模擬器。請選擇要用來啟動遊戲的應用程式，之後可透過啟動參數調整Argosy呼叫它的方式。</string>
     <string name="settings_app_picker_empty">找不到可啟動的應用程式。</string>
+    <string name="settings_emulator_picker_installed_custom_label">已安裝 · 自訂</string>
+    <string name="settings_app_picker_create_profile_title">儲存為自訂模擬器</string>
+    <string name="settings_app_picker_create_profile_subtitle">在 %1$s 中建立一個檔案，讓 Argosy 能啟動此應用程式並找到它的存檔</string>
+    <string name="settings_app_picker_profile_saved_subtitle">已儲存到 %1$s</string>
+    <string name="settings_app_picker_profile_created_title">已建立自訂模擬器設定檔</string>
+    <string name="settings_app_picker_profile_exists_title">已載入自訂模擬器設定檔</string>
+    <string name="settings_app_picker_profile_error_title">無法建立自訂設定檔</string>
+    <string name="settings_app_picker_profile_err_create_dir">無法建立資料夾：%1$s</string>
+    <string name="settings_app_picker_profile_err_write_file">無法寫入檔案：%1$s</string>
+    <string name="settings_app_picker_profile_err_builtin_conflict">%1$s 已是內建模擬器</string>
+    <string name="settings_app_picker_profile_err_validation">設定檔驗證失敗：%1$s</string>
+    <string name="settings_custom_emulator_err_unreadable_dir">%1$s：無法讀取資料夾</string>
+    <string name="settings_custom_emulator_err_unreadable_file">%1$s：無法讀取檔案</string>
+    <string name="settings_custom_emulator_err_invalid_json">%1$s：JSON 語法無效</string>
+    <string name="settings_custom_emulator_err_schema_version">%1$s：不支援的 schemaVersion（預期為 %2$s）</string>
+    <string name="settings_custom_emulator_err_structure">%1$s：JSON 結構無效（%2$s）</string>
+    <string name="settings_custom_emulator_err_invalid_id">%1$s：id 必須以 custom- 開頭，且只能使用 a-z、0-9、- 和 _</string>
+    <string name="settings_custom_emulator_err_reserved_id">%1$s：id %2$s 已被內建模擬器使用</string>
+    <string name="settings_custom_emulator_err_duplicate_id">%1$s：id %2$s 已在 %3$s 中定義</string>
+    <string name="settings_custom_emulator_err_file_too_large">%1$s：檔案大於 256 KB</string>
+    <string name="settings_custom_emulator_err_package_pattern">%1$s：套件模式必須以兩段固定名稱開頭（%2$s）</string>
+    <string name="settings_custom_emulator_err_pattern_conflict">%1$s：套件模式與內建模擬器 %2$s 重疊</string>
+    <string name="settings_custom_emulator_err_path">%1$s：資料夾必須位於共用儲存空間或該應用程式自己的 Android/data 資料夾中，且不能含有 ..（%2$s）</string>
+    <string name="settings_custom_emulator_err_handler_builtin">%1$s：此存檔處理方式需要內建模擬器（%2$s）</string>
+    <string name="settings_custom_emulator_err_display_name">%1$s：displayName 遺失或無效</string>
+    <string name="settings_custom_emulator_err_platforms">%1$s：缺少 platforms</string>
+    <string name="settings_custom_emulator_err_unknown_platform">%1$s：未知平台（%2$s）</string>
+    <string name="settings_custom_emulator_err_package_name">%1$s：packageName 遺失或無效</string>
+    <string name="settings_custom_emulator_err_builtin_conflict">不再需要 %1$s：Argosy 已內建支援 %2$s。請選擇 %2$s 作為模擬器，並刪除此檔案。</string>
+    <string name="settings_custom_emulator_err_launch">%1$s：啟動設定無效（%2$s）</string>
+    <string name="settings_custom_emulator_err_saves">%1$s：存檔設定無效（%2$s）</string>
+    <string name="settings_custom_emulator_err_states">%1$s：即時存檔設定無效（%2$s）</string>
+    <string name="settings_custom_emulator_err_release_source">%1$s：releaseSource 無效（%2$s）</string>
+    <string name="settings_custom_emulator_err_template">%1$s：範本無效（%2$s）</string>
+    <string name="settings_custom_emulator_err_bios">%1$s：BIOS 設定無效（%2$s）</string>
+    <string name="settings_custom_emulator_err_builtin_only_field">%1$s：僅內建模擬器可設定 %2$s</string>
+    <string name="settings_shell_header_custom_emulators">自訂模擬器</string>
+    <string name="settings_emulators_custom_title">自訂模擬器</string>
+    <string name="settings_emulators_custom_none">新增 Argosy 還不認識的應用程式</string>
+    <plurals name="settings_emulators_custom_loaded">
+        <item quantity="other">已載入 %1$d 個</item>
+    </plurals>
+    <plurals name="settings_emulators_custom_problems">
+        <item quantity="other">發現 %1$d 個問題</item>
+    </plurals>
+    <string name="settings_custom_emulators_reload_title">重新載入</string>
+    <string name="settings_custom_emulators_reload_subtitle">重新讀取 %1$s 中的檔案</string>
+    <string name="settings_custom_emulators_empty_title">還沒有自訂模擬器</string>
+    <string name="settings_custom_emulators_empty_subtitle">將 .json 檔案放入共用儲存空間中的 %1$s，然後重新載入</string>
+    <string name="settings_custom_emulators_file_not_loaded">未載入</string>
+    <plurals name="settings_custom_emulators_file_loaded">
+        <item quantity="other">已載入 %1$d 個</item>
+    </plurals>
+    <plurals name="settings_custom_emulators_file_partial">
+        <item quantity="other">已載入 %1$d 個，%2$d 個問題</item>
+    </plurals>
+    <string name="settings_platform_custom_emulator_warning_title">自訂模擬器設定錯誤</string>
+    <plurals name="settings_platform_custom_emulator_warning_count">
+        <item quantity="other">%1$d 個問題</item>
+    </plurals>
 
     <string name="settings_controller_order_title">控制器順序</string>
     <string name="settings_controller_order_prompt">在要使用的控制器上按 %1$s + %2$s 或 %3$s</string>
     <string name="settings_controller_order_ready">準備好後按 %1$s</string>
     <string name="settings_controller_order_hint_clear_all">全部清除</string>
     <string name="settings_controller_order_default_name">控制器</string>
+    <string name="settings_controller_order_unplugged">已中斷連線</string>
 
     <string name="settings_grip_controller_default_name">控制器</string>
     <string name="settings_grip_controller_title">控制器握把</string>
@@ -2239,6 +2420,9 @@
     <plurals name="settings_hard_reset_pending_uploads">
         <item quantity="other">%1$d個存檔等待上傳</item>
     </plurals>
+    <plurals name="settings_hard_reset_local_history">
+        <item quantity="other">不在伺服器上的遊戲有 %1$d 個快取存檔與即時存檔沒有其他副本，將會被刪除</item>
+    </plurals>
     <string name="settings_hard_reset_sync_first_connected">請先同步這些存檔，現在重設會永久捨棄它們。</string>
     <string name="settings_hard_reset_sync_first_disconnected">請先重新連線至伺服器並同步這些存檔，現在重設會永久捨棄它們。</string>
     <string name="settings_hard_reset_in_progress">重設中&#8230;</string>
@@ -2253,7 +2437,7 @@
     <string name="settings_platform_modal_resync_label">重新同步平台</string>
     <string name="settings_platform_modal_purge_label">清除所有資料</string>
 
-    <string name="settings_path_config_coming_soon">（即將推出）</string>
+    <string name="settings_path_config_coming_soon">即將推出</string>
     <string name="settings_path_config_reset_button">重設</string>
     <string name="settings_path_config_change_button">變更</string>
     <string name="settings_path_config_auto_label">（自動）</string>
@@ -2277,9 +2461,9 @@
     <string name="settings_save_path_modal_beside_rom_subtitle_external">在各遊戲的資料夾中尋找存檔。請將您的模擬器也設定為將存檔存放在ROM旁。</string>
     <string name="settings_save_path_modal_state_path_label">即時存檔路徑</string>
 
-    <string name="settings_save_path_option_custom_badge">（自訂）</string>
-    <string name="settings_save_path_option_detected_badge">（已偵測）</string>
-    <string name="settings_save_path_option_coming_soon">（即將推出）</string>
+    <string name="settings_save_path_option_custom_badge">自訂</string>
+    <string name="settings_save_path_option_detected_badge">已偵測</string>
+    <string name="settings_save_path_option_coming_soon">即將推出</string>
     <string name="settings_save_path_option_reset_button">重設</string>
     <string name="settings_save_path_option_change_button">變更</string>
     <string name="settings_save_path_option_not_configured">尚未設定</string>
@@ -2401,10 +2585,6 @@
     <string name="settings_launch_args_flag_grant_uri_label">授予URI讀取權</string>
     <string name="settings_launch_args_flag_clear_top_label">清除頂層</string>
 
-    <string name="settings_hudcorner_top_left">左上</string>
-    <string name="settings_hudcorner_top_right">右上</string>
-    <string name="settings_hudcorner_bottom_left">左下</string>
-    <string name="settings_hudcorner_bottom_right">右下</string>
 
     <string name="shader_category_crt">CRT</string>
     <string name="shader_category_handheld">掌機</string>
@@ -2428,6 +2608,8 @@
     <string name="settings_libretro_def_overscan_crop_title">裁切過掃描</string>
     <string name="settings_libretro_def_frame_title">邊框</string>
     <string name="settings_libretro_def_frame_subtitle">遊戲畫面周圍的裝飾邊框</string>
+    <string name="settings_libretro_def_blurred_fill_title">沉浸模式</string>
+    <string name="settings_libretro_def_blurred_fill_subtitle">用遊戲畫面的模糊副本填滿遊戲周圍的空白區域。設定邊框時關閉。</string>
     <string name="settings_libretro_def_black_frame_insertion_title">黑幀插入</string>
     <string name="settings_libretro_def_black_frame_insertion_subtitle">減少動態模糊（需要120Hz以上的顯示器）</string>
     <string name="settings_libretro_def_fast_forward_enabled_title">啟用快轉</string>
@@ -2484,7 +2666,6 @@
     <string name="settings_libretro_def_frame_option_none">無</string>
 
     <string name="settings_main_language_title">語言</string>
-    <string name="settings_main_language_subtitle">變更啟動器中所有文字使用的語言</string>
     <string name="settings_main_language_system_default">系統預設</string>
 
     <string name="settings_main_play_time_title">遊戲時間</string>
@@ -2499,7 +2680,6 @@
     <string name="settings_play_time_last_month_title">上月回顧</string>
     <string name="settings_play_time_last_month_subtitle">上個月的遊戲時間、新寵遊戲和成就</string>
     <string name="settings_play_time_loading_title">正在讀取工作階段...</string>
-    <string name="settings_play_time_loading_message">你的遊戲習慣馬上就會顯示。</string>
     <string name="settings_play_time_empty_title">還沒有遊戲工作階段</string>
     <string name="settings_play_time_empty_message">玩一局遊戲，你的習慣就會在這裡逐漸成形。從 RomM 重新整理可納入其他裝置上的工作階段。</string>
     <string name="settings_play_time_summary_empty">還沒有遊戲紀錄。開始一局，它就會出現在這裡。</string>
@@ -2573,7 +2753,6 @@
     <string name="settings_play_time_romm_last_refresh_title">上次重新整理</string>
     <string name="settings_play_time_romm_last_refresh_never">從未</string>
     <string name="settings_play_time_romm_upload_title">立即上傳</string>
-    <string name="settings_play_time_romm_upload_subtitle">把本機工作階段傳送到 RomM</string>
     <string name="settings_play_time_romm_upload_busy">正在上傳...</string>
     <string name="settings_play_time_romm_upload_offline">連線 RomM 後即可上傳</string>
     <string name="settings_play_time_romm_upload_result">已傳送 %1$d，RomM 已有 %2$d，被拒 %3$d</string>
@@ -2639,12 +2818,9 @@
     <string name="settings_client_cert_modal_title_none">尚未匯入用戶端憑證</string>
     <string name="settings_client_cert_modal_title_active">%1$s · 有效期限至 %2$s</string>
     <string name="settings_client_cert_use_romm_title">用於 RomM</string>
-    <string name="settings_client_cert_use_romm_subtitle">連線至你的 RomM 伺服器時出示此憑證</string>
     <string name="settings_client_cert_use_jellyfin_title">用於 Jellyfin</string>
-    <string name="settings_client_cert_use_jellyfin_subtitle">連線至你的 Jellyfin 伺服器時出示此憑證</string>
     <string name="settings_client_cert_import_subtitle">選擇包含憑證及其私密金鑰的 .p12 或 .pfx 檔案</string>
     <string name="settings_client_cert_replace_subtitle">匯入另一個 .p12 或 .pfx 檔案取代目前憑證</string>
-    <string name="settings_client_cert_remove_subtitle">從此裝置刪除憑證及其私密金鑰</string>
     <string name="settings_client_cert_import">匯入憑證…</string>
     <string name="settings_client_cert_replace">替換憑證…</string>
     <string name="settings_client_cert_remove">移除憑證</string>
@@ -2676,6 +2852,7 @@
     <string name="settings_search_crumb_interface">介面</string>
     <string name="settings_search_crumb_box_art">封面圖</string>
     <string name="settings_search_crumb_controller_grip">控制器握把</string>
+    <string name="settings_search_crumb_overlay_editor">遊戲疊加層</string>
     <string name="settings_search_crumb_saves">存檔</string>
     <string name="settings_search_crumb_sync_settings">同步設定</string>
     <string name="settings_search_crumb_social">社群</string>
@@ -2688,9 +2865,12 @@
     <string name="settings_search_crumb_presentation">展示</string>
     <string name="settings_search_crumb_library_view">收藏庫</string>
     <string name="settings_search_crumb_navigation">導覽</string>
+    <string name="settings_search_crumb_game_buttons">控制器按鍵</string>
     <string name="settings_search_crumb_builtin_video">影音與效能</string>
     <string name="settings_search_crumb_builtin_controls">控制</string>
     <string name="settings_search_crumb_builtin_saves">存檔</string>
     <string name="settings_search_label_home_layout_selector">版面配置</string>
     <string name="settings_search_label_platform_emulator">模擬器</string>
+    <string name="settings_interface_section_overlay">疊加層</string>
+    <string name="settings_builtin_section_overlay">疊加層</string>
 </resources>

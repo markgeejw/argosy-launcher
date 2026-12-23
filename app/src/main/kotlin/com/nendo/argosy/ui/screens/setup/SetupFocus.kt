@@ -13,6 +13,8 @@ import com.nendo.argosy.ui.screens.setup.components.SetupStepLead
 
 sealed interface SetupTarget {
     data object RommSource : SetupTarget
+    data object LocalSource : SetupTarget
+    data class Provider(val field: ProviderField) : SetupTarget
     data object ServerField : SetupTarget
     data object PairingField : SetupTarget
     data class Permission(val permission: ArgosyPermission) : SetupTarget
@@ -27,8 +29,10 @@ sealed interface SetupTarget {
     data class Screen(val key: String) : SetupTarget
     data object SwapScreens : SetupTarget
     data class ControllerLayoutChoice(val nintendo: Boolean) : SetupTarget
+    data object ButtonIcons : SetupTarget
     data object ThemeMode : SetupTarget
     data object Accent : SetupTarget
+    data object Backdrop : SetupTarget
     data object HomeLayout : SetupTarget
     data object LibraryLayout : SetupTarget
     data object BoxArtShape : SetupTarget
@@ -102,6 +106,9 @@ private fun allowLabelFor(permission: ArgosyPermission?): Int = when (permission
 fun actionsFor(state: SetupUiState): List<SetupActionSpec> = when (state.page) {
     SetupPage.WELCOME -> listOf(primary(R.string.setup_welcome_button_start))
     SetupPage.LIBRARY -> libraryActions(state)
+    SetupPage.METADATA_PROVIDERS -> listOf(
+        primary(if (state.providers.checking) R.string.setup_metadata_button_checking else R.string.setup_metadata_button_next)
+    )
     SetupPage.PERMISSIONS -> {
         val missing = firstUnmetRequired(state.access, state.facts)
         val usageMissing = missing == ArgosyPermission.USAGE_ACCESS
@@ -143,6 +150,7 @@ fun actionsFor(state: SetupUiState): List<SetupActionSpec> = when (state.page) {
         )
     }
     SetupPage.BUTTON_CHECK -> emptyList()
+    SetupPage.CONTROLS -> listOf(primary(R.string.setup_controls_button_next))
     SetupPage.THEME, SetupPage.HOME_LAYOUT, SetupPage.LIBRARY_LOOK -> listOf(
         SetupActionSpec(SetupActionId.SKIP_CUSTOMIZATION, R.string.setup_look_button_skip),
         primary(R.string.setup_look_button_next)
@@ -226,26 +234,32 @@ private fun primary(@StringRes label: Int, hiddenWhenDocked: Boolean = false) =
     SetupActionSpec(SetupActionId.PRIMARY, label, primary = true, hiddenWhenDocked = hiddenWhenDocked)
 
 fun contentTargetsFor(state: SetupUiState): List<SetupTarget> = when (state.page) {
-    SetupPage.WELCOME, SetupPage.DONE, SetupPage.DEFAULT_HOME, SetupPage.BUTTON_CHECK -> emptyList()
+    SetupPage.WELCOME, SetupPage.DONE, SetupPage.DEFAULT_HOME, SetupPage.BUTTON_CHECK,
+    SetupPage.CONTROLS -> emptyList()
     SetupPage.SCREENS -> if (screensUseSwapRow(state)) {
         listOf(SetupTarget.SwapScreens)
     } else {
         setupScreens(state).map { SetupTarget.Screen(it.key) }
     }
     SetupPage.CONTROLLER -> if (state.gamepadConnected) {
-        listOf(SetupTarget.ControllerLayoutChoice(false), SetupTarget.ControllerLayoutChoice(true))
+        listOf(
+            SetupTarget.ControllerLayoutChoice(false),
+            SetupTarget.ControllerLayoutChoice(true),
+            SetupTarget.ButtonIcons
+        )
     } else {
         emptyList()
     }
-    SetupPage.THEME -> listOf(SetupTarget.ThemeMode, SetupTarget.Accent)
+    SetupPage.THEME -> listOf(SetupTarget.ThemeMode, SetupTarget.Accent, SetupTarget.Backdrop)
     SetupPage.HOME_LAYOUT -> listOf(SetupTarget.HomeLayout)
     SetupPage.LIBRARY_LOOK -> listOf(SetupTarget.LibraryLayout, SetupTarget.BoxArtShape)
     SetupPage.LIBRARY -> when (state.signIn.view) {
-        LibraryView.CHOICE -> listOf(SetupTarget.RommSource)
+        LibraryView.CHOICE -> listOf(SetupTarget.RommSource, SetupTarget.LocalSource)
         LibraryView.ADDRESS -> listOf(SetupTarget.ServerField)
         LibraryView.PAIRING -> listOf(SetupTarget.PairingField)
         LibraryView.APPROVE, LibraryView.SIGNED_IN -> emptyList()
     }
+    SetupPage.METADATA_PROVIDERS -> ProviderField.entries.map { SetupTarget.Provider(it) }
     SetupPage.PERMISSIONS -> buildList {
         if (state.access.showsUsageRestrictedStep) {
             add(SetupTarget.AccessibilityStep(AccessibilityStepKind.RESTRICTED_SETTINGS))
@@ -285,7 +299,9 @@ fun primaryTarget(state: SetupUiState): SetupTarget? =
  */
 fun pageSatisfied(state: SetupUiState): Boolean = when (state.page) {
     SetupPage.WELCOME, SetupPage.DONE -> true
-    SetupPage.LIBRARY -> state.signIn.view == LibraryView.SIGNED_IN
+    SetupPage.LIBRARY -> state.signIn.view == LibraryView.SIGNED_IN ||
+        (state.signIn.view == LibraryView.CHOICE && state.libraryChoice == LibraryChoice.LOCAL && state.facts.libraryLocal)
+    SetupPage.METADATA_PROVIDERS -> state.page.seenToken in state.facts.pagesSeen
     SetupPage.PERMISSIONS -> firstUnmetRequired(state.access, state.facts) == null
     SetupPage.ACCESSIBILITY -> firstIncompleteStep(state.access) == null
     SetupPage.FOLDERS -> SetupRouter.isSatisfied(SetupItem.ROM_FOLDER, state.facts) &&
@@ -293,7 +309,7 @@ fun pageSatisfied(state: SetupUiState): Boolean = when (state.page) {
         state.folders.unwritable == null
     SetupPage.SAVE_SYNC -> SetupRouter.isSatisfied(SetupItem.SAVE_SYNC, state.facts)
     SetupPage.DEFAULT_HOME -> SetupRouter.isSatisfied(SetupItem.DEFAULT_HOME, state.facts)
-    SetupPage.PLATFORMS, SetupPage.SCREENS, SetupPage.CONTROLLER, SetupPage.BUTTON_CHECK,
+    SetupPage.PLATFORMS, SetupPage.SCREENS, SetupPage.CONTROLLER, SetupPage.BUTTON_CHECK, SetupPage.CONTROLS,
     SetupPage.THEME, SetupPage.HOME_LAYOUT, SetupPage.LIBRARY_LOOK ->
         state.page.seenToken in state.facts.pagesSeen
 }
@@ -309,6 +325,8 @@ private fun choiceFocus(state: SetupUiState): SetupTarget? {
         SetupPage.LIBRARY -> {
             val error = state.signIn.error
             when {
+                state.signIn.view == LibraryView.CHOICE ->
+                    if (state.libraryChoice == LibraryChoice.LOCAL) SetupTarget.LocalSource else SetupTarget.RommSource
                 state.signIn.view != LibraryView.ADDRESS -> content.firstOrNull()
                 error?.certificate == true -> SetupTarget.Action(SetupActionId.IMPORT_CERTIFICATE)
                 error?.clientCertificate == true -> SetupTarget.Action(SetupActionId.IMPORT_CLIENT_CERTIFICATE)
@@ -323,6 +341,7 @@ private fun choiceFocus(state: SetupUiState): SetupTarget? {
             }
         }
         SetupPage.ACCESSIBILITY -> firstIncompleteStep(state.access)?.let { SetupTarget.AccessibilityStep(it) }
+        SetupPage.METADATA_PROVIDERS -> content.firstOrNull()
         SetupPage.FOLDERS -> SetupTarget.RomFolder(state.folders.selectedRom)
         SetupPage.SAVE_SYNC -> SetupTarget.SaveSyncChoice(state.saveSyncOn)
         SetupPage.PLATFORMS -> content.firstOrNull { it is SetupTarget.Platform } ?: content.firstOrNull()
@@ -334,7 +353,8 @@ private fun choiceFocus(state: SetupUiState): SetupTarget? {
             null
         }
         SetupPage.THEME, SetupPage.HOME_LAYOUT, SetupPage.LIBRARY_LOOK -> content.firstOrNull()
-        SetupPage.WELCOME, SetupPage.DONE, SetupPage.DEFAULT_HOME, SetupPage.BUTTON_CHECK -> null
+        SetupPage.WELCOME, SetupPage.DONE, SetupPage.DEFAULT_HOME, SetupPage.BUTTON_CHECK,
+        SetupPage.CONTROLS -> null
     }
 }
 
@@ -386,6 +406,7 @@ fun leadFor(state: SetupUiState): SetupStepLead = when (state.page) {
         LibraryView.PAIRING -> SetupStepLead(R.string.firstrun_pairing_code_title, R.string.firstrun_pairing_code_hint)
         LibraryView.SIGNED_IN -> SetupStepLead(R.string.setup_library_signed_in_title)
     }
+    SetupPage.METADATA_PROVIDERS -> SetupStepLead(R.string.setup_metadata_title, R.string.setup_metadata_purpose)
     SetupPage.PERMISSIONS -> SetupStepLead(R.string.setup_permissions_title, R.string.setup_permissions_purpose)
     SetupPage.ACCESSIBILITY -> SetupStepLead(R.string.setup_accessibility_title, R.string.setup_accessibility_purpose)
     SetupPage.FOLDERS -> SetupStepLead(R.string.setup_folders_title, R.string.setup_folders_purpose)
@@ -399,6 +420,7 @@ fun leadFor(state: SetupUiState): SetupStepLead = when (state.page) {
         SetupStepLead(R.string.setup_controller_none_title, R.string.setup_controller_none_body)
     }
     SetupPage.BUTTON_CHECK -> SetupStepLead(R.string.setup_check_title, R.string.setup_check_purpose)
+    SetupPage.CONTROLS -> SetupStepLead(R.string.setup_controls_title, R.string.setup_controls_purpose)
     SetupPage.THEME -> SetupStepLead(R.string.setup_look_theme_title, R.string.setup_look_theme_purpose)
     SetupPage.HOME_LAYOUT -> SetupStepLead(R.string.setup_look_home_title, R.string.setup_look_home_purpose)
     SetupPage.LIBRARY_LOOK -> SetupStepLead(R.string.setup_look_library_title, R.string.setup_look_library_purpose)

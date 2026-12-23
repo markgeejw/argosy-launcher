@@ -2,7 +2,6 @@ package com.nendo.argosy.ui.screens.gamedetail.modals
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,8 +17,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
@@ -56,7 +59,8 @@ import com.nendo.argosy.ui.components.ArgosyCheckbox
 import com.nendo.argosy.ui.components.FocusedScroll
 import com.nendo.argosy.ui.components.FooterHints
 import com.nendo.argosy.ui.components.InputButton
-import com.nendo.argosy.ui.primitives.ModalActionButton
+import com.nendo.argosy.ui.components.Scrim
+import com.nendo.argosy.ui.primitives.ActionButton
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.util.clickableNoFocus
@@ -107,21 +111,26 @@ fun FilePickerModal(
         else -> stringResource(R.string.gamedetail_file_picker_confirm_no_changes)
     }
     val confirmEnabled = !manageMode || pendingAdds + pendingRemoves > 0
-    val confirmTint = if (manageMode && pendingRemoves > 0) theme.destructive else theme.focusAccent
+    val removesFiles = manageMode && pendingRemoves > 0
+    val confirmIcon = when {
+        !removesFiles -> Icons.Default.Download
+        pendingAdds > 0 -> Icons.Default.Check
+        else -> Icons.Default.Delete
+    }
     val everythingSelected = remember(allRows, selectedIds) { allRows.allSelectableSelected(selectedIds) }
     val checkStates = remember(allRows, selectedIds) { allRows.folderCheckStates(selectedIds) }
     val hasFolders = remember(allRows) { allRows.any { it.isFolder } }
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
 
-    Box(
+    Scrim(
+        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.7f),
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.7f))
             .clickableNoFocus { onDismiss() },
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(Dimens.radiusPanel),
+            shape = RoundedCornerShape(Dimens.radiusContainer),
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .widthIn(max = Dimens.modalWidthLg)
@@ -130,7 +139,7 @@ fun FilePickerModal(
         ) {
             Column(
                 modifier = Modifier
-                    .heightIn(max = screenHeight - (Dimens.footerHeight + Dimens.spacingLg) * 2)
+                    .heightIn(max = screenHeight - Dimens.spacingLg * 2)
                     .padding(Dimens.spacingLg)
             ) {
                 Text(
@@ -148,7 +157,7 @@ fun FilePickerModal(
                 Text(
                     text = summary,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = theme.focusAccent
+                    color = theme.accentInk
                 )
                 Spacer(modifier = Modifier.height(Dimens.spacingMd))
 
@@ -186,28 +195,26 @@ fun FilePickerModal(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacingSm, Alignment.End)
                 ) {
-                    ModalActionButton(
+                    ActionButton(
                         label = if (everythingSelected) {
                             stringResource(R.string.gamedetail_file_picker_deselect_all)
                         } else {
                             stringResource(R.string.gamedetail_file_picker_select_all)
                         },
-                        tint = theme.focusAccent,
-                        restLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        icon = if (everythingSelected) Icons.Default.Deselect else Icons.Default.SelectAll,
                         focused = focusIndex == rows.size,
                         onClick = onSelectAll
                     )
-                    ModalActionButton(
+                    ActionButton(
                         label = stringResource(R.string.gamedetail_file_picker_cancel),
-                        tint = theme.focusAccent,
-                        restLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        icon = Icons.Default.Close,
                         focused = focusIndex == rows.size + 1,
                         onClick = onDismiss
                     )
-                    ModalActionButton(
+                    ActionButton(
                         label = confirmLabel,
-                        tint = confirmTint,
-                        restLabelColor = MaterialTheme.colorScheme.onSurface,
+                        icon = confirmIcon,
+                        destructive = removesFiles,
                         focused = focusIndex == rows.size + 2,
                         onClick = onConfirm,
                         enabled = confirmEnabled
@@ -220,10 +227,6 @@ fun FilePickerModal(
                         if (hasFolders) {
                             InputButton.DPAD_HORIZONTAL to
                                 stringResource(R.string.gamedetail_file_picker_footer_fold)
-                        } else null,
-                        if (hasFolders) {
-                            InputButton.LB_RB to
-                                stringResource(R.string.gamedetail_file_picker_footer_jump_group)
                         } else null,
                         InputButton.X to stringResource(R.string.gamedetail_file_picker_footer_confirm)
                     )
@@ -253,7 +256,7 @@ private fun FilePickerFolderRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(Dimens.radiusControl))
             .background(
-                if (isFocused) theme.focusAccent.copy(alpha = 0.15f)
+                if (isFocused) theme.accent.copy(alpha = 0.15f)
                 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
             )
             .clickableNoFocus { onClick() }
@@ -337,7 +340,7 @@ private fun FilePickerFileRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(Dimens.radiusControl))
             .background(
-                if (isFocused) theme.focusAccent.copy(alpha = 0.15f)
+                if (isFocused) theme.accent.copy(alpha = 0.15f)
                 else MaterialTheme.colorScheme.surface
             )
             .clickableNoFocus(enabled = !row.isLocked) { onClick() }
@@ -356,7 +359,7 @@ private fun FilePickerFileRow(
         Column(modifier = Modifier.weight(1f)) {
             val isGameVariant = !row.isUncategorised && VariantCategory.fromKey(row.groupKey).isLaunchTarget
             val parts = remember(row.label, isGameVariant) {
-                if (isGameVariant) parseRomFileName(row.label) else RomFileNameParts(row.label, emptyList())
+                if (isGameVariant) parseRomFileName(row.label) else RomFileNameParts(row.label, emptyList(), null)
             }
             val parsedTitle = remember(parts.title, isGameVariant) {
                 if (isGameVariant) parseGameTitle(parts.title) else ParsedTitle(null, parts.title)
@@ -380,11 +383,11 @@ private fun FilePickerFileRow(
                     modifier = Modifier.weight(1f, fill = false)
                 )
             }
-            if (parts.tags.isNotEmpty()) {
+            if (parts.formatAndTags.isNotEmpty()) {
                 Text(
-                    text = parts.tags.joinToString(TAG_SEPARATOR),
+                    text = parts.formatAndTags.joinToString(TAG_SEPARATOR),
                     style = MaterialTheme.typography.bodySmall,
-                    color = theme.focusAccent,
+                    color = theme.accentInk,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -393,12 +396,12 @@ private fun FilePickerFileRow(
                 pendingRemove -> Text(
                     text = stringResource(R.string.gamedetail_file_picker_pending_remove),
                     style = MaterialTheme.typography.labelSmall,
-                    color = theme.destructive
+                    color = theme.statusCritical
                 )
                 pendingAdd -> Text(
                     text = stringResource(R.string.gamedetail_file_picker_pending_add),
                     style = MaterialTheme.typography.labelSmall,
-                    color = theme.focusAccent
+                    color = theme.accentInk
                 )
                 row.isDownloaded -> Text(
                     text = stringResource(R.string.gamedetail_file_picker_on_device),
@@ -412,7 +415,7 @@ private fun FilePickerFileRow(
             Icon(
                 imageVector = if (pendingAdd) Icons.Default.Download else Icons.Default.Delete,
                 contentDescription = null,
-                tint = if (pendingAdd) theme.focusAccent else theme.destructive,
+                tint = if (pendingAdd) theme.accentInk else theme.statusCritical,
                 modifier = Modifier.width(Dimens.iconSm)
             )
             Spacer(modifier = Modifier.width(Dimens.spacingSm))

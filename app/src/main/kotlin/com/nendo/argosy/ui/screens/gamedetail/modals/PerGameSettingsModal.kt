@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.nendo.argosy.R
 import com.nendo.argosy.data.emulator.GpuDriverToken
+import com.nendo.argosy.data.model.PerformanceProfile
+import com.nendo.argosy.data.model.ProfileTier
 import com.nendo.argosy.ui.common.GpuDriverBlock
 import com.nendo.argosy.ui.common.GpuDriverPickerEntry
 import com.nendo.argosy.ui.common.GraphicsBackendOptionUi
@@ -27,18 +29,20 @@ import com.nendo.argosy.ui.common.labelRes
 import com.nendo.argosy.ui.components.EnumPickerModal
 import com.nendo.argosy.ui.components.InputButton
 import com.nendo.argosy.ui.components.Modal
-import com.nendo.argosy.ui.screens.gamedetail.components.OptionItem
+import com.nendo.argosy.ui.primitives.OptionItem
 import com.nendo.argosy.ui.screens.gamedetail.delegates.PerGameSettingsRow
 import com.nendo.argosy.ui.screens.gamedetail.delegates.PerGameSettingsState
 import com.nendo.argosy.ui.screens.settings.components.PathConfigItem
 import com.nendo.argosy.ui.screens.settings.sections.formatStoragePath
 import com.nendo.argosy.ui.theme.Dimens
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.util.clickableNoFocus
 
 @Composable
 fun PerGameSettingsModal(
     gameTitle: String,
     state: PerGameSettingsState,
+    valueEditing: Boolean,
     onEmulatorClick: () -> Unit,
     onCoreClick: () -> Unit,
     onChangeSavePath: () -> Unit,
@@ -50,6 +54,9 @@ fun PerGameSettingsModal(
     onOpenGpuDriverPicker: () -> Unit,
     onSelectGpuDriverEntry: (Int) -> Unit,
     onDismissGpuDriverPicker: () -> Unit,
+    onOpenProfilePicker: () -> Unit,
+    onSelectProfile: (Int) -> Unit,
+    onDismissProfilePicker: () -> Unit,
     onPlatformSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -58,14 +65,14 @@ fun PerGameSettingsModal(
 
     fun isFocused(row: PerGameSettingsRow) = focusedRow == row
 
-    val adjustHint = stringResource(R.string.gamedetail_per_game_footer_adjust)
+    fun isEditing(row: PerGameSettingsRow) = valueEditing && focusedRow == row
+
     val changeResetHint = stringResource(R.string.gamedetail_per_game_footer_change_reset)
     val selectHint = stringResource(R.string.gamedetail_per_game_footer_select)
     val changeSavePathHint = stringResource(R.string.gamedetail_per_game_footer_change_save_path)
     val openSaveLocationHint =
         stringResource(R.string.gamedetail_per_game_footer_open_save_location)
     val changeMemcardHint = stringResource(R.string.gamedetail_per_game_footer_change_memcard)
-    val cycleHint = stringResource(R.string.gamedetail_per_game_footer_cycle)
     val openHint = stringResource(R.string.gamedetail_per_game_footer_open)
     val backHint = stringResource(R.string.gamedetail_per_game_footer_back)
     val optionsHint = stringResource(R.string.gamedetail_per_game_footer_gpu_driver_options)
@@ -77,23 +84,15 @@ fun PerGameSettingsModal(
         onDismiss = onDismiss,
         footerHints = buildList {
             val gpuDriverAdjustable = focusedRow == PerGameSettingsRow.GPU_DRIVER && state.gpuDriverBlock == null
-            when (focusedRow) {
-                PerGameSettingsRow.DISPLAY_TARGET, PerGameSettingsRow.EXTENSION, PerGameSettingsRow.BACKEND ->
-                    add(InputButton.DPAD_HORIZONTAL to adjustHint)
-                PerGameSettingsRow.GPU_DRIVER ->
-                    if (gpuDriverAdjustable) add(InputButton.DPAD_HORIZONTAL to adjustHint)
-                PerGameSettingsRow.SAVE_PATH ->
-                    if (state.isSavePathOverride) {
-                        add(InputButton.DPAD_HORIZONTAL to changeResetHint)
-                    }
-                else -> {}
+            if (focusedRow == PerGameSettingsRow.SAVE_PATH && state.isSavePathOverride) {
+                add(InputButton.DPAD_HORIZONTAL to changeResetHint)
             }
             val aHint = when (focusedRow) {
-                PerGameSettingsRow.EMULATOR, PerGameSettingsRow.CORE -> selectHint
+                PerGameSettingsRow.EMULATOR, PerGameSettingsRow.CORE, PerGameSettingsRow.PERFORMANCE_PROFILE -> selectHint
                 PerGameSettingsRow.SAVE_PATH -> changeSavePathHint
                 PerGameSettingsRow.SAVE_BASE_PATH -> openSaveLocationHint
                 PerGameSettingsRow.MEMCARD -> changeMemcardHint
-                PerGameSettingsRow.DISPLAY_TARGET, PerGameSettingsRow.EXTENSION, PerGameSettingsRow.BACKEND -> cycleHint
+                PerGameSettingsRow.DISPLAY_TARGET, PerGameSettingsRow.EXTENSION, PerGameSettingsRow.BACKEND -> null
                 PerGameSettingsRow.GPU_DRIVER -> optionsHint.takeIf { gpuDriverAdjustable }
                 PerGameSettingsRow.PLATFORM_SETTINGS, null -> openHint
             }
@@ -168,7 +167,8 @@ fun PerGameSettingsModal(
                         ),
                     isOverride = state.displayTarget != null,
                     isFocused = isFocused(row),
-                    onClick = { onCycleDisplayTarget(1) }
+                    onClick = { onCycleDisplayTarget(1) },
+                    editing = isEditing(row)
                 )
 
                 PerGameSettingsRow.EXTENSION -> ValueConfigItem(
@@ -186,7 +186,8 @@ fun PerGameSettingsModal(
                     ),
                     isOverride = state.preferredExtension != null,
                     isFocused = isFocused(row),
-                    onClick = { onCycleExtension(1) }
+                    onClick = { onCycleExtension(1) },
+                    editing = isEditing(row)
                 )
 
                 PerGameSettingsRow.BACKEND -> ValueConfigItem(
@@ -198,7 +199,8 @@ fun PerGameSettingsModal(
                         ),
                     isOverride = state.gameBackend != null,
                     isFocused = isFocused(row),
-                    onClick = { onCycleBackend(1) }
+                    onClick = { onCycleBackend(1) },
+                    editing = isEditing(row)
                 )
 
                 PerGameSettingsRow.GPU_DRIVER -> ValueConfigItem(
@@ -210,6 +212,14 @@ fun PerGameSettingsModal(
                     isOverride = state.gpuDriver != null,
                     isFocused = isFocused(row),
                     onClick = onOpenGpuDriverPicker
+                )
+
+                PerGameSettingsRow.PERFORMANCE_PROFILE -> ValueConfigItem(
+                    label = stringResource(R.string.gamedetail_per_game_profile_label),
+                    value = profileValueLabel(state.gameProfileId, state),
+                    isOverride = state.gameProfileId != null,
+                    isFocused = isFocused(row),
+                    onClick = onOpenProfilePicker
                 )
 
                 PerGameSettingsRow.PLATFORM_SETTINGS -> {
@@ -243,6 +253,44 @@ fun PerGameSettingsModal(
         onDismiss = onDismissGpuDriverPicker,
         visible = state.showGpuDriverPicker
     )
+
+    val profilePicker = state.profilePicker
+    EnumPickerModal(
+        title = stringResource(R.string.gamedetail_per_game_profile_label),
+        options = profilePicker.map { id ->
+            if (id == null) stringResource(R.string.gamedetail_per_game_profile_picker_inherit)
+            else profileName(id, state)
+        },
+        selectedIndex = profilePicker.indexOf(state.gameProfileId).coerceAtLeast(0),
+        onSelect = onSelectProfile,
+        onDismiss = onDismissProfilePicker,
+        visible = state.showProfilePicker
+    )
+}
+
+@Composable
+private fun profileName(id: String, state: PerGameSettingsState): String =
+    if (id == PerformanceProfile.STOCK_ID) {
+        stringResource(R.string.gamedetail_per_game_profile_stock)
+    } else {
+        state.profileChoices.firstOrNull { it.id == id }?.name
+            ?: stringResource(R.string.gamedetail_per_game_profile_unavailable)
+    }
+
+@Composable
+private fun profileValueLabel(id: String?, state: PerGameSettingsState): String {
+    if (id != null) return profileName(id, state)
+    val inherited = state.inheritedProfile
+    val name = inherited.profileName ?: stringResource(R.string.gamedetail_per_game_profile_stock)
+    val scope = inherited.scopeName.orEmpty()
+    val source = when (inherited.tier) {
+        ProfileTier.CORE -> stringResource(R.string.gamedetail_per_game_profile_from_core, name, scope)
+        ProfileTier.EMULATOR -> stringResource(R.string.gamedetail_per_game_profile_from_emulator, name, scope)
+        ProfileTier.PLATFORM -> stringResource(R.string.gamedetail_per_game_profile_from_platform, name, scope)
+        ProfileTier.DEFAULT -> stringResource(R.string.gamedetail_per_game_profile_from_default, name)
+        ProfileTier.GAME, null -> stringResource(R.string.gamedetail_per_game_profile_no_change)
+    }
+    return stringResource(R.string.gamedetail_per_game_profile_inherit, source)
 }
 
 @Composable
@@ -285,36 +333,44 @@ private fun ValueConfigItem(
     value: String,
     isOverride: Boolean,
     isFocused: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    editing: Boolean = false
 ) {
-    val contentColor = if (isFocused) {
+    val contentColor = if (editing) {
+        LocalArgosyTheme.current.onAccent
+    } else if (isFocused) {
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val secondaryColor = if (isFocused) {
+    val secondaryColor = if (editing) {
+        LocalArgosyTheme.current.onAccent
+    } else if (isFocused) {
         MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val backgroundColor = if (isFocused) {
+    val backgroundColor = if (editing) {
+        LocalArgosyTheme.current.accent
+    } else if (isFocused) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
         Color.Transparent
     }
     val valueColor = when {
+        editing -> LocalArgosyTheme.current.onAccent
         isOverride && isFocused -> MaterialTheme.colorScheme.onPrimaryContainer
-        isOverride -> MaterialTheme.colorScheme.primary
+        isOverride -> LocalArgosyTheme.current.accentInk
         else -> secondaryColor
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Dimens.radiusMd))
-            .background(backgroundColor, RoundedCornerShape(Dimens.radiusMd))
+            .clip(RoundedCornerShape(Dimens.radiusControl))
+            .background(backgroundColor, RoundedCornerShape(Dimens.radiusControl))
             .clickableNoFocus(onClick = onClick)
-            .padding(horizontal = Dimens.radiusLg, vertical = Dimens.spacingSm)
+            .padding(horizontal = Dimens.radiusContainer, vertical = Dimens.spacingSm)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -4572,6 +4572,211 @@ object Migration_235_236 : Migration(235, 236) {
     }
 }
 
+object Migration_236_237 : Migration(236, 237) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `games` ADD COLUMN `playableInPeanuts` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
+ * Gives grid pages a grid kind, a section start line, a blur and a dim, and re-keys their unique
+ * index on all four keys so scrolling-grid sections sit beside pages. Gives tiles a fill-row flag.
+ */
+object Migration_237_238 : Migration(237, 238) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `home_grid_pages` ADD COLUMN `gridKind` TEXT NOT NULL DEFAULT 'PAGED'")
+        db.execSQL("ALTER TABLE `home_grid_pages` ADD COLUMN `startLine` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `home_grid_pages` ADD COLUMN `blurPercent` INTEGER")
+        db.execSQL("ALTER TABLE `home_grid_pages` ADD COLUMN `dimPercent` INTEGER")
+        db.execSQL("DROP INDEX IF EXISTS `index_home_grid_pages_ownerUserId_sortOrder`")
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_home_grid_pages_ownerUserId_gridKind_sortOrder_startLine` " +
+                "ON `home_grid_pages` (`ownerUserId`, `gridKind`, `sortOrder`, `startLine`)"
+        )
+        db.execSQL("ALTER TABLE `home_tiles` ADD COLUMN `fillRow` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
+ * Gives games a nullable local metadata state. Every existing row reads null, not a local game.
+ */
+object Migration_238_239 : Migration(238, 239) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `games` ADD COLUMN `metadataState` INTEGER")
+    }
+}
+
+object Migration_239_240 : Migration(239, 240) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `firmware` ADD COLUMN `isLocal` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+object Migration_240_241 : Migration(240, 241) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `romm_steam_games` (" +
+                "`rommId` INTEGER NOT NULL, `steamAppId` INTEGER NOT NULL, `name` TEXT NOT NULL, " +
+                "`rommPlatformId` INTEGER NOT NULL, `lastBackupChangeNumber` INTEGER, " +
+                "PRIMARY KEY(`rommId`))"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_romm_steam_games_steamAppId` " +
+                "ON `romm_steam_games` (`steamAppId`)"
+        )
+    }
+}
+
+object Migration_241_242 : Migration(241, 242) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `performance_profiles` (" +
+                "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `board` TEXT NOT NULL, `deviceModel` TEXT NOT NULL, " +
+                "`cpuMaxKhz` TEXT NOT NULL, `gpuMaxHz` INTEGER NOT NULL, `performanceMode` TEXT, " +
+                "`fanMode` INTEGER, `fanDuty` INTEGER, `refreshRateHz` INTEGER, `targetFps` INTEGER, " +
+                "`createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `performance_profile_assignments` (" +
+                "`tier` TEXT NOT NULL, `scopeKey` TEXT NOT NULL, `profileId` TEXT NOT NULL, " +
+                "PRIMARY KEY(`tier`, `scopeKey`))"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_performance_profile_assignments_profileId` " +
+                "ON `performance_profile_assignments` (`profileId`)"
+        )
+    }
+}
+
+object Migration_242_243 : Migration(242, 243) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE platforms ADD COLUMN decompressNsw INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
+/**
+ * Keys `romm_steam_games` by owner. Existing rows move to the active RomM account, or to the
+ * only account when none is active; with no account, or several and none active, they are
+ * dropped. Drops `performance_profiles.targetFps`, keeping every row.
+ */
+object Migration_243_244 : Migration(243, 244) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `romm_steam_games_new` (" +
+                "`ownerUserId` INTEGER NOT NULL, `rommId` INTEGER NOT NULL, `steamAppId` INTEGER NOT NULL, " +
+                "`name` TEXT NOT NULL, `rommPlatformId` INTEGER NOT NULL, `lastBackupChangeNumber` INTEGER, " +
+                "PRIMARY KEY(`ownerUserId`, `rommId`))"
+        )
+        db.execSQL(
+            "INSERT INTO `romm_steam_games_new` " +
+                "(`ownerUserId`, `rommId`, `steamAppId`, `name`, `rommPlatformId`, `lastBackupChangeNumber`) " +
+                "SELECT a.`rommUserId`, g.`rommId`, g.`steamAppId`, g.`name`, g.`rommPlatformId`, " +
+                "g.`lastBackupChangeNumber` FROM `romm_steam_games` g " +
+                "JOIN (SELECT `rommUserId` FROM `romm_accounts` " +
+                "WHERE `isActive` = 1 OR (SELECT COUNT(*) FROM `romm_accounts`) = 1 " +
+                "ORDER BY `isActive` DESC LIMIT 1) a"
+        )
+        db.execSQL("DROP TABLE `romm_steam_games`")
+        db.execSQL("ALTER TABLE `romm_steam_games_new` RENAME TO `romm_steam_games`")
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_romm_steam_games_ownerUserId_steamAppId` " +
+                "ON `romm_steam_games` (`ownerUserId`, `steamAppId`)"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `performance_profiles_new` (" +
+                "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `board` TEXT NOT NULL, `deviceModel` TEXT NOT NULL, " +
+                "`cpuMaxKhz` TEXT NOT NULL, `gpuMaxHz` INTEGER NOT NULL, `performanceMode` TEXT, " +
+                "`fanMode` INTEGER, `fanDuty` INTEGER, `refreshRateHz` INTEGER, " +
+                "`createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+        )
+        db.execSQL(
+            "INSERT INTO `performance_profiles_new` " +
+                "(`id`, `name`, `board`, `deviceModel`, `cpuMaxKhz`, `gpuMaxHz`, `performanceMode`, " +
+                "`fanMode`, `fanDuty`, `refreshRateHz`, `createdAt`) " +
+                "SELECT `id`, `name`, `board`, `deviceModel`, `cpuMaxKhz`, `gpuMaxHz`, `performanceMode`, " +
+                "`fanMode`, `fanDuty`, `refreshRateHz`, `createdAt` FROM `performance_profiles`"
+        )
+        db.execSQL("DROP TABLE `performance_profiles`")
+        db.execSQL("ALTER TABLE `performance_profiles_new` RENAME TO `performance_profiles`")
+    }
+}
+
+/**
+ * Adds a profile's Auto target and the per-game Auto tuning table.
+ */
+object Migration_244_245 : Migration(244, 245) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `performance_profiles` ADD COLUMN `autoTargetFps` INTEGER")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `auto_tuning_games` (" +
+                "`gameId` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, `targetFps` INTEGER NOT NULL, " +
+                "`board` TEXT NOT NULL, `fingerprint` TEXT NOT NULL, `ceilingKey` TEXT, `memory` TEXT, " +
+                "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`gameId`))"
+        )
+    }
+}
+
+/**
+ * Adds the Steam achievements table.
+ */
+object Migration_245_246 : Migration(245, 246) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `steam_achievements` (" +
+                "`gameId` INTEGER NOT NULL, `steamId` INTEGER NOT NULL, `apiName` TEXT NOT NULL, " +
+                "`title` TEXT NOT NULL, `description` TEXT, `isSecret` INTEGER NOT NULL, " +
+                "`iconUrl` TEXT, `iconLockedUrl` TEXT, `globalPercent` REAL, " +
+                "`isUnlocked` INTEGER NOT NULL, `unlockedAt` INTEGER, " +
+                "PRIMARY KEY(`gameId`, `steamId`, `apiName`), " +
+                "FOREIGN KEY(`gameId`) REFERENCES `games`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+    }
+}
+
+/**
+ * Adds per-game overlay layouts.
+ */
+object Migration_246_247 : Migration(246, 247) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `game_overlay_layouts` (" +
+                "`gameId` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, `detail` TEXT NOT NULL, " +
+                "`style` TEXT NOT NULL, `draggable` INTEGER NOT NULL, `showBattery` INTEGER NOT NULL, " +
+                "`showClock` INTEGER NOT NULL, `showSessionTime` INTEGER NOT NULL, `showFps` INTEGER NOT NULL, " +
+                "`showLastSave` INTEGER NOT NULL, `showCpuGpu` INTEGER NOT NULL, " +
+                "`showFramePacing` INTEGER NOT NULL, `statsCorner` TEXT NOT NULL, " +
+                "`statsFloating` INTEGER NOT NULL, `statsOffsetX` REAL NOT NULL, `statsOffsetY` REAL NOT NULL, " +
+                "`performanceCorner` TEXT NOT NULL, `performanceFloating` INTEGER NOT NULL, " +
+                "`performanceOffsetX` REAL NOT NULL, `performanceOffsetY` REAL NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`gameId`), " +
+                "FOREIGN KEY(`gameId`) REFERENCES `games`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+    }
+}
+
+/**
+ * Adds the emulator id a user's emulator choice names, beside the package it launches.
+ */
+object Migration_247_248 : Migration(247, 248) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `emulator_configs` ADD COLUMN `emulatorId` TEXT")
+    }
+}
+
+object Migration_248_249 : Migration(248, 249) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE platform_libretro_settings ADD COLUMN blurredFill INTEGER")
+    }
+}
+
+object Migration_249_250 : Migration(249, 250) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_games_igdbId_platformSlug` ON `games` (`igdbId`, `platformSlug`)"
+        )
+    }
+}
+
 object Migration_203_204 : Migration(203, 204) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(

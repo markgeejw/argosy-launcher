@@ -13,14 +13,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
 import com.nendo.argosy.R
+import com.nendo.argosy.ui.common.sourceLabelsWhereShared
 import com.nendo.argosy.ui.components.ActionPreference
 import com.nendo.argosy.ui.components.SwitchPreference
+import com.nendo.argosy.ui.screens.settings.EmulatorListCheck
 import com.nendo.argosy.ui.screens.settings.PlatformEmulatorConfig
+import com.nendo.argosy.ui.screens.settings.SettingsSection
 import com.nendo.argosy.ui.screens.settings.SettingsUiState
 import com.nendo.argosy.ui.screens.settings.SettingsViewModel
 import com.nendo.argosy.ui.screens.settings.components.EmulatorPickerPopup
@@ -29,8 +32,6 @@ import com.nendo.argosy.ui.screens.settings.components.SectionPaneLayout
 import com.nendo.argosy.ui.screens.settings.components.VariantPickerModal
 import com.nendo.argosy.ui.screens.settings.menu.SettingsLayout
 import com.nendo.argosy.ui.theme.Dimens
-import com.nendo.argosy.ui.theme.animateModalBlur
-import com.nendo.argosy.ui.theme.modalScrim
 
 internal sealed class EmulatorsItem(
     val key: String,
@@ -41,11 +42,19 @@ internal sealed class EmulatorsItem(
 
     data object CheckForUpdates : EmulatorsItem("check_updates", "platforms")
 
+    data object UpdateEmulatorList : EmulatorsItem("update_emulator_list", "platforms")
+
+    data object CustomEmulators : EmulatorsItem("custom_emulators", "platforms")
+
     class SectionHeader(key: String, section: String, val titleRes: Int) : EmulatorsItem(
         key = key, section = section
     ) { override val isFocusable = false }
 
-    class PlatformItem(val config: PlatformEmulatorConfig, val index: Int) : EmulatorsItem(
+    class PlatformItem(
+        val config: PlatformEmulatorConfig,
+        val index: Int,
+        @StringRes val sourceLabelRes: Int? = null
+    ) : EmulatorsItem(
         key = "platform_${config.platform.id}",
         section = if (config.platform.syncEnabled) "platforms" else "disabled"
     )
@@ -54,18 +63,19 @@ internal sealed class EmulatorsItem(
         fun buildItems(platforms: List<PlatformEmulatorConfig>): List<EmulatorsItem> {
             val active = platforms.filter { it.platform.syncEnabled }
             val disabled = platforms.filter { !it.platform.syncEnabled }
+            val sourceLabels = platforms.map { it.platform }.sourceLabelsWhereShared()
+            fun item(config: PlatformEmulatorConfig) =
+                PlatformItem(config, platforms.indexOf(config), sourceLabels[config.platform.id])
             return buildList {
                 add(SectionHeader("header_active", "platforms", R.string.settings_emulators_section_active))
                 add(CloseOnSessionEnd)
                 add(CheckForUpdates)
-                active.forEach { config ->
-                    add(PlatformItem(config, platforms.indexOf(config)))
-                }
+                add(UpdateEmulatorList)
+                add(CustomEmulators)
+                active.forEach { add(item(it)) }
                 if (disabled.isNotEmpty()) {
                     add(SectionHeader("header_disabled", "disabled", R.string.settings_emulators_section_disabled))
-                    disabled.forEach { config ->
-                        add(PlatformItem(config, platforms.indexOf(config)))
-                    }
+                    disabled.forEach { add(item(it)) }
                 }
             }
         }
@@ -132,13 +142,6 @@ fun EmulatorsSection(
         enter()
     }
 
-    val modalOpen = emulators.showEmulatorPicker || emulators.showSavePathModal ||
-        emulators.showVariantPicker || emulators.updateModal != null
-    val modalBlur by animateModalBlur(
-        active = modalOpen,
-        label = "emulatorPickerBlur"
-    )
-
     Box(modifier = Modifier.fillMaxSize()) {
         SectionPaneLayout(
             items = visibleItems,
@@ -149,12 +152,12 @@ fun EmulatorsSection(
             isNavItem = { false },
             isHeader = { it is EmulatorsItem.SectionHeader },
             onSectionTap = { viewModel.setFocusIndex(it.focusStartIndex) },
-            modifier = Modifier.fillMaxSize().padding(Dimens.spacingMd).blur(modalBlur).modalScrim(modalOpen),
+            modifier = Modifier.fillMaxSize().padding(Dimens.spacingMd),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
         ) { item ->
                 when (item) {
                     is EmulatorsItem.SectionHeader ->
-                        com.nendo.argosy.ui.screens.settings.components.SectionHeader(
+                        com.nendo.argosy.ui.primitives.GroupHeader(
                             stringResource(item.titleRes)
                         )
 
@@ -182,11 +185,49 @@ fun EmulatorsSection(
                                 emulators.assignedUpdatesAvailable
                             )
                         } else {
-                            stringResource(R.string.settings_emulators_check_updates_subtitle)
+                            null
                         },
                         isFocused = isFocused(item),
                         onClick = { viewModel.forceCheckEmulatorUpdates() }
                     )
+
+                    EmulatorsItem.UpdateEmulatorList -> ActionPreference(
+                        title = stringResource(R.string.settings_emulators_update_list_title),
+                        subtitle = when (emulators.emulatorListCheck) {
+                            EmulatorListCheck.IDLE -> null
+                            EmulatorListCheck.CHECKING -> stringResource(R.string.settings_emulators_update_list_checking)
+                            EmulatorListCheck.UPDATED -> stringResource(R.string.settings_emulators_update_list_updated)
+                            EmulatorListCheck.UNCHANGED -> stringResource(R.string.settings_emulators_update_list_unchanged)
+                            EmulatorListCheck.FAILED -> stringResource(R.string.settings_emulators_update_list_failed)
+                            EmulatorListCheck.NEEDS_NEWER_APP -> stringResource(R.string.settings_emulators_update_list_needs_newer_app)
+                        },
+                        isFocused = isFocused(item),
+                        onClick = { viewModel.updateEmulatorList() }
+                    )
+
+                    EmulatorsItem.CustomEmulators -> {
+                        val custom = uiState.customEmulators
+                        ActionPreference(
+                            title = stringResource(R.string.settings_emulators_custom_title),
+                            subtitle = when {
+                                custom.errorCount > 0 -> pluralStringResource(
+                                    R.plurals.settings_emulators_custom_problems,
+                                    custom.errorCount,
+                                    custom.errorCount
+                                )
+                                custom.loadedCount > 0 -> pluralStringResource(
+                                    R.plurals.settings_emulators_custom_loaded,
+                                    custom.loadedCount,
+                                    custom.loadedCount
+                                )
+                                else -> stringResource(R.string.settings_emulators_custom_none)
+                            },
+                            isFocused = isFocused(item),
+                            onClick = {
+                                openFrom(item) { viewModel.navigateToSection(SettingsSection.CUSTOM_EMULATORS) }
+                            }
+                        )
+                    }
 
                     is EmulatorsItem.PlatformItem -> {
                         val config = item.config
@@ -194,7 +235,7 @@ fun EmulatorsSection(
                         val gameCount = config.platform.gameCount
                         val emulatorName = config.effectiveEmulatorName
                             ?: stringResource(R.string.settings_emulators_platform_unconfigured)
-                        val subtitle = if (isDisabled) {
+                        val status = if (isDisabled) {
                             stringResource(R.string.settings_emulators_platform_disabled)
                         } else if (gameCount > 0) {
                             pluralStringResource(
@@ -205,6 +246,13 @@ fun EmulatorsSection(
                         } else {
                             stringResource(R.string.settings_emulators_platform_no_games)
                         }
+                        val subtitle = item.sourceLabelRes?.let { source ->
+                            stringResource(
+                                R.string.settings_emulators_platform_subtitle_with_source,
+                                stringResource(source),
+                                status
+                            )
+                        } ?: status
                         val hasUpdate = !isDisabled && config.effectiveEmulatorId != null &&
                             config.effectiveEmulatorId in emulators.emulatorUpdateVersions
                         val platformId = config.platform.id

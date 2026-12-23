@@ -7,10 +7,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.nendo.argosy.R
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
+import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.RetroArchCore
 import com.nendo.argosy.ui.components.FocusedScroll
 import com.nendo.argosy.ui.components.Modal
-import com.nendo.argosy.ui.screens.gamedetail.components.OptionItem
+import com.nendo.argosy.ui.primitives.OptionItem
 
 @Composable
 fun CorePickerModal(
@@ -45,6 +48,12 @@ fun CorePickerModal(
                 OptionItem(
                     label = core.displayName,
                     value = core.id,
+                    statusIcon = if (!isBuiltIn && !EmulatorRegistry.retroArchCoreSyncsSaves(core.id)) {
+                        Icons.Default.CloudOff
+                    } else {
+                        null
+                    },
+                    statusDescription = stringResource(R.string.gamedetail_core_picker_no_save_sync_desc),
                     isFocused = focusIndex == index + 1,
                     isSelected = core.id == selectedCoreId,
                     onClick = { onSelectCore(core.id) }

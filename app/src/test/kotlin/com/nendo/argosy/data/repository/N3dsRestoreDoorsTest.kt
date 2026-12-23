@@ -1,6 +1,7 @@
 package com.nendo.argosy.data.repository
 
 import android.content.Context
+import com.nendo.argosy.data.emulator.definitions.BundledEmulatorDefinitions
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.dao.SaveSyncDao
 import com.nendo.argosy.data.local.entity.GameEntity
@@ -63,6 +64,7 @@ class N3dsRestoreDoorsTest {
 
     @Before
     fun setUp() {
+        BundledEmulatorDefinitions.publish()
         temp = createTempDirectory("n3ds_restore_doors").toFile()
         every { context.cacheDir } returns File(temp, "scratch").apply { mkdirs() }
         coEvery { games.getById(4L) } answers { game }
@@ -81,7 +83,7 @@ class N3dsRestoreDoorsTest {
         client = spyk(SaveSyncApiClient(
             saveSyncDao = sync, emulatorConfigDao = mockk(relaxed = true), emulatorResolver = mockk(relaxed = true),
             builtinCoreResolver = mockk(relaxed = true), gameDao = games, savePathResolver = mockk(relaxed = true),
-            userPreferencesRepository = users, fal = fal, switchSaveHandler = mockk(relaxed = true),
+            fal = fal, switchSaveHandler = mockk(relaxed = true),
             gciSaveHandler = mockk(relaxed = true), saveHandlerRegistry = registry, conflictDetector = mockk(relaxed = true),
             saveUploader = { uploader }, saveDownloader = { mockk(relaxed = true) }, syncPreferencesRepository = prefs,
             snapshotRouter = { mockk(relaxed = true) }
@@ -124,11 +126,11 @@ class N3dsRestoreDoorsTest {
         }
     }.toByteArray()
 
-    private fun serve(bytes: ByteArray): File {
+    private fun serve(bytes: ByteArray, contentHash: String? = null): File {
         val original = File(temp, "original.zip").apply { writeBytes(bytes) }
         coEvery { api.getSaveWithDevice(51L, "test-device") } returns Response.success(RomMSave(
             id = 51L, romId = 4L, userId = 7L, emulator = "azahar", fileName = "game.zip",
-            downloadPath = "/saves/game.zip", updatedAt = "2026-10-01T00:00:00Z"
+            downloadPath = "/saves/game.zip", updatedAt = "2026-10-01T00:00:00Z", contentHash = contentHash
         ))
         coEvery { api.downloadRaw(any()) } answers { Response.success(original.readBytes().toResponseBody()) }
         return original
@@ -137,7 +139,7 @@ class N3dsRestoreDoorsTest {
     @Test
     fun `ordinary API pre-clear defers all 3ds deletion until placement validation`() = runTest {
         val ext = File(temp, "${ROOT}extdata/00000000/0000055D/main").apply { parentFile?.mkdirs(); writeText("local ext") }
-        assertTrue(client.clearSavesBeforeRestore(data.path, "3ds", game.saveId, setOf("data", "extdata")))
+        assertTrue(client.clearSavesBeforeRestore(data.path, "3ds", game.saveId, setOf("data", "extdata"), 4L, "azahar"))
         assertEquals("local data", File(data, "local").readText())
         assertEquals("local ext", ext.readText())
     }
@@ -175,9 +177,22 @@ class N3dsRestoreDoorsTest {
     }
 
     @Test
+    fun `damaged zip is never replaced by a save the server did not record`() = runTest {
+        coEvery { cache.calculateLocalSaveHash(any(), any(), any()) } returns "local-hash"
+        for (recorded in listOf(null, "other-hash")) {
+            serve(damagedZip(), recorded)
+            assertTrue(downloader.downloadSave(4L, "azahar") is SaveSyncResult.Error)
+            assertEquals("local data", File(data, "local").readText())
+        }
+        coVerify(exactly = 2) { sync.markCorruptZip(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { uploader.uploadSave(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `damaged zip triggers corrupt recovery without deleting local data`() = runTest {
+        coEvery { cache.calculateLocalSaveHash(any(), any(), any()) } returns "local-hash"
         for (bytes in listOf("not a zip".toByteArray(), damagedZip())) {
-            val source = serve(bytes)
+            val source = serve(bytes, "local-hash")
             coEvery { uploader.uploadSave(any(), any(), any(), any(), any(), any()) } coAnswers {
                 assertEquals("local data", File(data, "local").readText())
                 SaveSyncResult.Error("test recovery refused")
@@ -234,11 +249,12 @@ class N3dsRestoreDoorsTest {
         val upper = File(parent, "0000055D/main").apply { parentFile?.mkdirs(); writeText("upper") }
         serve(zip("data/main", "extdata/main"))
         assertTrue(downloader.downloadSave(4L, "azahar") is SaveSyncResult.Error)
-        assertFalse(client.clearSavesBeforeRestore(data.path, "3ds", game.saveId, setOf("data", "extdata")))
+        assertFalse(client.clearSavesBeforeRestore(data.path, "3ds", game.saveId, setOf("data", "extdata"), 4L, "azahar"))
         val realUploader = SaveUploader(
             context, sync, mockk(relaxed = true), mockk(relaxed = true), games, mockk(relaxed = true),
             archiver, mockk(relaxed = true), fal, registry, dagger.Lazy { client }, mockk(relaxed = true),
-            dagger.Lazy { cache }, prefs, mockk(relaxed = true)
+            dagger.Lazy { cache }, prefs, mockk(relaxed = true),
+            mockk { coEvery { otherGameAt(any(), any(), any()) } returns null }
         )
         assertTrue(realUploader.uploadSave(4L, "azahar") is SaveSyncResult.Error)
         assertEquals("local data", File(data, "local").readText())
@@ -270,11 +286,11 @@ class N3dsRestoreDoorsTest {
         val disposable = File(context.cacheDir, "held.zip").apply { writeBytes(bytes) }
         val resolver = SaveSyncConflictResolver(
             sync, mockk(relaxed = true), mockk(relaxed = true), games, archiver, mockk(relaxed = true),
-            users, prefs, { cache }, { client }, fal, registry, mockk(relaxed = true)
+            prefs, { cache }, { client }, fal, registry, mockk(relaxed = true)
         )
         val result = resolver.resolveHardcoreConflict(
             SaveSyncResult.NeedsHardcoreResolution(
-                disposable.path, 4L, "Game", "azahar", data.path, true, "autosave"
+                disposable.path, null, 4L, "Game", "azahar", data.path, true, "autosave"
             ), HardcoreResolutionChoice.DOWNGRADE_TO_CASUAL
         )
         assertTrue("$result", result is SaveSyncResult.Error)
@@ -301,11 +317,11 @@ class N3dsRestoreDoorsTest {
         val disposable = File(context.cacheDir, "held.zip").apply { writeBytes(bytes) }
         val resolver = SaveSyncConflictResolver(
             sync, mockk(relaxed = true), mockk(relaxed = true), games, archiver, mockk(relaxed = true),
-            users, prefs, { cache }, { client }, fal, registry, mockk(relaxed = true)
+            prefs, { cache }, { client }, fal, registry, mockk(relaxed = true)
         )
         val result = resolver.resolveHardcoreConflict(
             SaveSyncResult.NeedsHardcoreResolution(
-                disposable.path, 4L, "Game", "azahar", data.path, true, "autosave"
+                disposable.path, null, 4L, "Game", "azahar", data.path, true, "autosave"
             ), HardcoreResolutionChoice.DOWNGRADE_TO_CASUAL
         )
         assertTrue("$result", result is SaveSyncResult.Error)

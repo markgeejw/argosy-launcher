@@ -42,6 +42,7 @@ sealed class SyncProgress {
         val gameId: Long,
         val gameName: String,
         val tempFilePath: String,
+        val unitName: String?,
         val emulatorId: String,
         val targetPath: String,
         val isFolderBased: Boolean,
@@ -54,6 +55,7 @@ sealed class SyncProgress {
         val channelName: String?,
         val serverSaveId: Long? = null,
         val restoreFailed: Boolean = false,
+        val noEmulatorUser: Boolean = false,
         val snapshotConflict: Boolean = false
     ) : SyncProgress()
 
@@ -68,6 +70,15 @@ sealed class SyncProgress {
             override val emulatorName: String? = null,
             val path: String? = null,
             val platformSlug: String? = null
+        ) : BlockedReason()
+
+        data class SaveDamaged(
+            override val emulatorName: String? = null,
+            val file: String
+        ) : BlockedReason()
+
+        data class SaveIdMissing(
+            override val emulatorName: String? = null
         ) : BlockedReason()
     }
 

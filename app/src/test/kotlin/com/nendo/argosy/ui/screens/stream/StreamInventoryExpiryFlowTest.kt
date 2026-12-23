@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.nendo.argosy.data.model.stream.StreamSettings
 import com.nendo.argosy.data.preferences.NotOnDeviceAction
 import com.nendo.argosy.data.preferences.StreamPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferences
 import com.nendo.argosy.data.preferences.UserPreferences
 import com.nendo.argosy.data.remote.romm.RomMStreamingContainer
 import com.nendo.argosy.data.stream.StreamInventoryRepository
@@ -14,6 +15,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -35,7 +37,7 @@ class StreamInventoryExpiryFlowTest {
         val repo = StreamInventoryRepository(store)
         val now = System.currentTimeMillis()
         repo.store("gamer", payload, now - age)
-        val preferences = MutableStateFlow(UserPreferences(notOnDeviceAction = NotOnDeviceAction.STREAM,
+        val prefs = MutableStateFlow(UserPreferences(sync = SyncPreferences(notOnDeviceAction = NotOnDeviceAction.STREAM),
             streamSettings = StreamSettings(host = "gamer")))
         val sessions = mockk<StreamSessionManager> { every { session } returns MutableStateFlow(null) }
         fun controller(container: Boolean): StreamLaunchController {
@@ -45,13 +47,14 @@ class StreamInventoryExpiryFlowTest {
                 every { streamablePlatforms() } returns if (container) setOf("switch") else emptySet()
             }
             return StreamLaunchController.Factory(mockk(), mockk(), config, sessions, mockk(), mockk(), mockk(), mockk(),
-                mockk { every { userPreferences } returns preferences },
+                mockk { every { preferences } returns prefs.map { it.sync } },
+                mockk { every { settings } returns prefs.map { it.streamSettings } },
                 mockk { every { snapshots() } returns repo.snapshots { now + testScheduler.currentTime } }
             ).create(backgroundScope)
         }
         val noContainer = controller(false)
         val fallback = controller(true)
-        fun offer(c: StreamLaunchController) = c.offerFor(7, "switch", 29, "Hades", false, false, preferences.value.streamSettings)?.kind
+        fun offer(c: StreamLaunchController) = c.offerFor(7, "switch", 29, "Hades", false, false, prefs.value.streamSettings)?.kind
         fun leads(c: StreamLaunchController) = c.streamFirst.value.leads("switch", true, false, 29, "Hades")
         runCurrent()
         assertNull(offer(noContainer))

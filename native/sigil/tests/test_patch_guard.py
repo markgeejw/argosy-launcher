@@ -26,7 +26,7 @@ class SigilPatchGuardTest(unittest.TestCase):
                 (integration / "3ds-extdata.patch").write_text("not a patch\n")
             if change_output:
                 patch = integration / "3ds-extdata.patch"
-                patch.write_text(patch.read_text().replace('"0000055d"', '"0000055c"'))
+                patch.write_text(patch.read_text().replace('"0000055D"', '"0000055C"'))
             build = root / "build"
             if nested_git:
                 subprocess.run(["git", "init", "--quiet", str(root)], check=True)
@@ -46,7 +46,7 @@ class SigilPatchGuardTest(unittest.TestCase):
             )
             if result.returncode == 0:
                 patched = (build / "argosy-sigil-patched/src/save_profiles.c").read_text()
-                self.assertIn('{ "00040000/00055e00", "0000055d" }', patched)
+                self.assertIn('{ "00040000/00055e00", "0000055D" }', patched)
                 self.assertNotIn("native_ids", (source / "save_profiles.c").read_text())
                 if change_after_configure:
                     with (source / change_after_configure).open("a") as stream:
@@ -70,20 +70,20 @@ class SigilPatchGuardTest(unittest.TestCase):
     def test_changed_pinned_source_fails_closed(self):
         result = self.configure(change_source=True)
         self.assertNotEqual(0, result.returncode)
-        self.assertRegex(result.stderr, r"differs from pinned\s+42921b1c")
+        self.assertRegex(result.stderr, r"differs from pinned\s+7d2e26b1")
 
     def test_incremental_build_rechecks_each_pinned_source(self):
         for name in ("save_profiles.c", "save_layout.c", "sync_profiles.c"):
             with self.subTest(name=name):
                 result = self.configure(change_after_configure=name)
                 self.assertNotEqual(0, result.returncode)
-                self.assertRegex(result.stderr, r"differs from pinned\s+42921b1c")
+                self.assertRegex(result.stderr, r"differs from pinned\s+7d2e26b1")
 
     @unittest.skipUnless(shutil.which("ninja"), "Ninja unavailable")
     def test_ninja_incremental_build_has_no_duplicate_dependency_rules(self):
         result = self.configure(nested_git=True, change_after_configure="save_layout.c", generator="Ninja")
         self.assertNotEqual(0, result.returncode)
-        self.assertRegex(result.stderr, r"differs from pinned\s+42921b1c")
+        self.assertRegex(result.stderr, r"differs from pinned\s+7d2e26b1")
         self.assertNotIn("multiple rules generate", result.stderr)
 
     def test_invalid_patch_fails_closed(self):

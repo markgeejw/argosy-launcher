@@ -22,8 +22,8 @@ class UserPreferencesStreamingTest {
             storagePrefs = mockk<StoragePreferencesRepository> { every { preferences } returns flowOf(StoragePreferences()) },
             appPrefs = mockk<AppPreferencesRepository> { every { preferences } returns flowOf(AppPreferences()) },
             builtinPrefs = mockk<BuiltinEmulatorPreferencesRepository> { every { isBuiltinLibretroEnabled() } returns flowOf(false) },
-            sessionPrefs = mockk(relaxed = true),
             jellyfinPrefs = mockk<JellyfinPreferencesRepository> { every { preferences } returns flowOf(JellyfinPreferences()) },
+            metadataProviderPrefs = mockk<MetadataProviderPreferencesRepository> { every { preferences } returns flowOf(MetadataProviderPreferences()) },
             streamPrefs = mockk<StreamPreferencesRepository> { every { settings } returns stream }
         )
 

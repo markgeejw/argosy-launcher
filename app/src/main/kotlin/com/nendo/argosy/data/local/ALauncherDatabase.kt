@@ -199,9 +199,15 @@ import com.nendo.argosy.data.local.entity.SteamLicenseEntity
         com.nendo.argosy.data.local.entity.MusicGameContextTagEntity::class,
         com.nendo.argosy.data.local.entity.MusicListenEntity::class,
         com.nendo.argosy.data.local.entity.MusicListenArtistEntity::class,
-        com.nendo.argosy.data.local.entity.MusicPlaylistOrderEntity::class
+        com.nendo.argosy.data.local.entity.MusicPlaylistOrderEntity::class,
+        com.nendo.argosy.data.local.entity.RommSteamGameEntity::class,
+        com.nendo.argosy.data.local.entity.PerformanceProfileEntity::class,
+        com.nendo.argosy.data.local.entity.PerformanceProfileAssignmentEntity::class,
+        com.nendo.argosy.data.local.entity.AutoTuningGameEntity::class,
+        com.nendo.argosy.data.local.entity.SteamAchievementEntity::class,
+        com.nendo.argosy.data.local.entity.GameOverlayLayoutEntity::class
     ],
-    version = 236,
+    version = 250,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -213,12 +219,15 @@ abstract class ALauncherDatabase : RoomDatabase() {
     abstract fun collectionMembershipDao(): CollectionMembershipDao
     abstract fun gameDiscDao(): GameDiscDao
     abstract fun emulatorConfigDao(): EmulatorConfigDao
+    abstract fun emulatorIdRekeyDao(): com.nendo.argosy.data.local.dao.EmulatorIdRekeyDao
     abstract fun downloadQueueDao(): DownloadQueueDao
     abstract fun saveSyncDao(): SaveSyncDao
     abstract fun pendingSyncQueueDao(): PendingSyncQueueDao
     abstract fun emulatorSaveConfigDao(): EmulatorSaveConfigDao
     abstract fun emulatorLaunchArgsDao(): EmulatorLaunchArgsDao
     abstract fun achievementDao(): AchievementDao
+    abstract fun steamAchievementDao(): com.nendo.argosy.data.local.dao.SteamAchievementDao
+    abstract fun gameOverlayLayoutDao(): com.nendo.argosy.data.local.dao.GameOverlayLayoutDao
     abstract fun saveCacheDao(): SaveCacheDao
     abstract fun saveChannelDao(): SaveChannelDao
     abstract fun saveOwnershipDao(): SaveOwnershipDao
@@ -282,5 +291,7 @@ abstract class ALauncherDatabase : RoomDatabase() {
     abstract fun musicGameContextDao(): com.nendo.argosy.data.local.dao.MusicGameContextDao
     abstract fun musicStatsDao(): com.nendo.argosy.data.local.dao.MusicStatsDao
     abstract fun musicPlaylistOrderDao(): com.nendo.argosy.data.local.dao.MusicPlaylistOrderDao
+    abstract fun rommSteamGameDao(): com.nendo.argosy.data.local.dao.RommSteamGameDao
+    abstract fun performanceProfileDao(): com.nendo.argosy.data.local.dao.PerformanceProfileDao
 
 }

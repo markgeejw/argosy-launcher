@@ -22,6 +22,17 @@ data class BackdropConfig(
     val driftAngle: Float = 45f
 )
 
+/**
+ * This config with [preset] chosen. A lattice preset brings its own edge and corner layers; Cover
+ * Glow keeps the stored ones.
+ */
+fun BackdropConfig.withPreset(preset: BackdropPreset): BackdropConfig =
+    if (preset.drawsLattice) {
+        copy(preset = preset, edgeStyle = preset.defaultEdgeStyle, vertexIcons = preset.defaultVertexIcons)
+    } else {
+        copy(preset = preset)
+    }
+
 enum class BackdropCellShape { NONE, DOT, HEX_OUTLINE, PLATFORM_STAMPS }
 
 val BackdropPreset.cellShape: BackdropCellShape
@@ -29,8 +40,15 @@ val BackdropPreset.cellShape: BackdropCellShape
         BackdropPreset.DOTS -> BackdropCellShape.DOT
         BackdropPreset.HEX -> BackdropCellShape.HEX_OUTLINE
         BackdropPreset.PLATFORMS -> BackdropCellShape.PLATFORM_STAMPS
-        BackdropPreset.SCANLINES, BackdropPreset.ICON_GRID -> BackdropCellShape.NONE
+        BackdropPreset.SCANLINES, BackdropPreset.ICON_GRID, BackdropPreset.COVER_GLOW -> BackdropCellShape.NONE
     }
+
+/**
+ * False for a preset that draws no tiled lattice. The cell, edge, corner and motion settings apply
+ * only where this is true.
+ */
+val BackdropPreset.drawsLattice: Boolean
+    get() = this != BackdropPreset.COVER_GLOW
 
 val BackdropPreset.horizontalEdgesOnly: Boolean
     get() = this == BackdropPreset.SCANLINES
@@ -39,7 +57,8 @@ val BackdropPreset.defaultEdgeStyle: BackdropEdgeStyle
     get() = when (this) {
         BackdropPreset.SCANLINES -> BackdropEdgeStyle.SOLID
         BackdropPreset.ICON_GRID -> BackdropEdgeStyle.FADED
-        BackdropPreset.DOTS, BackdropPreset.HEX, BackdropPreset.PLATFORMS -> BackdropEdgeStyle.NONE
+        BackdropPreset.DOTS, BackdropPreset.HEX, BackdropPreset.PLATFORMS,
+        BackdropPreset.COVER_GLOW -> BackdropEdgeStyle.NONE
     }
 
 val BackdropPreset.defaultVertexIcons: BackdropVertexIcon

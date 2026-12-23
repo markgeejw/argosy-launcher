@@ -12,27 +12,35 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
+import com.nendo.argosy.data.emulator.BiosFolderSource
 import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.PackageDataAccess
+import com.nendo.argosy.data.emulator.PeanutsNative
 import com.nendo.argosy.data.local.entity.getDisplayName
 import com.nendo.argosy.data.preferences.EmulatorDisplayTarget
 import com.nendo.argosy.ui.common.labelRes
+import com.nendo.argosy.ui.common.resolve
+import com.nendo.argosy.ui.common.sourceLabelsWhereShared
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +51,8 @@ import com.nendo.argosy.ui.components.CyclePreference
 import com.nendo.argosy.ui.components.InfoPreference
 import com.nendo.argosy.ui.components.NavigationPreference
 import com.nendo.argosy.ui.components.SwitchPreference
+import com.nendo.argosy.ui.screens.settings.ConnectionStatus
+import com.nendo.argosy.ui.screens.settings.ExtraSavePathEntry
 import com.nendo.argosy.ui.screens.settings.PlatformEmulatorConfig
 import com.nendo.argosy.ui.screens.settings.PlatformDetailState
 import com.nendo.argosy.ui.screens.settings.RetroArchConfigStatus
@@ -52,16 +62,18 @@ import com.nendo.argosy.ui.screens.settings.components.EmulatorPickerPopup
 import com.nendo.argosy.ui.screens.settings.components.SavePathModal
 import com.nendo.argosy.ui.screens.settings.components.SectionPaneLayout
 import com.nendo.argosy.ui.screens.settings.components.StatRow
+import com.nendo.argosy.ui.screens.settings.PerformanceProfilesState
 import com.nendo.argosy.ui.screens.settings.components.VariantPickerModal
 import com.nendo.argosy.ui.screens.settings.menu.SettingsLayout
 import com.nendo.argosy.ui.screens.settings.search.SearchableSetting
+import com.nendo.argosy.data.preferences.DsScreenLayout
+import com.nendo.argosy.data.preferences.DsScreenOrientation
+import com.nendo.argosy.libretro.DsScreenLayoutOptions
 import com.nendo.argosy.libretro.LibretroCoreRegistry
 import com.nendo.argosy.libretro.NetplaySupportLevel
 import com.nendo.argosy.ui.primitives.ActionButton
 import com.nendo.argosy.ui.theme.Dimens
-import com.nendo.argosy.ui.theme.LocalLauncherTheme
-import com.nendo.argosy.ui.theme.animateModalBlur
-import com.nendo.argosy.ui.theme.modalScrim
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.theme.generated.ColorTokens
 
 // -- Item definitions --
@@ -95,6 +107,12 @@ internal sealed class PlatformDetailItem(
         R.string.settings_platform_display_target_title,
         { it.showDisplayTarget && !it.isAndroid }
     )
+    data object PerformanceProfile : Row(
+        "performance_profile",
+        "emulator",
+        R.string.settings_platform_performance_profile_title,
+        { it.showPerformanceProfile && !it.isAndroid }
+    )
     data object LegacyMode :
         Row("legacy_mode", "emulator", R.string.settings_platform_legacy_mode_title, { it.showLegacyMode && !it.isAndroid })
     data object LaunchArgs :
@@ -115,11 +133,33 @@ internal sealed class PlatformDetailItem(
         R.string.settings_platform_core_options_title,
         { it.isBuiltin && !it.isAndroid }
     )
+    data object DsLayoutUpright : Row(
+        "ds_layout_upright",
+        "ds_layout",
+        R.string.settings_platform_ds_layout_upright_title,
+        { it.showDsScreenLayout && !it.isAndroid }
+    ) {
+        override val keywordsRes: Int? get() = R.string.settings_platform_section_ds_layout
+    }
+    data object DsLayoutSideways : Row(
+        "ds_layout_sideways",
+        "ds_layout",
+        R.string.settings_platform_ds_layout_sideways_title,
+        { it.showDsScreenLayout && !it.isAndroid }
+    ) {
+        override val keywordsRes: Int? get() = R.string.settings_platform_section_ds_layout
+    }
     data object EmulatorOptions : Row(
         "emulator_options",
         "emulator",
         R.string.settings_platform_emulator_options_title,
         { it.showEmulatorOptions && !it.isAndroid }
+    )
+    data object PeanutsBuildFolder : Row(
+        "peanuts_build_folder",
+        "emulator",
+        R.string.settings_platform_peanuts_build_folder_title,
+        { it.showPeanutsBuildFolder && !it.isAndroid }
     )
 
     data object ClearArtCache : Row("clear_art_cache", "platform", R.string.settings_platform_clear_art_title)
@@ -129,17 +169,30 @@ internal sealed class PlatformDetailItem(
     data object RomPath : Row("rom_path", "sync", R.string.settings_platform_rom_path_title, { !it.isAndroid })
     data object SavePath :
         Row("save_path", "sync", R.string.settings_platform_save_path_title, { it.showSavePath && !it.isAndroid })
+    data class ExtraSavePath(val slot: Int) :
+        Row("save_path_extra_$slot", "sync", R.string.settings_platform_save_path_title, { !it.isAndroid })
     data object MemoryCard :
         Row("memory_card", "sync", R.string.settings_platform_memcard_title, { it.showMemoryCard && !it.isAndroid })
     data object StatePath :
         Row("state_path", "sync", R.string.settings_platform_state_path_title, { it.showStatePath && !it.isAndroid })
 
-    data object SyncToggle : Row("sync_toggle", "sync", R.string.settings_platform_sync_toggle_title)
+    data object SyncToggle : Row(
+        "sync_toggle", "sync", R.string.settings_platform_sync_toggle_title,
+        { it.showsSyncToggle }
+    )
     data object CombineContent :
         Row("combine_content", "sync", R.string.settings_platform_combine_content_title, { it.showCombineContent })
-    data object SyncNow : Row("sync_now", "sync", R.string.settings_platform_sync_now_title, { it.syncEnabled })
+    data object DecompressNsw :
+        Row("decompress_nsw", "sync", R.string.settings_platform_decompress_nsw_title, { it.showDecompressNsw })
+    data object SyncNow : Row(
+        "sync_now", "sync", R.string.settings_platform_sync_now_title,
+        { it.syncEnabled && it.serverConfigured }
+    )
     data object SkipFullSync :
-        Row("skip_full_sync", "sync", R.string.settings_platform_skip_full_sync_title, { it.syncEnabled })
+        Row(
+            "skip_full_sync", "sync", R.string.settings_platform_skip_full_sync_title,
+            { it.syncEnabled && it.serverConfigured }
+        )
     data object DownloadDefaults :
         Row("download_defaults", "sync", R.string.settings_platform_download_defaults_title, { !it.isAndroid })
     data object PackagePath :
@@ -154,6 +207,12 @@ internal sealed class PlatformDetailItem(
         "bios",
         R.string.settings_platform_bios_download_title,
         { it.hasBios && it.biosMissing && !it.isAndroid }
+    )
+    data object BiosFolder : Row(
+        "bios_folder",
+        "bios",
+        R.string.settings_platform_bios_folder_title,
+        { it.hasBios && it.showBiosFolder && !it.isAndroid }
     )
     data object BiosInstall : Row(
         "bios_install",
@@ -172,19 +231,35 @@ internal sealed class PlatformDetailItem(
         val ALL: List<PlatformDetailItem>
             get() = listOf(
                 Header("header_emulator", "emulator", R.string.settings_platform_section_emulator, { !it.isAndroid }),
-                Emulator, Core, Extension, DisplayTarget, LegacyMode, LaunchArgs, EmulatorOptions,
-                BuiltinVideo, BuiltinControls, BuiltinSaves, BuiltinCoreOptions,
+                Emulator, Core, Extension, DisplayTarget, PerformanceProfile, LegacyMode, LaunchArgs, EmulatorOptions,
+                PeanutsBuildFolder, BuiltinVideo, BuiltinControls, BuiltinSaves, BuiltinCoreOptions,
+                Header(
+                    "header_ds_layout",
+                    "ds_layout",
+                    R.string.settings_platform_section_ds_layout,
+                    { it.showDsScreenLayout && !it.isAndroid }
+                ),
+                DsLayoutUpright, DsLayoutSideways,
                 Header("header_platform", "platform", R.string.settings_platform_section_platform),
                 InfoItem("info_platform_stats", "platform"),
                 ScanFiles, ScanApps, ClearArtCache,
                 Header("header_bios", "bios", R.string.settings_platform_section_bios, { it.hasBios && !it.isAndroid }),
-                InfoItem("info_bios_status", "bios", { it.hasBios && !it.isAndroid }), BiosDownload, BiosInstall, BiosCopy,
+                InfoItem("info_bios_status", "bios", { it.hasBios && !it.isAndroid }),
+                BiosDownload, BiosFolder, BiosInstall, BiosCopy,
                 Header("header_sync", "sync", R.string.settings_platform_section_sync),
-                SyncToggle, SyncNow, SkipFullSync, DownloadDefaults, CombineContent,
+                SyncToggle, SyncNow, SkipFullSync, DownloadDefaults, CombineContent, DecompressNsw,
+                InfoItem("info_custom_emulator_warnings", "sync", { it.hasCustomEmulatorWarnings && !it.isAndroid }),
                 InfoItem("info_package_path", "sync", { it.showSavePath && !it.isBuiltin && !it.isRetroArch }),
                 RomPath, SavePath, MemoryCard, StatePath,
                 RemoveFiles
             )
+
+        fun withExtraSavePaths(count: Int): List<PlatformDetailItem> {
+            val items = ALL
+            if (count <= 0) return items
+            val anchor = items.indexOf(SavePath) + 1
+            return items.take(anchor) + List(count) { ExtraSavePath(it) } + items.drop(anchor)
+        }
     }
 }
 
@@ -192,6 +267,7 @@ internal data class PlatformDetailVisibility(
     val showCore: Boolean = false,
     val showExtension: Boolean = false,
     val showDisplayTarget: Boolean = false,
+    val showPerformanceProfile: Boolean = false,
     val showLegacyMode: Boolean = false,
     /** In-app libretro host. Does NOT include external RetroArch -- those are separate emulators. */
     val isBuiltin: Boolean = false,
@@ -205,9 +281,17 @@ internal data class PlatformDetailVisibility(
     val biosMissing: Boolean = false,
     val biosDownloaded: Boolean = false,
     val canDistribute: Boolean = false,
+    val showBiosFolder: Boolean = false,
     val showMemoryCard: Boolean = false,
     val showCombineContent: Boolean = false,
+    val showDecompressNsw: Boolean = false,
     val showEmulatorOptions: Boolean = false,
+    val showPeanutsBuildFolder: Boolean = false,
+    val showDsScreenLayout: Boolean = false,
+    val serverConfigured: Boolean = false,
+    val serverOnline: Boolean = false,
+    val isServerRow: Boolean = false,
+    val hasCustomEmulatorWarnings: Boolean = false,
     /**
      * Installed apps, not rom files. Nothing on this platform is downloaded, emulated or stored
      * by us, so the emulator, BIOS and storage rows have nothing to act on and an emulator
@@ -216,13 +300,21 @@ internal data class PlatformDetailVisibility(
      */
     val isAndroid: Boolean = false
 ) {
+    val showsSyncToggle: Boolean get() = serverConfigured || !isServerRow
+
     companion object {
         fun from(
             config: PlatformEmulatorConfig,
             detail: PlatformDetailState,
             syncEnabled: Boolean,
-            memcardCount: Int
+            memcardCount: Int,
+            serverStatus: ConnectionStatus,
+            hasCustomEmulatorWarnings: Boolean = false
         ) = PlatformDetailVisibility(
+            serverConfigured = serverStatus != ConnectionStatus.NOT_CONFIGURED,
+            serverOnline = serverStatus == ConnectionStatus.ONLINE,
+            isServerRow = config.platform.id > 0,
+            hasCustomEmulatorWarnings = hasCustomEmulatorWarnings,
             showCore = config.showCoreSelection,
             showExtension = config.showExtensionSelection,
             showDisplayTarget = config.showDisplayTargetOption,
@@ -231,13 +323,14 @@ internal data class PlatformDetailVisibility(
             isRetroArch = config.effectiveEmulatorIsRetroArch,
             showSavePath = config.showSavePath,
             showStatePath = detail.supportsStatePath,
-            hasDownloads = detail.downloadedGames > 0,
+            hasDownloads = detail.removableFiles > 0,
             syncEnabled = syncEnabled,
             hasBios = detail.hasBiosRequirements,
             biosMissing = detail.biosDownloaded < detail.biosTotal,
             biosDownloaded = detail.biosDownloaded > 0,
             canDistribute = com.nendo.argosy.data.emulator.BiosPathRegistry
                 .getEmulatorsForPlatform(config.platform.slug).isNotEmpty(),
+            showBiosFolder = config.biosFolder != null,
             showMemoryCard = com.nendo.argosy.data.emulator.EmulatorSettingScope.showsMemoryCard(
                 config.platform.slug,
                 memcardCount
@@ -247,23 +340,43 @@ internal data class PlatformDetailVisibility(
                 .isNswPlatform(config.platform.slug) &&
                 com.nendo.argosy.data.emulator.EmulatorRegistry
                     .familyBaseIdFor(config.effectiveEmulatorId ?: "") == "eden",
+            showDecompressNsw = com.nendo.argosy.data.download.ZipExtractor
+                .isNswPlatform(config.platform.slug),
             showEmulatorOptions = config.effectiveEmulatorPackage != null &&
                 !config.effectiveEmulatorIsRetroArch &&
                 config.effectiveEmulatorId
                     ?.takeIf { it != EmulatorRegistry.BUILTIN_ID }
-                    ?.let { com.nendo.argosy.data.emulator.config.EmulatorConfigRegistry.specFor(it) } != null
+                    ?.let { com.nendo.argosy.data.emulator.config.EmulatorConfigRegistry.specFor(it) } != null,
+            showPeanutsBuildFolder = showsPeanutsBuildFolder(config),
+            showDsScreenLayout = showsDsScreenLayout(config)
         )
+
+        private fun showsDsScreenLayout(config: PlatformEmulatorConfig): Boolean =
+            config.effectiveEmulatorId == EmulatorRegistry.BUILTIN_ID &&
+                DsScreenLayoutOptions.appliesTo(
+                    config.selectedCore
+                        ?: LibretroCoreRegistry.getDefaultCoreForPlatform(config.platform.slug)?.coreId
+                )
+
+        private fun showsPeanutsBuildFolder(config: PlatformEmulatorConfig): Boolean =
+            com.nendo.argosy.data.platform.PlatformDefinitions.getCanonicalSlug(config.platform.slug) ==
+                PeanutsNative.PLATFORM_SLUG &&
+                (config.effectiveEmulatorId == PeanutsNative.EMULATOR_ID ||
+                    config.availableEmulators.any { it.def.id == PeanutsNative.EMULATOR_ID })
     }
 }
 
-internal fun createPlatformDetailLayout() = SettingsLayout<PlatformDetailItem, PlatformDetailVisibility>(
-    allItems = PlatformDetailItem.ALL,
+internal fun createPlatformDetailLayout(
+    extraSavePathCount: Int = 0
+) = SettingsLayout<PlatformDetailItem, PlatformDetailVisibility>(
+    allItems = PlatformDetailItem.withExtraSavePaths(extraSavePathCount),
     isFocusable = { it.isFocusable },
     visibleWhen = { item, state -> item.visibleWhen(state) },
     sectionOf = { it.section },
     sectionTitleRes = {
         when (it) {
             "emulator" -> R.string.settings_platform_section_emulator
+            "ds_layout" -> R.string.settings_platform_section_ds_layout
             "platform" -> R.string.settings_platform_section_platform
             "bios" -> R.string.settings_platform_section_bios
             "sync" -> R.string.settings_platform_section_sync
@@ -279,43 +392,52 @@ internal fun platformDetailVisibilityOf(
     detail: PlatformDetailState
 ): PlatformDetailVisibility {
     val storageConfig = state.storage.platformConfigs.find { it.platformId == config.platform.id }
+    val hasWarnings = state.customEmulators.warningsFor(config.platform.slug).isNotEmpty()
     return PlatformDetailVisibility.from(
-        config, detail, storageConfig?.syncEnabled ?: true, storageConfig?.folderMemcardCount ?: -1
-    )
+        config,
+        detail,
+        storageConfig?.syncEnabled ?: true,
+        storageConfig?.folderMemcardCount ?: -1,
+        state.server.connectionStatus,
+        hasCustomEmulatorWarnings = hasWarnings
+    ).copy(showPerformanceProfile = state.performanceProfiles.available && state.performanceProfiles.tuningEnabled)
 }
+
+internal fun createPlatformDetailLayout(config: PlatformEmulatorConfig) =
+    createPlatformDetailLayout(config.extraSavePaths.size)
 
 internal fun platformDetailMaxFocusIndex(state: SettingsUiState): Int {
     val config = state.emulators.platforms.getOrNull(state.platformDetail.platformIndex) ?: return 0
-    return createPlatformDetailLayout().maxFocusIndex(platformDetailVisibilityOf(state, config, state.platformDetail))
+    return createPlatformDetailLayout(config)
+        .maxFocusIndex(platformDetailVisibilityOf(state, config, state.platformDetail))
 }
 
 internal fun platformDetailFocusIndexOf(key: String, state: SettingsUiState): Int {
     val config = state.emulators.platforms.getOrNull(state.platformDetail.platformIndex) ?: return -1
-    return createPlatformDetailLayout()
+    return createPlatformDetailLayout(config)
         .focusableItems(platformDetailVisibilityOf(state, config, state.platformDetail))
         .indexOfFirst { it.key == key }
 }
 
 internal fun platformDetailItemAtFocusIndex(
     focusIndex: Int,
-    config: PlatformEmulatorConfig,
-    detail: PlatformDetailState,
-    syncEnabled: Boolean,
-    memcardCount: Int
-): PlatformDetailItem? {
-    val visibility = PlatformDetailVisibility.from(config, detail, syncEnabled, memcardCount)
-    val layout = createPlatformDetailLayout()
-    return layout.itemAtFocusIndex(focusIndex, visibility)
-}
+    state: SettingsUiState,
+    config: PlatformEmulatorConfig
+): PlatformDetailItem? =
+    createPlatformDetailLayout(config).itemAtFocusIndex(
+        focusIndex,
+        platformDetailVisibilityOf(state, config, state.platformDetail)
+    )
 
 internal fun platformDetailSections(
-    config: PlatformEmulatorConfig,
-    detail: PlatformDetailState,
-    syncEnabled: Boolean,
-    memcardCount: Int
-) = createPlatformDetailLayout().buildSections(
-    PlatformDetailVisibility.from(config, detail, syncEnabled, memcardCount)
+    state: SettingsUiState,
+    config: PlatformEmulatorConfig
+) = createPlatformDetailLayout(config).buildSections(
+    platformDetailVisibilityOf(state, config, state.platformDetail)
 )
+
+internal fun PlatformEmulatorConfig.extraSavePathAt(item: PlatformDetailItem.ExtraSavePath): ExtraSavePathEntry? =
+    extraSavePaths.getOrNull(item.slot)
 
 // -- Composable --
 
@@ -339,15 +461,27 @@ fun PlatformDetailSection(
     }
 
     val storageConfig = uiState.storage.platformConfigs.find { it.platformId == config.platform.id }
-    val syncEnabled = storageConfig?.syncEnabled ?: true
-
-    val memcardCount = storageConfig?.folderMemcardCount ?: -1
-    val visibility = remember(config, detail, syncEnabled, memcardCount) {
-        PlatformDetailVisibility.from(config, detail, syncEnabled, memcardCount)
+    val platformWarnings = remember(uiState.customEmulators.warnings, config.platform.slug) {
+        uiState.customEmulators.warningsFor(config.platform.slug)
     }
-    val layout = remember { createPlatformDetailLayout() }
-    val visibleItems = remember(visibility) { layout.visibleItems(visibility) }
-    val sections = remember(visibility, context) { layout.buildSections(visibility, context) }
+    val profiles = uiState.performanceProfiles
+    val visibility = remember(
+        config,
+        detail,
+        storageConfig,
+        uiState.server.connectionStatus,
+        profiles.available,
+        profiles.tuningEnabled,
+        platformWarnings
+    ) {
+        platformDetailVisibilityOf(uiState, config, detail)
+    }
+    val sourceLabelRes = remember(emulators.platforms, config.platform.id) {
+        emulators.platforms.map { it.platform }.sourceLabelsWhereShared()[config.platform.id]
+    }
+    val layout = remember(config.extraSavePaths.size) { createPlatformDetailLayout(config) }
+    val visibleItems = remember(layout, visibility) { layout.visibleItems(visibility) }
+    val sections = remember(layout, visibility, context) { layout.buildSections(visibility, context) }
 
     fun isFocused(item: PlatformDetailItem): Boolean =
         uiState.focusedIndex == layout.focusIndexOf(item, visibility)
@@ -360,14 +494,6 @@ fun PlatformDetailSection(
     fun pickerToken(item: PlatformDetailItem): Int =
         if (uiState.enumPickerKey == item.key) uiState.enumPickerToken else 0
 
-    val modalOpen = emulators.showEmulatorPicker || emulators.showSavePathModal ||
-        emulators.showVariantPicker || emulators.updateModal != null || emulators.showLaunchArgsModal ||
-        emulators.showAppPickerModal || emulators.showMemcardPicker
-    val modalBlur by animateModalBlur(
-        active = modalOpen,
-        label = "platformDetailBlur"
-    )
-
     Box(modifier = Modifier.fillMaxSize()) {
         SectionPaneLayout(
             items = visibleItems,
@@ -378,12 +504,12 @@ fun PlatformDetailSection(
             isNavItem = { false },
             isHeader = { it is PlatformDetailItem.Header },
             onSectionTap = { viewModel.setFocusIndex(it.focusStartIndex) },
-            modifier = Modifier.fillMaxSize().padding(Dimens.spacingMd).blur(modalBlur).modalScrim(modalOpen),
+            modifier = Modifier.fillMaxSize().padding(Dimens.spacingMd),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
         ) { item ->
             when (item) {
                 is PlatformDetailItem.Header ->
-                    com.nendo.argosy.ui.screens.settings.components.SectionHeader(
+                    com.nendo.argosy.ui.primitives.GroupHeader(
                         stringResource(item.titleRes)
                     )
 
@@ -428,27 +554,43 @@ fun PlatformDetailSection(
                     val currentCoreIndex = config.availableCores
                         .indexOfFirst { it.id == config.selectedCore }
                         .takeIf { it >= 0 } ?: 0
+                    val coreSkipsSaveSync = config.effectiveEmulatorIsRetroArch &&
+                        (config.selectedCore ?: config.availableCores.firstOrNull()?.id)
+                            ?.let { !EmulatorRegistry.retroArchCoreSyncsSaves(it) } == true
                     CyclePreference(
                         title = stringResource(item.labelRes),
                         value = config.availableCores
                             .firstOrNull { it.id == config.selectedCore }
                             ?.displayName ?: stringResource(R.string.settings_platform_core_default),
                         isFocused = isFocused(item),
-                        onClick = { viewModel.cycleCoreForPlatform(config, 1) },
-                        onPrev = { viewModel.cycleCoreForPlatform(config, -1) },
                         options = remember(config.availableCores) { config.availableCores.map { it.displayName } },
                         onSelect = { viewModel.cycleCoreForPlatform(config, it - currentCoreIndex) },
                         pickerRequestToken = pickerToken(item),
-                        valueFooter = if (platformHasNetplay) {
+                        valueFooter = if (platformHasNetplay || coreSkipsSaveSync) {
                             {
-                                CoreTag(
-                                    text = stringResource(R.string.settings_platform_core_netplay_tag),
-                                    color = if (activeNetplay) {
-                                        LocalLauncherTheme.current.semanticColors.success
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (coreSkipsSaveSync) {
+                                        Icon(
+                                            imageVector = Icons.Default.CloudOff,
+                                            contentDescription = stringResource(R.string.settings_platform_core_no_save_sync_desc),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(Dimens.iconSm)
+                                        )
                                     }
-                                )
+                                    if (platformHasNetplay) {
+                                        CoreTag(
+                                            text = stringResource(R.string.settings_platform_core_netplay_tag),
+                                            color = if (activeNetplay) {
+                                                LocalArgosyTheme.current.statusGood
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         } else null
                     )
@@ -460,8 +602,6 @@ fun PlatformDetailSection(
                         ?: config.selectedExtension
                         ?: stringResource(R.string.settings_platform_extension_default),
                     isFocused = isFocused(item),
-                    onClick = { viewModel.cycleExtensionForPlatform(config, 1) },
-                    onPrev = { viewModel.cycleExtensionForPlatform(config, -1) },
                     options = remember(config.extensionOptions) { config.extensionOptions.map { it.label } },
                     onSelect = { viewModel.changeExtensionForPlatform(config, config.extensionOptions[it].extension) },
                     pickerRequestToken = pickerToken(item)
@@ -470,14 +610,27 @@ fun PlatformDetailSection(
                     title = stringResource(item.labelRes),
                     value = platformDisplayTargetLabel(config.displayTarget, uiState.display.gamesLaunchTarget),
                     isFocused = isFocused(item),
-                    onClick = { viewModel.cycleDisplayTarget(config, 1) },
-                    onPrev = { viewModel.cycleDisplayTarget(config, -1) },
                     options = EmulatorDisplayTarget.entries.map {
                         platformDisplayTargetLabel(it, uiState.display.gamesLaunchTarget)
                     },
                     onSelect = { viewModel.cycleDisplayTarget(config, it - config.displayTarget.ordinal) },
                     pickerRequestToken = pickerToken(item)
                 )
+                is PlatformDetailItem.PerformanceProfile -> {
+                    val profiles = uiState.performanceProfiles
+                    val choices = profiles.tierChoices
+                    val labels = choices.map { platformProfileLabel(it, profiles) }
+                    CyclePreference(
+                        title = stringResource(item.labelRes),
+                        value = platformProfileLabel(profiles.platformProfileIds[config.platform.slug], profiles),
+                        isFocused = isFocused(item),
+                        options = labels,
+                        selectedIndex = choices.indexOf(profiles.platformProfileIds[config.platform.slug]).coerceAtLeast(0),
+                        onSelect = { viewModel.selectPlatformPerformanceProfile(config.platform.slug, it) },
+                        pickerRequestToken = pickerToken(item),
+                        formOverride = com.nendo.argosy.ui.primitives.EnumForm.List
+                    )
+                }
                 is PlatformDetailItem.LegacyMode -> SwitchPreference(
                     title = stringResource(item.labelRes),
                     subtitle = stringResource(R.string.settings_platform_legacy_mode_subtitle),
@@ -488,7 +641,6 @@ fun PlatformDetailSection(
                 is PlatformDetailItem.LaunchArgs -> NavigationPreference(
                     icon = Icons.Default.Settings,
                     title = stringResource(item.labelRes),
-                    subtitle = stringResource(R.string.settings_platform_launch_args_subtitle),
                     isFocused = isFocused(item),
                     onClick = { viewModel.openLaunchArgsModal(config.platform.id) }
                 )
@@ -499,6 +651,18 @@ fun PlatformDetailSection(
                     isFocused = isFocused(item),
                     onClick = { openFrom(item) { viewModel.navigateToEmulatorOptionsForPlatform(detail.platformIndex) } }
                 )
+                is PlatformDetailItem.PeanutsBuildFolder -> {
+                    val buildPath = uiState.storage.peanutsBuildPath
+                    ActionPreference(
+                        title = stringResource(item.labelRes),
+                        subtitle = buildPath?.let { formatPath(context, it) }
+                            ?: stringResource(R.string.settings_platform_peanuts_build_folder_unset),
+                        isFocused = isFocused(item),
+                        onClick = { viewModel.openPeanutsBuildFolderPicker() },
+                        showResetButton = buildPath != null,
+                        onReset = { viewModel.clearPeanutsBuildPath() }
+                    )
+                }
                 is PlatformDetailItem.BuiltinVideo -> NavigationPreference(
                     icon = Icons.Default.Gamepad,
                     title = stringResource(item.labelRes),
@@ -523,9 +687,22 @@ fun PlatformDetailSection(
                 is PlatformDetailItem.BuiltinCoreOptions -> NavigationPreference(
                     icon = Icons.Default.Gamepad,
                     title = stringResource(item.labelRes),
-                    subtitle = stringResource(R.string.settings_platform_core_options_subtitle),
                     isFocused = isFocused(item),
                     onClick = { openFrom(item) { viewModel.navigateToCoreOptionsForPlatform() } }
+                )
+                is PlatformDetailItem.DsLayoutUpright -> DsScreenLayoutPreference(
+                    title = stringResource(item.labelRes),
+                    layout = uiState.dsScreenLayout.upright,
+                    isFocused = isFocused(item),
+                    pickerRequestToken = pickerToken(item),
+                    onSelect = { viewModel.selectDsScreenLayout(DsScreenOrientation.UPRIGHT, it) }
+                )
+                is PlatformDetailItem.DsLayoutSideways -> DsScreenLayoutPreference(
+                    title = stringResource(item.labelRes),
+                    layout = uiState.dsScreenLayout.sideways,
+                    isFocused = isFocused(item),
+                    pickerRequestToken = pickerToken(item),
+                    onSelect = { viewModel.selectDsScreenLayout(DsScreenOrientation.SIDEWAYS, it) }
                 )
 
                 is PlatformDetailItem.InfoItem -> {
@@ -543,6 +720,15 @@ fun PlatformDetailSection(
                                     .padding(horizontal = Dimens.spacingMd, vertical = Dimens.spacingXs),
                                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)
                             ) {
+                                sourceLabelRes?.let { source ->
+                                    StatRow(
+                                        stringResource(R.string.settings_platform_stat_source),
+                                        stringResource(source),
+                                        textColor,
+                                        valueColor,
+                                        style
+                                    )
+                                }
                                 StatRow(
                                     stringResource(R.string.settings_platform_stat_total_games),
                                     "${detail.totalGames}",
@@ -587,11 +773,27 @@ fun PlatformDetailSection(
                                         stringResource(R.string.settings_platform_stat_sync),
                                         syncText,
                                         textColor,
-                                        MaterialTheme.colorScheme.primary,
+                                        LocalArgosyTheme.current.accentInk,
                                         style
                                     )
                                 }
                             }
+                        }
+                        "info_custom_emulator_warnings" -> {
+                            val context = LocalContext.current
+                            val warningSubtitle = remember(platformWarnings, context) {
+                                platformWarnings.joinToString("\n") { it.text.resolve(context) }
+                            }
+                            InfoPreference(
+                                title = stringResource(R.string.settings_platform_custom_emulator_warning_title),
+                                value = pluralStringResource(
+                                    R.plurals.settings_platform_custom_emulator_warning_count,
+                                    platformWarnings.size,
+                                    platformWarnings.size
+                                ),
+                                isFocused = false,
+                                subtitle = warningSubtitle
+                            )
                         }
                         "info_package_path" -> {
                             val access = detail.packagePathAccess
@@ -684,17 +886,26 @@ fun PlatformDetailSection(
                     val besideRom = config.savesBesideRom && !hasOverride
                     val accessBlocked = !isBuiltinEmulator && !config.effectiveEmulatorIsRetroArch &&
                         detail.packagePathAccess == PackageDataAccess.BLOCKED && !hasOverride && !besideRom
+                    val emulatorName = config.effectiveEmulatorName
+                    val pathLine = when {
+                        besideRom -> formatPath(context, storageConfig?.effectivePath)
+                        accessBlocked ->
+                            stringResource(R.string.settings_platform_save_path_blocked)
+                        config.effectiveEmulatorIsRetroArch -> retroArchPathSubtitle(
+                            context, config, storageConfig?.effectiveSavePath, hasOverride
+                        )
+                        else -> formatPath(context, storageConfig?.effectiveSavePath)
+                    }
+                    val layoutLine = config.builtinSaveLayout
+                        ?.takeIf { isBuiltinEmulator && !besideRom }
+                        ?.let { stringResource(R.string.settings_platform_save_path_builtin_layout, it) }
                     ActionPreference(
-                        title = stringResource(item.labelRes),
-                        subtitle = when {
-                            besideRom -> formatPath(context, storageConfig?.effectivePath)
-                            accessBlocked ->
-                                stringResource(R.string.settings_platform_save_path_blocked)
-                            config.effectiveEmulatorIsRetroArch -> retroArchPathSubtitle(
-                                context, config, storageConfig?.effectiveSavePath, hasOverride
-                            )
-                            else -> formatPath(context, storageConfig?.effectiveSavePath)
+                        title = if (config.extraSavePaths.isNotEmpty() && emulatorName != null) {
+                            stringResource(R.string.settings_platform_save_path_named_title, emulatorName)
+                        } else {
+                            stringResource(item.labelRes)
                         },
+                        subtitle = listOfNotNull(pathLine, layoutLine).joinToString("\n"),
                         trailingText = if (hasOverride) {
                             stringResource(R.string.settings_platform_path_custom_tag)
                         } else {
@@ -704,6 +915,15 @@ fun PlatformDetailSection(
                         onClick = { viewModel.launchSavePathPicker(config.platform.id) },
                         showResetButton = canReset,
                         onReset = { viewModel.resetPlatformSavePath(config.platform.id) }
+                    )
+                }
+                is PlatformDetailItem.ExtraSavePath -> config.extraSavePathAt(item)?.let { entry ->
+                    ExtraSavePathRow(
+                        entry = entry,
+                        builtinSaveLayout = config.builtinSaveLayout,
+                        isFocused = isFocused(item),
+                        onPick = { viewModel.launchSavePathPicker(config.savePathTarget(entry)) },
+                        onReset = { viewModel.resetEmulatorTargetSavePath(config.savePathTarget(entry)) }
                     )
                 }
                 is PlatformDetailItem.MemoryCard -> {
@@ -766,8 +986,16 @@ fun PlatformDetailSection(
                 }
 
                 is PlatformDetailItem.SyncToggle -> SwitchPreference(
-                    title = stringResource(item.labelRes),
-                    subtitle = stringResource(R.string.settings_platform_sync_toggle_subtitle),
+                    title = if (visibility.isServerRow) {
+                        stringResource(item.labelRes)
+                    } else {
+                        stringResource(R.string.settings_platform_library_visibility_title)
+                    },
+                    subtitle = if (visibility.isServerRow) {
+                        null
+                    } else {
+                        stringResource(R.string.settings_platform_library_visibility_subtitle)
+                    },
                     isEnabled = storageConfig?.syncEnabled ?: true,
                     isFocused = isFocused(item),
                     onToggle = { viewModel.togglePlatformSync(config.platform.id, it) }
@@ -779,20 +1007,27 @@ fun PlatformDetailSection(
                     isFocused = isFocused(item),
                     onToggle = { viewModel.togglePlatformCombineContent(config.platform.id, it) }
                 )
+                is PlatformDetailItem.DecompressNsw -> SwitchPreference(
+                    title = stringResource(item.labelRes),
+                    subtitle = stringResource(R.string.settings_platform_decompress_nsw_subtitle),
+                    isEnabled = storageConfig?.decompressNsw ?: true,
+                    isFocused = isFocused(item),
+                    onToggle = { viewModel.togglePlatformDecompressNsw(config.platform.id, it) }
+                )
                 is PlatformDetailItem.SyncNow -> {
                     val isBusy = config.platform.id in uiState.storage.busyPlatformIds ||
                         uiState.storage.isLibrarySyncing
                     ActionPreference(
                         title = stringResource(item.labelRes),
-                        subtitle = if (isBusy) {
-                            stringResource(R.string.settings_platform_sync_now_busy)
-                        } else {
-                            stringResource(R.string.settings_platform_sync_now_subtitle)
+                        subtitle = when {
+                            !visibility.serverOnline -> stringResource(R.string.settings_platform_sync_now_offline)
+                            isBusy -> stringResource(R.string.settings_platform_sync_now_busy)
+                            else -> null
                         },
                         isFocused = isFocused(item),
                         icon = Icons.Default.Sync,
                         spinIcon = isBusy,
-                        isEnabled = !isBusy,
+                        isEnabled = !isBusy && visibility.serverOnline,
                         onClick = { viewModel.syncPlatform(config.platform.id, config.platform.getDisplayName()) }
                     )
                 }
@@ -822,8 +1057,8 @@ fun PlatformDetailSection(
                     title = stringResource(item.labelRes),
                     subtitle = pluralStringResource(
                         R.plurals.settings_platform_remove_files_subtitle,
-                        detail.downloadedGames,
-                        detail.downloadedGames
+                        detail.removableFiles,
+                        detail.removableFiles
                     ),
                     isFocused = isFocused(item),
                     isDangerous = true,
@@ -848,19 +1083,39 @@ fun PlatformDetailSection(
                     icon = Icons.Default.Download,
                     onClick = { viewModel.downloadBiosForPlatform(config.platform.slug) }
                 )
+                is PlatformDetailItem.BiosFolder -> {
+                    val folder = config.biosFolder
+                    val focused = isFocused(item)
+                    ActionPreference(
+                        title = stringResource(item.labelRes),
+                        subtitle = formatPath(context, folder?.path),
+                        trailingText = folder?.source?.let { stringResource(it.labelRes) },
+                        isFocused = focused,
+                        onClick = { viewModel.openEmulatorBiosFolderPicker(config) },
+                        showResetButton = folder?.source == BiosFolderSource.CUSTOM,
+                        onReset = { viewModel.resetEmulatorBiosFolder(config) },
+                        trailingContent = {
+                            com.nendo.argosy.ui.primitives.RowActionButton(
+                                label = stringResource(R.string.settings_platform_bios_folder_type_button),
+                                icon = Icons.Default.Edit,
+                                focused = focused,
+                                onClick = { openFrom(item) { viewModel.openEmulatorBiosFolderEditor(config) } }
+                            )
+                        }
+                    )
+                }
                 is PlatformDetailItem.BiosInstall -> ActionPreference(
                     title = stringResource(item.labelRes),
                     subtitle = stringResource(
                         R.string.settings_platform_bios_install_subtitle,
-                        config.effectiveEmulatorName
+                        config.biosEmulatorName
                             ?: stringResource(R.string.settings_platform_bios_install_fallback)
                     ),
                     isFocused = isFocused(item),
-                    onClick = { viewModel.distributeAllBios() }
+                    onClick = { viewModel.installBiosForPlatform(config.platform.slug, config.biosEmulatorId) }
                 )
                 is PlatformDetailItem.BiosCopy -> ActionPreference(
                     title = stringResource(item.labelRes),
-                    subtitle = stringResource(R.string.settings_platform_bios_copy_subtitle),
                     isFocused = isFocused(item),
                     icon = Icons.Default.ContentCopy,
                     onClick = { viewModel.launchBiosCopyPicker(config.platform.slug) }
@@ -868,20 +1123,13 @@ fun PlatformDetailSection(
             }
         }
 
-        if (uiState.bios.showDistributeResultModal) {
-            DistributeResultModal(
-                results = uiState.bios.distributeResults,
-                onDismiss = { viewModel.dismissDistributeResultModal() }
-            )
-        }
-
         com.nendo.argosy.ui.primitives.ArgosyConfirmModalHost(
             visible = detail.showRemoveConfirm,
             title = stringResource(R.string.settings_platform_remove_confirm_title),
             message = pluralStringResource(
                 R.plurals.settings_platform_remove_confirm_message,
-                detail.downloadedGames,
-                detail.downloadedGames,
+                detail.removableFiles,
+                detail.removableFiles,
                 config.platform.name
             ),
             confirmLabel = stringResource(R.string.settings_platform_remove_confirm_action),
@@ -965,6 +1213,7 @@ fun PlatformDetailSection(
         if (emulators.showAppPickerModal && emulators.appPickerModalState != null) {
             com.nendo.argosy.ui.screens.settings.components.AppPickerModal(
                 state = emulators.appPickerModalState,
+                onToggleCreateProfile = { viewModel.toggleAppPickerCreateProfile() },
                 onItemTap = { index ->
                     viewModel.moveAppPickerFocus(index - emulators.appPickerModalState.focusIndex)
                 },
@@ -982,7 +1231,89 @@ fun PlatformDetailSection(
                 onDismiss = { viewModel.dismissMemcardPicker() }
             )
         }
+
+        uiState.bios.emulatorFolderEditor?.let { editor ->
+            com.nendo.argosy.ui.components.TextEntryModal(
+                title = stringResource(R.string.settings_platform_bios_folder_editor_title, editor.emulatorName),
+                label = stringResource(R.string.settings_platform_bios_folder_editor_label),
+                confirmLabel = stringResource(R.string.settings_platform_bios_folder_editor_save),
+                cancelLabel = stringResource(R.string.settings_platform_bios_folder_editor_cancel),
+                text = editor.text,
+                onTextChange = { viewModel.setEmulatorBiosFolderText(it) },
+                onDismiss = { viewModel.closeEmulatorBiosFolderEditor() },
+                onSubmit = { viewModel.submitEmulatorBiosFolderEditor() },
+                focus = editor.focus,
+                errorMessage = stringResource(R.string.settings_platform_bios_folder_editor_error)
+                    .takeIf { editor.text.isNotBlank() && !editor.isValid },
+                canSubmit = editor.isValid,
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri
+            )
+        }
     }
+}
+
+@Composable
+internal fun platformProfileLabel(id: String?, profiles: PerformanceProfilesState): String = when (id) {
+    null -> stringResource(
+        R.string.settings_platform_performance_profile_inherit,
+        profiles.defaultProfileId?.let { platformProfileLabel(it, profiles) }
+            ?: stringResource(R.string.settings_platform_performance_profile_none)
+    )
+    com.nendo.argosy.data.model.PerformanceProfile.STOCK_ID ->
+        stringResource(R.string.settings_platform_performance_profile_stock)
+    else -> profiles.profile(id)?.name ?: stringResource(R.string.settings_platform_performance_profile_unavailable)
+}
+
+@Composable
+private fun ExtraSavePathRow(
+    entry: ExtraSavePathEntry,
+    builtinSaveLayout: String?,
+    isFocused: Boolean,
+    onPick: () -> Unit,
+    onReset: () -> Unit
+) {
+    val context = LocalContext.current
+    val layoutLine = builtinSaveLayout
+        ?.takeIf { entry.saveConfigId == EmulatorRegistry.BUILTIN_ID }
+        ?.let { stringResource(R.string.settings_platform_save_path_builtin_layout, it) }
+    val gamesLine = pluralStringResource(
+        R.plurals.settings_platform_save_path_extra_games,
+        entry.gameCount,
+        entry.gameCount
+    )
+    ActionPreference(
+        title = stringResource(R.string.settings_platform_save_path_extra_title, entry.emulatorName),
+        subtitle = listOfNotNull(formatPath(context, entry.effectiveSavePath), layoutLine, gamesLine)
+            .joinToString("\n"),
+        trailingText = if (entry.isUserOverride) {
+            stringResource(R.string.settings_platform_path_custom_tag)
+        } else {
+            null
+        },
+        isFocused = isFocused,
+        onClick = onPick,
+        showResetButton = entry.isUserOverride,
+        onReset = onReset
+    )
+}
+
+@Composable
+private fun DsScreenLayoutPreference(
+    title: String,
+    layout: DsScreenLayout,
+    isFocused: Boolean,
+    pickerRequestToken: Int,
+    onSelect: (DsScreenLayout) -> Unit
+) {
+    CyclePreference(
+        title = title,
+        value = stringResource(layout.labelRes),
+        isFocused = isFocused,
+        options = DsScreenLayout.entries.map { stringResource(it.labelRes) },
+        selectedIndex = layout.ordinal,
+        onSelect = { onSelect(DsScreenLayout.entries[it]) },
+        pickerRequestToken = pickerRequestToken
+    )
 }
 
 @Composable

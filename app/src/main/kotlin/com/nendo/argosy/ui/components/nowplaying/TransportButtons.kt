@@ -18,12 +18,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import com.nendo.argosy.ui.primitives.FocusIndicators
 import com.nendo.argosy.ui.primitives.argosyFocusIndicators
+import com.nendo.argosy.ui.primitives.gappedBorderOutset
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.util.clickableNoFocus
 
 private val TransportFocus = FocusIndicators(fill = true)
-private val PlayFocus = FocusIndicators(ring = true)
 
 @Composable
 fun PlayPauseButton(
@@ -36,26 +36,23 @@ fun PlayPauseButton(
     iconSize: Dp = Dimens.iconMd
 ) {
     val theme = LocalArgosyTheme.current
-    val ringInset = Dimens.borderMedium + Dimens.spacingXs
     Box(
         modifier = Modifier
             .size(size)
-            .argosyFocusIndicators(
-                focused = isFocused,
-                indicators = PlayFocus,
-                shape = CircleShape,
-                ringColor = theme.focusAccent,
-                ringThickness = Dimens.borderMedium
-            )
             .clip(CircleShape)
             .clickableNoFocus(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(size - ringInset * 2)
+                .size(size - gappedBorderOutset * 2)
+                .argosyFocusIndicators(
+                    focused = isFocused,
+                    indicators = FocusIndicators.AccentControl,
+                    shape = CircleShape
+                )
                 .clip(CircleShape)
-                .background(theme.focusAccent),
+                .background(theme.accent),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -75,7 +72,8 @@ fun TransportIconButton(
     size: Dp,
     isFocused: Boolean,
     onClick: () -> Unit,
-    showDot: Boolean = false
+    showDot: Boolean = false,
+    iconSize: Dp = Dimens.iconMd
 ) {
     val theme = LocalArgosyTheme.current
     Box(
@@ -89,8 +87,8 @@ fun TransportIconButton(
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = if (isFocused || showDot) theme.focusAccent else theme.textPrimary,
-            modifier = Modifier.size(Dimens.iconMd)
+            tint = if (isFocused || showDot) theme.accentInk else theme.textPrimary,
+            modifier = Modifier.size(iconSize)
         )
         if (showDot) {
             Box(
@@ -99,7 +97,7 @@ fun TransportIconButton(
                     .padding(bottom = Dimens.spacingXs)
                     .size(Dimens.spacingXs)
                     .clip(CircleShape)
-                    .background(theme.focusAccent)
+                    .background(theme.accent)
             )
         }
     }

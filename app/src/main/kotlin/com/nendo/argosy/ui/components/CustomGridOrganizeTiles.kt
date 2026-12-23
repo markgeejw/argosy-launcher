@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -33,7 +34,6 @@ import com.nendo.argosy.ui.primitives.FocusIndicators
 import com.nendo.argosy.ui.primitives.argosyFocusIndicators
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
-import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import com.nendo.argosy.ui.util.clickableNoFocus
 
 private const val MOSAIC_SIDE = 2
@@ -42,6 +42,7 @@ private const val MOSAIC_SIDE = 2
 internal fun DecorTileBox(
     placement: Modifier,
     decor: DecorTileContent,
+    coverScale: TileCoverScale,
     shape: Shape,
     isFocused: Boolean,
     isOverlapped: Boolean,
@@ -69,7 +70,7 @@ internal fun DecorTileBox(
                     Icon(
                         imageVector = Icons.Outlined.BrokenImage,
                         contentDescription = null,
-                        tint = theme.textDim,
+                        tint = theme.textSecondary,
                         modifier = Modifier.size(Dimens.iconMd)
                     )
                 }
@@ -81,7 +82,7 @@ internal fun DecorTileBox(
                 else -> coil.compose.AsyncImage(
                     model = rememberFileImageModel(path),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = if (coverScale == TileCoverScale.FIT) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -98,6 +99,7 @@ internal fun FolderTileBox(
     label: String,
     folder: FolderTileContent,
     coverScale: TileCoverScale,
+    coverGradient: Pair<Color, Color>?,
     isFocused: Boolean,
     isOverlapped: Boolean,
     focusScale: Float,
@@ -118,6 +120,7 @@ internal fun FolderTileBox(
                 path = picture,
                 label = label.takeIf { folder.showName },
                 folder = folder,
+                coverGradient = coverGradient,
                 isFocused = isFocused,
                 isOverlapped = isOverlapped,
                 touch = touch
@@ -129,7 +132,8 @@ internal fun FolderTileBox(
                         isFocused = isFocused,
                         focusScale = focusScale,
                         alphaOverride = if (isOverlapped) OVERLAPPED_ALPHA else null,
-                        background = SolidColor(theme.surfaceRaised)
+                        artworkGradient = coverGradient,
+                        background = SolidColor(tileFrameFill(theme.surfaceRaised))
                     )
                     .then(touch)
             ) {
@@ -150,7 +154,7 @@ internal fun FolderTileBox(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .background(theme.surfaceBase.copy(alpha = ComponentDefaults.FrostedSurface.fillAlpha))
+                            .background(tileLabelScrim())
                             .padding(Dimens.spacingXs)
                     )
                 }
@@ -159,6 +163,7 @@ internal fun FolderTileBox(
                 label = label.takeIf { folder.showName },
                 folder = folder,
                 coverScale = coverScale,
+                coverGradient = coverGradient,
                 isFocused = isFocused,
                 isOverlapped = isOverlapped,
                 focusScale = focusScale,
@@ -176,6 +181,7 @@ private fun FolderMosaicFace(
     label: String?,
     folder: FolderTileContent,
     coverScale: TileCoverScale,
+    coverGradient: Pair<Color, Color>?,
     isFocused: Boolean,
     isOverlapped: Boolean,
     focusScale: Float,
@@ -189,7 +195,8 @@ private fun FolderMosaicFace(
                 isFocused = isFocused,
                 focusScale = focusScale,
                 alphaOverride = if (isOverlapped) OVERLAPPED_ALPHA else null,
-                background = SolidColor(theme.surfaceRaised)
+                artworkGradient = coverGradient,
+                background = SolidColor(tileFrameFill(theme.surfaceRaised))
             )
             .then(touch)
             .padding(Dimens.spacingXs),
@@ -205,7 +212,7 @@ private fun FolderMosaicFace(
                 Icon(
                     imageVector = Icons.Outlined.Folder,
                     contentDescription = null,
-                    tint = theme.textDim,
+                    tint = theme.textSecondary,
                     modifier = Modifier.size(Dimens.iconXl)
                 )
             } else {
@@ -222,6 +229,7 @@ private fun FolderStickerFace(
     path: String,
     label: String?,
     folder: FolderTileContent,
+    coverGradient: Pair<Color, Color>?,
     isFocused: Boolean,
     isOverlapped: Boolean,
     touch: Modifier
@@ -231,7 +239,12 @@ private fun FolderStickerFace(
         modifier = Modifier
             .fillMaxSize()
             .alpha(if (isOverlapped) OVERLAPPED_ALPHA else 1f)
-            .argosyFocusIndicators(focused = isFocused, indicators = FocusIndicators.Ring, shape = shape)
+            .argosyFocusIndicators(
+                focused = isFocused,
+                indicators = FocusIndicators.Ring,
+                tint = coverGradient?.first,
+                shape = shape
+            )
             .then(touch),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)
@@ -268,8 +281,8 @@ private fun AutoFolderBadge(modifier: Modifier) {
         contentDescription = null,
         tint = theme.textPrimary,
         modifier = modifier
-            .clip(RoundedCornerShape(Dimens.radiusSm))
-            .background(theme.surfaceBase)
+            .clip(RoundedCornerShape(Dimens.radiusSmall))
+            .background(materialDim(theme.surfaceBase))
             .padding(Dimens.spacingXs)
             .size(Dimens.iconSm)
     )
@@ -277,7 +290,7 @@ private fun AutoFolderBadge(modifier: Modifier) {
 
 @Composable
 private fun FolderMosaic(coverPaths: List<String>, coverScale: TileCoverScale) {
-    val cellShape = RoundedCornerShape(Dimens.radiusSm)
+    val cellShape = RoundedCornerShape(Dimens.radiusSmall)
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)
@@ -296,7 +309,7 @@ private fun FolderMosaic(coverPaths: List<String>, coverScale: TileCoverScale) {
                             .weight(1f)
                             .fillMaxSize()
                             .clip(cellShape)
-                            .background(LocalArgosyTheme.current.surfaceBase)
+                            .background(tileFrameFill(LocalArgosyTheme.current.surfaceBase))
                     ) {
                         if (path != null) {
                             coil.compose.AsyncImage(

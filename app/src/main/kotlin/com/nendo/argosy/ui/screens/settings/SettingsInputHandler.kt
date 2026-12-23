@@ -3,12 +3,16 @@ package com.nendo.argosy.ui.screens.settings
 import com.nendo.argosy.core.input.SoundType
 import com.nendo.argosy.ui.input.InputHandler
 import com.nendo.argosy.ui.input.InputResult
+import com.nendo.argosy.ui.primitives.ValueRowHorizontal
+import com.nendo.argosy.ui.primitives.valueEditAdjustResult
+import com.nendo.argosy.ui.primitives.valueEditResult
 import com.nendo.argosy.ui.screens.settings.sections.input.BoxArtSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.BuiltinControlsSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.BuiltinSavesSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.BuiltinVideoSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.EmulatorsSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.FrameSectionInput
+import com.nendo.argosy.ui.screens.settings.sections.input.PerformanceProfilesSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.PlatformDetailSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.AmbientLedSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.CoreOptionsSectionInput
@@ -19,9 +23,9 @@ import com.nendo.argosy.ui.screens.settings.sections.input.InterfaceSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.LaunchTargetsSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.LightSectionsInput
 import com.nendo.argosy.ui.screens.settings.sections.input.NetworkSectionInput
+import com.nendo.argosy.ui.screens.settings.sections.input.OverlayEditorSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.PlayTimeListSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.PlayTimeSectionInput
-import com.nendo.argosy.ui.screens.settings.sections.input.ShaderStackSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.StorageCachesSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.StorageGamesSectionInput
 import com.nendo.argosy.ui.screens.settings.sections.input.StorageMediaSectionInput
@@ -64,7 +68,6 @@ class SettingsInputHandler(
         put(SettingsSection.AMBIENT_LED, AmbientLedSectionInput(viewModel))
         put(SettingsSection.SCREENS, ScreensSectionInput(viewModel))
         put(SettingsSection.LAUNCH_TARGETS, LaunchTargetsSectionInput(viewModel))
-        put(SettingsSection.SHADER_STACK, ShaderStackSectionInput(viewModel))
         put(SettingsSection.CORE_OPTIONS, CoreOptionsSectionInput(viewModel))
         put(SettingsSection.STORAGE, StorageSectionInput(viewModel))
         put(SettingsSection.STORAGE_GAMES, StorageGamesSectionInput(viewModel))
@@ -82,15 +85,20 @@ class SettingsInputHandler(
             NetworkSectionInput(viewModel.networkConnectionsInput, viewModel.networkConnections)
         )
         put(SettingsSection.FRAME_PICKER, FrameSectionInput(viewModel))
+        val performanceInput = PerformanceProfilesSectionInput(viewModel)
+        put(SettingsSection.PERFORMANCE_PROFILES, performanceInput)
+        put(SettingsSection.PERFORMANCE_PROFILE_EDITOR, performanceInput)
+        put(SettingsSection.GAME_OVERLAY, OverlayEditorSectionInput(viewModel))
         for (s in listOf(
             SettingsSection.MAIN,
             SettingsSection.ACCOUNTS,
             SettingsSection.BIOS, SettingsSection.ROMM, SettingsSection.SAVES,
-            SettingsSection.CONTROLLER_GRIP,
+            SettingsSection.CONTROLLER_GRIP, SettingsSection.GAME_BUTTONS,
+            SettingsSection.CONTROLS,
             SettingsSection.HOME_SCREEN, SettingsSection.PRESENTATION, SettingsSection.LIBRARY_VIEW,
             SettingsSection.NAVIGATION, SettingsSection.AUDIO, SettingsSection.SYNC_SETTINGS,
             SettingsSection.ABOUT, SettingsSection.STEAM_SETTINGS, SettingsSection.JELLYFIN,
-            SettingsSection.NAVIDROME,
+            SettingsSection.NAVIDROME, SettingsSection.METADATA_PROVIDERS,
             SettingsSection.CORE_MANAGEMENT,
             SettingsSection.SOCIAL, SettingsSection.BUILTIN_EMULATOR,
             SettingsSection.EMULATOR_OPTIONS, SettingsSection.STREAMING
@@ -103,9 +111,12 @@ class SettingsInputHandler(
         viewModel.exitTouchMode()
         val state = viewModel.uiState.value
         modalRouter.intercept(state, method)?.let { return it }
+        railStep(state, method)?.let { return it }
+        if (state.railFocused) return railInput(method)
         val handler = handlers[state.currentSection]
+        valueEditGate(method, handler)?.let { return it }
         return handler?.let {
-            val result = when (method) {
+            val result = when (pageMethod(method, state.controls.quickNavigation, stepsRail(state))) {
                 InputMethod.UP -> it.onUp()
                 InputMethod.DOWN -> it.onDown()
                 InputMethod.LEFT -> it.onLeft()
@@ -128,6 +139,43 @@ class SettingsInputHandler(
         } ?: fallback()
     }
 
+    private fun valueEditGate(method: InputMethod, handler: InputHandler?): InputResult? {
+        val edit = viewModel.valueEdit
+        return when (method) {
+            InputMethod.CONFIRM -> if (edit.confirm()) valueEditResult(edit.editing) else null
+            InputMethod.RIGHT -> when (edit.horizontal()) {
+                ValueRowHorizontal.Adjust -> valueEditAdjustResult(handler?.onRight() ?: InputResult.UNHANDLED)
+                ValueRowHorizontal.Navigate -> InputResult.UNHANDLED
+                ValueRowHorizontal.Pass -> null
+            }
+            InputMethod.LEFT, InputMethod.BACK -> null
+            else -> {
+                edit.leave()
+                null
+            }
+        }
+    }
+
+    private fun railStep(state: SettingsUiState, method: InputMethod): InputResult? {
+        val delta = when (method) {
+            InputMethod.PREV_SECTION -> if (state.controls.quickNavigation) return null else -1
+            InputMethod.NEXT_SECTION -> if (state.controls.quickNavigation) return null else 1
+            InputMethod.PREV_TRIGGER -> if (state.controls.quickNavigation) -1 else return null
+            InputMethod.NEXT_TRIGGER -> if (state.controls.quickNavigation) 1 else return null
+            else -> return null
+        }
+        return if (stepsRail(state)) routeRailStep(viewModel, delta) else null
+    }
+
+    private fun railInput(method: InputMethod): InputResult = when (method) {
+        InputMethod.UP -> routeRailMove(viewModel, -1)
+        InputMethod.DOWN -> routeRailMove(viewModel, 1)
+        InputMethod.RIGHT -> routeRailEnterRows(viewModel)
+        InputMethod.CONFIRM -> routeRailConfirm(viewModel)
+        InputMethod.LONG_CONFIRM -> InputResult.HANDLED
+        else -> InputResult.UNHANDLED
+    }
+
     override fun onUp(): InputResult = dispatch(InputMethod.UP) {
         if (viewModel.moveFocus(-1)) InputResult.HANDLED else InputResult.handled(SoundType.BOUNDARY)
     }
@@ -136,8 +184,17 @@ class SettingsInputHandler(
         if (viewModel.moveFocus(1)) InputResult.HANDLED else InputResult.handled(SoundType.BOUNDARY)
     }
 
-    override fun onLeft(): InputResult = dispatch(InputMethod.LEFT) {
-        InputResult.UNHANDLED
+    override fun onLeft(): InputResult {
+        viewModel.exitTouchMode()
+        val state = viewModel.uiState.value
+        modalRouter.intercept(state, InputMethod.LEFT)?.let { return it }
+        if (state.railFocused) return railInput(InputMethod.LEFT)
+        val handler = handlers[state.currentSection]
+        return when (viewModel.valueEdit.horizontal()) {
+            ValueRowHorizontal.Adjust -> valueEditAdjustResult(handler?.onLeft() ?: InputResult.UNHANDLED)
+            ValueRowHorizontal.Navigate -> routeSettleRowLeft(viewModel, InputResult.UNHANDLED)
+            ValueRowHorizontal.Pass -> routeSettleRowLeft(viewModel, handler?.onLeft() ?: InputResult.UNHANDLED)
+        }
     }
 
     override fun onRight(): InputResult = dispatch(InputMethod.RIGHT) {
@@ -156,12 +213,14 @@ class SettingsInputHandler(
         viewModel.exitTouchMode()
         val state = viewModel.uiState.value
         modalRouter.intercept(state, InputMethod.BACK)?.let { return it }
-        return if (!viewModel.navigateBack()) {
+        if (viewModel.valueEdit.back()) return valueEditResult(entered = false)
+        if (state.railFocused) {
             onBackNavigation()
-            InputResult.HANDLED
-        } else {
-            InputResult.HANDLED
+            return InputResult.HANDLED
         }
+        if (viewModel.navigateBack()) return InputResult.HANDLED
+        if (viewModel.uiState.value.openedAtSection || !routeRailFocus(viewModel)) onBackNavigation()
+        return InputResult.HANDLED
     }
 
     override fun onContextMenu(): InputResult = dispatch(InputMethod.CONTEXT_MENU) {
@@ -180,12 +239,7 @@ class SettingsInputHandler(
         bumperFallback()
     }
 
-    private fun bumperFallback(): InputResult =
-        if (viewModel.uiState.value.currentSection == SettingsSection.MAIN) {
-            InputResult.UNHANDLED
-        } else {
-            InputResult.HANDLED
-        }
+    private fun bumperFallback(): InputResult = InputResult.HANDLED
 
     override fun onPrevTrigger(): InputResult = dispatch(InputMethod.PREV_TRIGGER) {
         InputResult.UNHANDLED
@@ -204,4 +258,22 @@ class SettingsInputHandler(
     override fun onLeftStickClick(): InputResult = InputResult.UNHANDLED
 
     override fun onRightStickClick(): InputResult = InputResult.UNHANDLED
+}
+
+internal fun pageMethod(method: InputMethod, quickNavigation: Boolean, railStepsShoulders: Boolean): InputMethod {
+    if (railStepsShoulders) {
+        return when (method) {
+            InputMethod.PREV_SECTION, InputMethod.PREV_TRIGGER -> InputMethod.PREV_SECTION
+            InputMethod.NEXT_SECTION, InputMethod.NEXT_TRIGGER -> InputMethod.NEXT_SECTION
+            else -> method
+        }
+    }
+    if (!quickNavigation) return method
+    return when (method) {
+        InputMethod.PREV_SECTION -> InputMethod.PREV_TRIGGER
+        InputMethod.NEXT_SECTION -> InputMethod.NEXT_TRIGGER
+        InputMethod.PREV_TRIGGER -> InputMethod.PREV_SECTION
+        InputMethod.NEXT_TRIGGER -> InputMethod.NEXT_SECTION
+        else -> method
+    }
 }

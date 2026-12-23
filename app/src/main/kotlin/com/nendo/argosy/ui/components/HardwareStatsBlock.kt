@@ -27,19 +27,18 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nendo.argosy.R
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
-import com.nendo.argosy.ui.theme.LocalLauncherTheme
-import com.nendo.argosy.ui.theme.LocalUiScale
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import kotlin.math.roundToInt
 
 private const val METER_SCALE = 1000L
 private const val SPARKLINE_MIN_RANGE_C = 10f
-private const val SPARKLINE_MIN_RANGE_RPM = 2000f
+private const val SPARKLINE_MIN_RANGE_LOAD = 0.2f
 
 @Composable
 internal fun HardwareStatsBlock(stats: HardwareStatsUi) {
@@ -94,14 +93,14 @@ private fun CoolingTile(stats: HardwareStatsUi, modifier: Modifier) {
         return
     }
     StatTile(
-        value = fanSpeedLabel(rpm),
+        value = fanSpeedLabel(rpm, stats.fanLoad),
         label = stringResource(R.string.ui_quick_settings_stats_fan),
         tempC = stats.batteryTempC,
         load = stats.fanLoad,
-        history = stats.fanRpmHistory,
+        history = stats.fanLoadHistory,
         modifier = modifier,
         historyColor = MaterialTheme.colorScheme.primary,
-        historyMinRange = SPARKLINE_MIN_RANGE_RPM,
+        historyMinRange = SPARKLINE_MIN_RANGE_LOAD,
         tempIsBattery = true
     )
 }
@@ -131,7 +130,7 @@ private fun StatTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = theme.textDim,
+                color = theme.textSecondary,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
@@ -174,9 +173,8 @@ private fun StatTile(
 
 @Composable
 private fun Sparkline(history: List<Float>, color: Color, minRange: Float) {
-    val scale = LocalUiScale.current.scale
-    val height = (ComponentDefaults.QuickPanel.statsSparklineHeightDp * scale).dp
-    val strokeWidth = (ComponentDefaults.QuickPanel.statsSparklineStrokeDp * scale).dp
+    val height = ComponentDefaults.QuickPanel.statsSparklineHeightDp.dp
+    val strokeWidth = ComponentDefaults.QuickPanel.statsSparklineStrokeDp.dp
     val lineColor = color.copy(alpha = ComponentDefaults.QuickPanel.statsSparklineAlpha)
     Canvas(modifier = Modifier.fillMaxWidth().height(height)) {
         if (history.size < 2) return@Canvas
@@ -201,7 +199,7 @@ private fun Sparkline(history: List<Float>, color: Color, minRange: Float) {
 }
 
 @Composable
-private fun clockLabel(mhz: Int): String =
+internal fun clockLabel(mhz: Int): String =
     if (mhz >= 1000) {
         stringResource(R.string.ui_quick_settings_stats_ghz, mhz / 1000f)
     } else {
@@ -209,21 +207,24 @@ private fun clockLabel(mhz: Int): String =
     }
 
 @Composable
-private fun fanSpeedLabel(rpm: Int): String =
-    if (rpm >= 10_000) {
-        stringResource(R.string.ui_quick_settings_stats_krpm, rpm / 1000f)
-    } else {
-        stringResource(R.string.ui_quick_settings_stats_rpm, rpm)
-    }
+internal fun fanSpeedLabel(rpm: Int, load: Float?): String = when {
+    rpm == 0 && load != null && load > 0f ->
+        stringResource(R.string.ui_quick_settings_stats_fan_percent, (load * PERCENT).roundToInt())
+    rpm >= 10_000 -> stringResource(R.string.ui_quick_settings_stats_krpm, rpm / 1000f)
+    else -> stringResource(R.string.ui_quick_settings_stats_rpm, rpm)
+}
+
+private const val PERCENT = 100
 
 @Composable
-private fun temperatureLabel(tempC: Float): String =
+internal fun temperatureLabel(tempC: Float): String =
     stringResource(R.string.ui_quick_settings_stats_celsius, tempC.roundToInt())
 
 @Composable
-private fun heatColor(tempC: Float?): Color = when {
-    tempC == null -> LocalArgosyTheme.current.textDim
-    tempC >= ComponentDefaults.QuickPanel.statsTempHotC -> MaterialTheme.colorScheme.error
-    tempC >= ComponentDefaults.QuickPanel.statsTempWarmC -> LocalLauncherTheme.current.semanticColors.warning
-    else -> LocalArgosyTheme.current.textPrimary
+internal fun heatColor(tempC: Float?): Color {
+    if (tempC == null) return LocalArgosyTheme.current.textSecondary
+    val warm = ComponentDefaults.QuickPanel.statsTempWarmC.toFloat()
+    val hot = ComponentDefaults.QuickPanel.statsTempHotC.toFloat()
+    val heat = ((tempC - warm) / (hot - warm)).coerceIn(0f, 1f)
+    return lerp(LocalArgosyTheme.current.textPrimary, MaterialTheme.colorScheme.error, heat)
 }

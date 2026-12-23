@@ -21,6 +21,7 @@ object AccountScopedPreferenceKeys {
         "last_state_validation",
         "sync_resume_generation",
         "sync_resume_completed",
+        "saves_too_large",
         "sync_filter_regions",
         "sync_filter_region_mode",
         "sync_filter_exclude_beta",
@@ -41,6 +42,10 @@ object AccountScopedPreferenceKeys {
     private val DOWNLOAD_CATEGORIES = setOf(
         "download_category_defaults",
         "download_category_platform_overrides"
+    )
+
+    private val BIOS = setOf(
+        "bios_skipped_firmware_ids"
     )
 
     private val SOCIAL = setOf(
@@ -75,17 +80,9 @@ object AccountScopedPreferenceKeys {
         "quaypass_install_social_user_id"
     )
 
-    /**
-     * Look and feel, which follows the person rather than the device. Deliberately excludes the
-     * hardware-shaped keys that share DisplayPreferencesRepository with them: ambient LED, the
-     * dual-screen and display-role keys, the screen dimmer and ui_scale all describe the unit
-     * and must not fork per account.
-     */
     private val INTERFACE = setOf(
         "theme_mode",
         "primary_color",
-        "secondary_color",
-        "tertiary_color",
         "surface_tint_bleed",
         "backdrop_enabled",
         "backdrop_preset",
@@ -106,6 +103,7 @@ object AccountScopedPreferenceKeys {
         "font_body_name",
         "font_body_scale",
         "background_blur",
+        "home_art_blur",
         "background_saturation",
         "background_opacity",
         "use_game_background",
@@ -114,7 +112,6 @@ object AccountScopedPreferenceKeys {
         "home_layout_config",
         "presentation_style",
         "presentation_background_blur",
-        "use_accent_color_footer",
         "icon_pack",
         "installed_only_home",
         "recent_new_games_limit",
@@ -122,6 +119,8 @@ object AccountScopedPreferenceKeys {
         "video_wallpaper_enabled",
         "video_wallpaper_muted",
         "video_wallpaper_delay_seconds",
+        "video_wallpaper_style",
+        "video_wallpaper_dim",
         "box_art_shape",
         "box_art_corner_radius",
         "box_art_border_thickness",
@@ -168,11 +167,12 @@ object AccountScopedPreferenceKeys {
         "notify_downloads_finished",
         "notify_battery",
         "notify_charging",
-        "notify_controllers"
+        "notify_controllers",
+        "notice_corner"
     )
 
     val PER_ACCOUNT: Set<String> =
-        RETROACHIEVEMENTS + SYNC_WATERMARKS_AND_FILTERS + REGION_PRIORITY + PLAY_CHOICES + DOWNLOAD_CATEGORIES +
+        RETROACHIEVEMENTS + SYNC_WATERMARKS_AND_FILTERS + REGION_PRIORITY + PLAY_CHOICES + DOWNLOAD_CATEGORIES + BIOS +
             SOCIAL + QUAYPASS + INTERFACE + RECAPS + NOTIFICATIONS
 
     fun isPerAccount(key: Preferences.Key<*>): Boolean = key.name in PER_ACCOUNT

@@ -1,11 +1,17 @@
 package com.nendo.argosy.domain.model
 
+/**
+ * The launch in progress. [heldByGame] marks a Launching step whose launch content carries on
+ * past the launcher: drawn by the built-in game screen until its first frame, or by the cover
+ * window over an external emulator.
+ */
 data class LaunchProgress(
     val gameTitle: String?,
     val step: LaunchStep,
     val gameId: Long? = null,
     val stepStartedAtMs: Long = 0L,
-    val failure: LaunchFailure? = null
+    val failure: LaunchFailure? = null,
+    val heldByGame: Boolean = false
 )
 
 sealed interface LaunchStep {
@@ -22,6 +28,27 @@ sealed interface LaunchStep {
         val kind: RunningGameQuestion,
         val emulatorName: String,
         val runningGameTitle: String?,
+        override val options: List<LaunchPromptOption>
+    ) : Question
+    /**
+     * [emulatorName] has not been set up the way it needs to be before saves can sync, so the
+     * player learns what to do in it and still chooses whether to play now. [folder] is the game
+     * folder the setup concerns.
+     */
+    data class EmulatorSetup(
+        val kind: EmulatorSetupQuestion,
+        val emulatorName: String,
+        val folder: String,
+        override val options: List<LaunchPromptOption>
+    ) : Question
+    /**
+     * [emulatorName]'s own settings name [reportedFolder] while Argosy is set to sync
+     * [chosenFolder]; the player picks which folder save sync uses.
+     */
+    data class SaveFolderMismatch(
+        val emulatorName: String,
+        val chosenFolder: String,
+        val reportedFolder: String,
         override val options: List<LaunchPromptOption>
     ) : Question
     /**
@@ -95,6 +122,8 @@ private val SyncProgress.launchFailure: LaunchFailure?
  */
 enum class RunningGameQuestion { EMULATOR_BUSY }
 
+enum class EmulatorSetupQuestion { PICK_GAME_FOLDER }
+
 /**
  * An open built-in game the player can close to make room. [snapshotPath] is the game's last
  * frame, null where none could be read; [snapshotTakenAtMillis] is 0 then.
@@ -125,5 +154,7 @@ enum class LaunchPromptOption {
     START_GAME,
     LAUNCH_WITH_GAMENATIVE,
     LAUNCH_WITH_DROIDDECK,
-    CLOSE_AND_LAUNCH
+    CLOSE_AND_LAUNCH,
+    USE_EMULATOR_SAVE_FOLDER,
+    KEEP_CHOSEN_SAVE_FOLDER
 }

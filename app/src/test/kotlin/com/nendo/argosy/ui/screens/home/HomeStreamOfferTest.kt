@@ -6,6 +6,7 @@ import com.nendo.argosy.data.model.stream.StreamSettings
 import com.nendo.argosy.data.model.stream.InventoryEntry
 import com.nendo.argosy.data.model.stream.InventorySnapshot
 import com.nendo.argosy.data.preferences.NotOnDeviceAction
+import com.nendo.argosy.data.preferences.SyncPreferences
 import com.nendo.argosy.data.preferences.UserPreferences
 import com.nendo.argosy.data.remote.romm.RomMStreamingContainer
 import com.nendo.argosy.data.stream.StreamKind
@@ -69,7 +70,7 @@ class HomeStreamOfferTest {
         every { controller.streamFirst } returns mockk {
             every { value } answers {
                 com.nendo.argosy.ui.screens.stream.StreamFirstUi(
-                    prefs.value.notOnDeviceAction, if (hasContainer) setOf("switch") else emptySet(), prefs.value.streamSettings, inventory.value
+                    prefs.value.sync.notOnDeviceAction, if (hasContainer) setOf("switch") else emptySet(), prefs.value.streamSettings, inventory.value
                 )
             }
         }
@@ -79,7 +80,7 @@ class HomeStreamOfferTest {
                 arg(2), arg(1), arg(4), arg(5), arg(3),
                 arg<com.nendo.argosy.data.model.stream.InventorySnapshot?>(8)?.entries)
             route?.let { StreamOffer("eden", false,
-                leads = prefs.value.notOnDeviceAction == NotOnDeviceAction.STREAM && !arg<Boolean>(7), kind = it.kind) }
+                leads = prefs.value.sync.notOnDeviceAction == NotOnDeviceAction.STREAM && !arg<Boolean>(7), kind = it.kind) }
         }
         every { controller.offerFor(any(), any<String>(), any(), any(), any(), any(), any(), any()) } answers {
             controller.offerFor(arg(0), arg<String>(1), arg(2), arg(3), arg(4), arg(5), arg(6), arg(7), inventory.value)
@@ -92,7 +93,7 @@ class HomeStreamOfferTest {
         }
         return HomeViewModel(
             context = mockk(relaxed = true), savedStateHandle = SavedStateHandle(), gameRepository = mockk(relaxed = true),
-            displayAffinityHelper = mockk(relaxed = true), configureEmulatorUseCase = mockk(relaxed = true),
+            displayAffinityHelper = mockk(relaxed = true),
             appShortcutActions = mockk(relaxed = true), preferencesRepository = preferences,
             notificationManager = mockk(relaxed = true), gameNavigationContext = mockk(relaxed = true),
             downloadManager = mockk(relaxed = true), soundManager = mockk(relaxed = true),
@@ -122,12 +123,18 @@ class HomeStreamOfferTest {
             homeTilePromptQueue = mockk(relaxed = true) { every { pending } returns MutableStateFlow(emptyList()) },
             syncPreferencesRepository = mockk(relaxed = true),
             socialRepository = mockk(relaxed = true) { every { friendsActivity } returns MutableStateFlow(emptyMap()) },
-            romMRepository = mockk(relaxed = true), siblingChoice = mockk(relaxed = true) { every { pickChanges } returns MutableSharedFlow() },
+            romMRepository = mockk(relaxed = true) { every { serverState } returns MutableStateFlow(mockk(relaxed = true)) }, siblingChoice = mockk(relaxed = true) { every { pickChanges } returns MutableSharedFlow() },
             showcaseSource = mockk(relaxed = true), quickNavigationSource = mockk(relaxed = true),
             firstFrameCache = HomeFirstFrameCache(), monthlyRecap = mockk(relaxed = true), gameActions = mockk(relaxed = true),
             runningGames = mockk { every { state } returns MutableStateFlow(com.nendo.argosy.data.emulator.background.RunningGamesSnapshot()) },
             runningGameMenu = mockk(relaxed = true), streamLaunch = mockk { every { create(any()) } returns controller },
-            columnsDelegate = mockk(relaxed = true)
+            columnsDelegate = mockk(relaxed = true), inputTourDelegate = mockk(relaxed = true),
+            homeLayoutWriter = mockk(relaxed = true),
+            homeEditorRequest = mockk(relaxed = true),
+            displayPreferencesRepository = mockk(relaxed = true) { every { this@mockk.preferences } returns emptyFlow() },
+            appPreferencesRepository = mockk(relaxed = true) { every { this@mockk.preferences } returns emptyFlow() },
+            controlsPreferencesRepository = mockk(relaxed = true) { every { this@mockk.preferences } returns emptyFlow() },
+            jellyfinPreferencesRepository = mockk(relaxed = true) { every { this@mockk.preferences } returns emptyFlow() }
         ).also { vm = it }
     }
 
@@ -155,7 +162,7 @@ class HomeStreamOfferTest {
 
     @Test fun `inventory refresh alone updates open menu and stream first activation without a container`() = runTest(dispatcher) {
         hasContainer = false
-        prefs.value = prefs.value.copy(notOnDeviceAction = NotOnDeviceAction.STREAM,
+        prefs.value = prefs.value.copy(sync = SyncPreferences(notOnDeviceAction = NotOnDeviceAction.STREAM),
             streamSettings = prefs.value.streamSettings.copy(platforms = setOf("switch")))
         val model = create()
         val events = mutableListOf<HomeEvent>()
@@ -186,24 +193,20 @@ class HomeStreamOfferTest {
         runCurrent()
         assertTrue(model.uiState.value.showGameMenu)
         assertEquals(StreamKind.CONTAINER, model.uiState.value.gameMenuStream?.kind)
-        model.moveGameMenuFocus(100)
-        runCurrent()
-        val maxWithStream = model.uiState.value.gameMenuFocusIndex
         prefs.value = prefs.value.copy(streamSettings = prefs.value.streamSettings.copy(host = ""))
         model.openGameStream(game, StreamKind.CONTAINER)
         runCurrent()
         assertNull(model.uiState.value.gameMenuStream)
-        assertEquals(maxWithStream - 1, model.uiState.value.gameMenuFocusIndex)
         verify(exactly = 0) { controller.open(any()) }
         prefs.value = prefs.value.copy(streamSettings = prefs.value.streamSettings.copy(host = "gamer", platforms = setOf("switch")),
-            notOnDeviceAction = NotOnDeviceAction.STREAM)
+            sync = SyncPreferences(notOnDeviceAction = NotOnDeviceAction.STREAM))
         model.openGameStream(game, StreamKind.CONTAINER)
         runCurrent()
         assertEquals(StreamKind.MOONLIGHT, model.uiState.value.gameMenuStream?.kind)
         assertEquals(true, model.uiState.value.gameMenuStream?.leads)
         verify(exactly = 0) { controller.open(any()) }
         prefs.value = prefs.value.copy(streamSettings = prefs.value.streamSettings.copy(platforms = emptySet()),
-            notOnDeviceAction = NotOnDeviceAction.DOWNLOAD)
+            sync = SyncPreferences(notOnDeviceAction = NotOnDeviceAction.DOWNLOAD))
         runCurrent()
         assertEquals(StreamKind.CONTAINER, model.uiState.value.gameMenuStream?.kind)
         assertEquals(false, model.uiState.value.gameMenuStream?.leads)

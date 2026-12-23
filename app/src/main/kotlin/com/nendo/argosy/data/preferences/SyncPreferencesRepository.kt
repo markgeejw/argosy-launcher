@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -45,6 +46,7 @@ data class SyncPreferences(
     val saveSyncEnabled: Boolean = false,
     val saveSyncAnswered: Boolean = false,
     val librarySourceConfirmed: Boolean = false,
+    val localLibraryConfirmed: Boolean = false,
     val notOnDeviceAction: NotOnDeviceAction = NotOnDeviceAction.DOWNLOAD,
     val secureSaves: Boolean = true,
     val stateCacheEnabled: Boolean = true,
@@ -79,6 +81,7 @@ class SyncPreferencesRepository @Inject constructor(
 ) {
     private companion object {
         const val MIGRATION_NOTICES_KEPT = 200
+        const val TOO_LARGE_SAVES_KEPT = 200
     }
 
     private object Keys {
@@ -92,6 +95,7 @@ class SyncPreferencesRepository @Inject constructor(
         val ROMM_DEVICE_CLIENT_VERSION = stringPreferencesKey("romm_device_client_version")
         val ROMM_SNAPSHOTS_SERVER = stringPreferencesKey("romm_snapshots_server")
         val ROMM_SNAPSHOTS_SUPPORTED = booleanPreferencesKey("romm_snapshots_supported")
+        val ROMM_PHYSICAL_CHANNELS_REJECTED_SERVERS = stringSetPreferencesKey("romm_physical_channels_rejected_servers")
         val RA_USERNAME = stringPreferencesKey("ra_username")
         val RA_TOKEN = stringPreferencesKey("ra_token")
         val RA_WEB_API_KEY = stringPreferencesKey("ra_web_api_key")
@@ -119,6 +123,7 @@ class SyncPreferencesRepository @Inject constructor(
         val SAVE_SYNC_ENABLED = booleanPreferencesKey("save_sync_enabled")
         val SAVE_SYNC_ANSWERED = booleanPreferencesKey("save_sync_answered")
         val ROMM_LIBRARY_CONFIRMED = booleanPreferencesKey("romm_library_confirmed")
+        val LOCAL_LIBRARY_CONFIRMED = booleanPreferencesKey("local_library_confirmed")
         val ROMM_NOT_ON_DEVICE_ACTION = stringPreferencesKey("romm_not_on_device_action")
         val SECURE_SAVES = booleanPreferencesKey("secure_saves")
         val STATE_CACHE_ENABLED = booleanPreferencesKey("state_cache_enabled")
@@ -148,6 +153,7 @@ class SyncPreferencesRepository @Inject constructor(
         val SAVE_PATH_CACHE_PURGED = booleanPreferencesKey("save_path_cache_purged")
         val RA_SIGN_IN_NOTICE_SHOWN = booleanPreferencesKey("ra_sign_in_notice_shown")
         val SAVE_MIGRATION_NOTICES_SHOWN = stringPreferencesKey("save_migration_notices_shown")
+        val SAVES_TOO_LARGE = stringPreferencesKey("saves_too_large")
         val SIBLING_SPLIT_REPAIR_DONE = booleanPreferencesKey("sibling_split_repair_finished")
         val SIBLING_CONFIG_CARRY_OVER_DONE = booleanPreferencesKey("sibling_config_carry_over_done")
         val QUAYPASS_ENABLED = booleanPreferencesKey("quaypass_enabled")
@@ -196,9 +202,14 @@ class SyncPreferencesRepository @Inject constructor(
 
     suspend fun getEffectiveDownloadDefaults(platformSlug: String): Map<String, Boolean> {
         val global = downloadCategoryDefaults.first()
-        val override = downloadCategoryPlatformOverrides.first()[platformSlug] ?: emptyMap()
-        return DownloadDefaults.resolve(global, override)
+        return DownloadDefaults.resolve(global, getDownloadPlatformOverrides(platformSlug))
     }
+
+    suspend fun getGlobalDownloadDefaults(): Map<String, Boolean> =
+        DownloadDefaults.FACTORY + downloadCategoryDefaults.first()
+
+    suspend fun getDownloadPlatformOverrides(platformSlug: String): Map<String, Boolean> =
+        downloadCategoryPlatformOverrides.first()[platformSlug] ?: emptyMap()
 
     /**
      * Whether the server last connected to supported snapshots, or null when [serverKey] is not
@@ -213,6 +224,16 @@ class SyncPreferencesRepository @Inject constructor(
         dataStore.edit {
             it[Keys.ROMM_SNAPSHOTS_SERVER] = serverKey
             it[Keys.ROMM_SNAPSHOTS_SUPPORTED] = supported
+        }
+    }
+
+    suspend fun getRommPhysicalChannelsRejected(serverKey: String): Boolean =
+        dataStore.data.map { serverKey in it[Keys.ROMM_PHYSICAL_CHANNELS_REJECTED_SERVERS].orEmpty() }.first()
+
+    suspend fun setRommPhysicalChannelsRejected(serverKey: String, rejected: Boolean) {
+        dataStore.edit {
+            val servers = it[Keys.ROMM_PHYSICAL_CHANNELS_REJECTED_SERVERS].orEmpty()
+            it[Keys.ROMM_PHYSICAL_CHANNELS_REJECTED_SERVERS] = if (rejected) servers + serverKey else servers - serverKey
         }
     }
 
@@ -271,6 +292,30 @@ class SyncPreferencesRepository @Inject constructor(
 
     private fun shownMigrationNotices(stored: String?): List<Long> =
         stored?.split(",")?.mapNotNull { it.toLongOrNull() }.orEmpty()
+
+    /**
+     * The content hash of [gameId]'s save the server last refused as too large, or null.
+     */
+    suspend fun tooLargeSaveHash(gameId: Long): String? =
+        dataStore.data.map { tooLargeSaves(it[Keys.SAVES_TOO_LARGE])[gameId] }.first()
+
+    /**
+     * Records [contentHash] as the save of [gameId] the server refused as too large; null forgets it.
+     */
+    suspend fun setTooLargeSaveHash(gameId: Long, contentHash: String?) {
+        dataStore.edit { prefs ->
+            val others = tooLargeSaves(prefs[Keys.SAVES_TOO_LARGE]) - gameId
+            val kept = if (contentHash == null) others else others + (gameId to contentHash)
+            prefs[Keys.SAVES_TOO_LARGE] = kept.entries.toList().takeLast(TOO_LARGE_SAVES_KEPT)
+                .joinToString(",") { "${it.key}:${it.value}" }
+        }
+    }
+
+    private fun tooLargeSaves(stored: String?): Map<Long, String> =
+        stored?.split(",")?.mapNotNull { entry ->
+            val gameId = entry.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
+            entry.substringAfter(':', "").takeIf { it.isNotEmpty() }?.let { gameId to it }
+        }?.toMap().orEmpty()
 
     suspend fun isSiblingSplitRepairDone(): Boolean =
         dataStore.data.map { it[Keys.SIBLING_SPLIT_REPAIR_DONE] ?: false }.first()
@@ -373,6 +418,7 @@ class SyncPreferencesRepository @Inject constructor(
             saveSyncEnabled = prefs[Keys.SAVE_SYNC_ENABLED] ?: false,
             saveSyncAnswered = prefs[Keys.SAVE_SYNC_ANSWERED] ?: false,
             librarySourceConfirmed = prefs[Keys.ROMM_LIBRARY_CONFIRMED] ?: false,
+            localLibraryConfirmed = prefs[Keys.LOCAL_LIBRARY_CONFIRMED] ?: false,
             notOnDeviceAction = NotOnDeviceAction.fromToken(prefs[Keys.ROMM_NOT_ON_DEVICE_ACTION]),
             secureSaves = prefs[Keys.SECURE_SAVES] ?: true,
             stateCacheEnabled = prefs[Keys.STATE_CACHE_ENABLED] ?: true,
@@ -710,7 +756,17 @@ class SyncPreferencesRepository @Inject constructor(
     }
 
     suspend fun confirmRommLibrary() {
-        dataStore.edit { it[Keys.ROMM_LIBRARY_CONFIRMED] = true }
+        dataStore.edit {
+            it[Keys.ROMM_LIBRARY_CONFIRMED] = true
+            it.remove(Keys.LOCAL_LIBRARY_CONFIRMED)
+        }
+    }
+
+    suspend fun confirmLocalLibrary() {
+        dataStore.edit {
+            it[Keys.LOCAL_LIBRARY_CONFIRMED] = true
+            it.remove(Keys.ROMM_LIBRARY_CONFIRMED)
+        }
     }
 
     suspend fun setNotOnDeviceAction(action: NotOnDeviceAction) {

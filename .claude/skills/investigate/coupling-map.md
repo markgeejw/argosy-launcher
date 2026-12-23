@@ -143,7 +143,8 @@ Triggers: adding/changing a user-facing setting.
 
 Lockstep chain (15 links; the trap is the last):
 enum/model -> data-class field + default -> DataStore key -> read path -> write setter ->
-`UserPreferencesRepository` aggregation -> `SettingsModels.kt` UI state ->
+area `Preferences` data class (the setter lives on the area repo, never on
+`UserPreferencesRepository`) -> `SettingsModels.kt` UI state ->
 `SettingsInitRouter.kt` hydrate -> the owning delegate/router (sync toggles:
 `SyncSettingsDelegate.kt`; builtin: `SettingsBuiltinRouter.kt`; gamepad A-press
 routes through `SettingsConfirmRouter.kt`, NOT the section file) ->
@@ -215,7 +216,7 @@ Lockstep set:
 - `ui/input/InputDispatcher.kt` playFeedback -- implicit per-event default sounds;
   `InputHandler.kt` InputResult.handled(soundOverride).
 - `data/preferences/ControlsPreferencesRepository.kt` (sound_enabled/sound_volume/
-  sound_configs serialized string) + `UserPreferencesRepository.kt` aggregation.
+  sound_configs serialized string), injected directly where read.
 - Settings UI: `SoundSettingsDelegate.kt`, `SoundPickerPopup.kt`,
   `ui/screens/settings/sections/ThemeSoundsSection.kt` +
   `sections/input/ThemeSoundsSectionInput.kt` (sound rows moved out of InterfaceSection).
@@ -288,10 +289,11 @@ Laws:
   `onWindowFocusChanged`); the save flow runs in `SessionEndCoordinator`. Screen resume is not
   a trigger: both activities stay RESUMED on a dual-screen device. Startup orphan recovery
   runs once per process in `LauncherStartupCoordinator`.
-  Rule: foreground kills the session. Exception: single-screen devices keep a 15s grace
-  when the emulator package was foregrounded within the last 15s. Why: relaunch-to-resume
-  is legitimate there. Boundary: dual-screen devices get NO grace; a session on a
-  different display is the only survivor.
+  Rule: foreground kills the session. Exception: an external emulator's session ends
+  `BackgroundGrace.RETURN_TO_LAUNCHER_MS` (5 s) after the player returns, on every device
+  (`SessionEndCoordinator.holdsWhileAway`). Why: its last save write lands first. Boundary:
+  the built-in game ends at once; an emulator merely away from the screen is held for
+  `BackgroundGrace.GRACE_MS` (5 min) instead.
 - The `isStateShapedSave` guard (`SaveSyncApiClient`, filtered in
   `SaveSyncRepository.kt:342`) is untouchable: states and saves are different pipelines.
 

@@ -103,6 +103,20 @@ class LaunchProgressTracker internal constructor(
             awaitAnswer(question)
 
         /**
+         * Asks which save folder [question]'s emulator syncs from and returns the chosen option, or
+         * null when the launch is cancelled instead.
+         */
+        suspend fun askSaveFolder(question: LaunchStep.SaveFolderMismatch): LaunchPromptOption? =
+            awaitAnswer(question)
+
+        /**
+         * Shows what [question]'s emulator still needs set up before saves sync. True when the
+         * player starts the game anyway, false when they cancel the launch.
+         */
+        suspend fun askEmulatorSetup(question: LaunchStep.EmulatorSetup): Boolean =
+            awaitAnswer(question) == LaunchPromptOption.START_GAME
+
+        /**
          * Shows [recap] until the player starts the game or cancels the launch. True when they
          * start it.
          */
@@ -213,16 +227,17 @@ class LaunchProgressTracker internal constructor(
 
     /**
      * Ends [ticket]. A launch that opened its game keeps showing until the screen that started it
-     * stops outside a [holdForWindow] hold, or briefly when it never does.
+     * stops outside a [holdForWindow] hold, or briefly when it never does. [heldByGame] marks a
+     * launch whose content carries on past the launcher, as [LaunchProgress.heldByGame] describes.
      */
-    fun finish(ticket: Ticket, launched: Boolean) {
+    fun finish(ticket: Ticket, launched: Boolean, heldByGame: Boolean = false) {
         synchronized(lock) {
             ticket.markFinished()
             if (draining === ticket) draining = null
             if (live !== ticket) return
             if (launched && !ticket.isCancelled) {
                 _progress.value = LaunchProgress(
-                    ticket.gameTitle, LaunchStep.Launching, ticket.gameId, clock(), ticket.failure
+                    ticket.gameTitle, LaunchStep.Launching, ticket.gameId, clock(), ticket.failure, heldByGame
                 )
                 launchingHold?.cancel()
                 launchingHold = scope.launch {

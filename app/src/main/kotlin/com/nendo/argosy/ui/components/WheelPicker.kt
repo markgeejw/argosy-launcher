@@ -68,7 +68,7 @@ fun WheelPicker(
             .height(rowHeight * WHEEL_VISIBLE_ROWS)
             .argosyFocusIndicators(focused = focused, indicators = FocusIndicators.ListRow, shape = shape)
             .clip(shape)
-            .background(theme.surfaceElevated)
+            .background(theme.surfaceOverlay)
             .pointerInput(size, rowHeightPx) {
                 detectVerticalDragGestures(
                     onDragStart = { dragRemainder.floatValue = 0f },
@@ -101,7 +101,7 @@ fun WheelPicker(
             Text(
                 text = options.getOrNull(safeIndex).orEmpty(),
                 style = MaterialTheme.typography.titleSmall,
-                color = if (focused) theme.focusAccent else theme.textPrimary,
+                color = if (focused) theme.accentInk else theme.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -132,7 +132,7 @@ private fun WheelNeighbourRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = theme.textDim,
+                color = theme.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

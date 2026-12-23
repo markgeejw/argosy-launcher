@@ -1,6 +1,7 @@
 package com.nendo.argosy.ui.screens.settings.sections.input
 
 import com.nendo.argosy.core.input.SoundType
+import com.nendo.argosy.data.preferences.SurfaceMaterial
 import com.nendo.argosy.data.preferences.ThemeMode
 import com.nendo.argosy.ui.input.InputHandler
 import com.nendo.argosy.ui.input.InputResult
@@ -11,6 +12,7 @@ import com.nendo.argosy.ui.screens.settings.sections.ThemeItem
 import com.nendo.argosy.ui.screens.settings.sections.themeItemAtFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.themeMaxFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.themeSections
+import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 
 internal class ThemeSectionInput(
     private val viewModel: SettingsViewModel
@@ -39,7 +41,6 @@ internal class ThemeSectionInput(
     override fun onConfirm(): InputResult {
         return when (themeItemAtFocusIndex(viewModel.uiState.value.focusedIndex)) {
             ThemeItem.AccentColor -> { viewModel.resetToDefaultColor(); InputResult.HANDLED }
-            ThemeItem.SecondaryColor -> { viewModel.resetToDefaultSecondaryColor(); InputResult.HANDLED }
             else -> InputResult.UNHANDLED
         }
     }
@@ -65,10 +66,11 @@ internal class ThemeSectionInput(
             ThemeItem.Mode ->
                 return stepOption(ThemeMode.entries, state.display.themeMode, direction, viewModel::setThemeMode)
             ThemeItem.AccentColor -> { viewModel.adjustHue(direction * hueStep); return InputResult.HANDLED }
-            ThemeItem.SecondaryColor -> { viewModel.adjustSecondaryHue(direction * hueStep); return InputResult.HANDLED }
             ThemeItem.TintBleed -> { viewModel.adjustSurfaceTintBleed(direction * SettingsInputHandler.SLIDER_STEP); return InputResult.HANDLED }
-            ThemeItem.AccentFooter -> {
-                viewModel.setUseAccentColorFooter(direction > 0)
+            ThemeItem.Material ->
+                return stepOption(SurfaceMaterial.entries, state.display.surfaceMaterial, direction, viewModel::setSurfaceMaterial)
+            ThemeItem.MaterialStrength -> {
+                viewModel.adjustSurfaceMaterialStrength(direction * ComponentDefaults.SurfaceMaterial.strengthStep)
                 return InputResult.HANDLED
             }
             ThemeItem.IconPack -> {

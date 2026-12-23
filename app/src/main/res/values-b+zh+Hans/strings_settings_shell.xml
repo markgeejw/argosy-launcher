@@ -24,8 +24,17 @@
     <!-- ===== ShaderStackSection ===== -->
 
     <string name="settings_shell_shaderstack_tab_label">%1$d. %2$s</string>
+    <string name="settings_shell_shaderstack_title">Custom Shaders</string>
+    <string name="settings_shell_shaderstack_scope_global">Global</string>
+    <string name="settings_shell_shaderstack_back_desc">Back</string>
+    <string name="settings_shell_shaderstack_add_tab">Add Shader</string>
+    <string name="settings_shell_shaderstack_option_move_left">Move Left</string>
+    <string name="settings_shell_shaderstack_option_move_right">Move Right</string>
+    <string name="settings_shell_shaderstack_option_remove">Remove</string>
+    <string name="settings_shell_shaderstack_hint_reset">Reset</string>
     <string name="settings_shell_shaderstack_preview_desc">着色器预览</string>
     <string name="settings_shell_shaderstack_no_preview">无预览</string>
+    <string name="settings_shell_shaderstack_preview_failed">此着色器编译失败，无法预览</string>
     <string name="settings_shell_shaderstack_empty">着色器链中没有着色器</string>
     <string name="settings_shell_shaderstack_no_params">没有可调整的参数</string>
 
@@ -60,7 +69,6 @@
     <plurals name="settings_shell_coremanagement_update_all_title">
         <item quantity="other">更新全部 %d 个核心</item>
     </plurals>
-    <string name="settings_shell_coremanagement_update_all_subtitle">下载每个待更新核心的最新版本</string>
     <string name="settings_shell_coremanagement_update_all_starting">正在开始&#8230;</string>
     <string name="settings_shell_coremanagement_update_all_progress">正在更新%1$s (%2$d/%3$d)</string>
     <plurals name="settings_shell_coremanagement_update_all_failed">
@@ -80,11 +88,6 @@
     <string name="settings_shell_builtinvideo_state_trailing_custom_platform">(此平台自定义)</string>
     <string name="settings_shell_builtinvideo_state_trailing_from_global">(来自全局)</string>
 
-    <!-- ===== SettingsFooter.kt (standalone, unused default footer) ===== -->
-
-    <string name="settings_shell_footer_standalone_navigate">导航</string>
-    <string name="settings_shell_footer_standalone_select">选择</string>
-    <string name="settings_shell_footer_standalone_back">返回</string>
 
     <!-- ===== SettingsScreen: section header titles ===== -->
 
@@ -107,6 +110,8 @@
     <string name="settings_shell_header_interface">界面</string>
     <string name="settings_shell_header_box_art">封面</string>
     <string name="settings_shell_header_controller_grip">手柄夹持</string>
+    <string name="settings_shell_header_game_overlay">游戏叠加层</string>
+    <string name="settings_shell_header_game_buttons">手柄按键</string>
     <string name="settings_shell_header_home_screen">主屏幕</string>
     <string name="settings_shell_header_presentation">展示</string>
     <string name="settings_shell_header_library_view">库</string>
@@ -127,6 +132,9 @@
     <string name="settings_shell_header_frame_picker">选择边框</string>
     <string name="settings_shell_header_permissions">权限</string>
     <string name="settings_shell_header_drivers">GPU驱动</string>
+    <string name="settings_shell_header_performance_profiles">性能配置</string>
+    <string name="settings_shell_header_performance_profile_fallback">配置</string>
+    <string name="settings_shell_footer_performance_profile_options">选项</string>
     <string name="settings_shell_header_about">关于</string>
     <string name="settings_shell_header_social">社交</string>
     <string name="settings_shell_header_network">网络和蓝牙</string>
@@ -141,8 +149,10 @@
     <string name="settings_shell_platform_fallback">平台</string>
     <string name="settings_shell_filebrowser_platform_rom_path_title">%1$s ROM路径</string>
     <string name="settings_shell_filebrowser_gamenative_sync_folder_title">%1$s同步文件夹</string>
+    <string name="settings_shell_filebrowser_peanuts_build_folder_title">Peanuts 构建文件夹</string>
     <string name="settings_shell_filebrowser_save_path_title">存档路径</string>
     <string name="settings_shell_filebrowser_platform_save_path_title">%1$s存档路径</string>
+    <string name="settings_shell_filebrowser_emulator_save_path_title">%1$s存档路径</string>
     <string name="settings_shell_filebrowser_platform_state_path_title">%1$s即时存档路径</string>
     <string name="settings_shell_filebrowser_builtin_save_path_title">内置存档路径</string>
     <string name="settings_shell_filebrowser_builtin_state_path_title">内置即时存档路径</string>
@@ -206,10 +216,10 @@
 
     <string name="settings_shell_modal_purge_platform_title">清空%1$s？</string>
     <string name="settings_shell_modal_purge_platform_fallback">平台</string>
-    <string name="settings_shell_modal_purge_platform_message">这将删除全部%1$d个游戏及其本地ROM文件，且无法撤销。</string>
+    <string name="settings_shell_modal_purge_platform_message">这将删除全部%1$d个游戏及其已下载的ROM文件，本地库中的文件会保留在此设备上。此操作无法撤销。</string>
     <string name="settings_shell_modal_purge_platform_confirm">清空</string>
     <string name="settings_shell_modal_purge_disabled_title">同时从此设备移除%1$s？</string>
-    <string name="settings_shell_modal_purge_disabled_message">其%1$d个游戏现已隐藏。清空还会删除这些游戏及其本地ROM文件，且无法撤销。</string>
+    <string name="settings_shell_modal_purge_disabled_message">其%1$d个游戏现已隐藏。清空还会删除这些游戏及其已下载的ROM文件，本地库中的文件会保留在此设备上。此操作无法撤销。</string>
     <string name="settings_shell_modal_purge_disabled_keep">保留文件</string>
 
     <string name="settings_shell_modal_sync_first_title">请先同步存档</string>
@@ -220,6 +230,9 @@
     <string name="settings_shell_modal_reset_library_title">重置库？</string>
     <string name="settings_shell_modal_reset_library_message">清除数据库和图片缓存。已下载的文件会保留在磁盘上。将永久丢失：游戏时长、本地合集、下载记录、存档同步状态和每个游戏的单独设置。你需要重新同步你的库。</string>
     <string name="settings_shell_modal_reset_library_confirm">重置</string>
+    <plurals name="settings_shell_modal_reset_library_local_history">
+        <item quantity="other">还会删除不在服务器上的游戏的 %1$d 个缓存存档和即时存档。它们没有其他副本。</item>
+    </plurals>
 
     <plurals name="settings_shell_unsynced_saves_warning">
         <item quantity="other">%d个未同步的存档将丢失。</item>
@@ -227,12 +240,14 @@
 
     <string name="settings_shell_modal_delete_game_soundtrack_title">删除%1$s？</string>
     <string name="settings_shell_modal_delete_game_soundtrack_message">将删除此游戏的所有已下载文件。%1$s请选择是否同时删除其原声带。</string>
+    <string name="settings_shell_modal_delete_game_soundtrack_message_local">将从设备中删除此游戏的文件，并将游戏移出你的库。%1$s请选择是否同时删除其原声带。</string>
     <string name="settings_shell_modal_delete_game_cancel">取消</string>
     <string name="settings_shell_modal_delete_game_only">删除游戏</string>
     <string name="settings_shell_modal_delete_game_with_soundtrack">删除+原声带</string>
 
     <string name="settings_shell_modal_delete_game_plain_title">删除%1$s？</string>
     <string name="settings_shell_modal_delete_game_plain_message">将删除此游戏的所有已下载文件。%1$s此操作无法撤销。</string>
+    <string name="settings_shell_modal_delete_game_plain_message_local">将从设备中删除此游戏的文件，并将游戏移出你的库。%1$s此操作无法撤销。</string>
     <string name="settings_shell_modal_delete_game_plain_confirm">删除游戏</string>
 
     <string name="settings_shell_modal_romm_signout_title">退出RomM登录？</string>
@@ -249,6 +264,9 @@
     <string name="settings_shell_modal_reset_save_cache_title">重置存档缓存？</string>
     <string name="settings_shell_modal_reset_save_cache_message">这将删除所有本地缓存的存档快照和待处理的同步操作。你的实际存档文件和服务器上的存档不受影响。</string>
     <string name="settings_shell_modal_reset_save_cache_confirm">重置</string>
+    <plurals name="settings_shell_modal_reset_save_cache_local_history">
+        <item quantity="other">有 %1$d 个缓存存档和即时存档属于不在服务器上的游戏。它们没有其他副本，将被删除。</item>
+    </plurals>
 
     <string name="settings_shell_modal_remove_frame_title">移除边框？</string>
     <string name="settings_shell_modal_remove_frame_message">将删除此导入的边框。使用它的平台会恢复为各自的默认边框。</string>
@@ -265,6 +283,9 @@
     <string name="settings_shell_modal_clear_state_cache_title">清除即时存档缓存？</string>
     <string name="settings_shell_modal_clear_state_cache_message">这将删除所有本地缓存的即时存档快照及其待处理的同步操作。存档文件和服务器副本不受影响。</string>
     <string name="settings_shell_modal_clear_state_cache_confirm">清除</string>
+    <plurals name="settings_shell_modal_clear_state_cache_local_history">
+        <item quantity="other">有 %1$d 个缓存即时存档属于不在服务器上的游戏。它们没有其他副本，将被删除。</item>
+    </plurals>
 
     <string name="settings_shell_modal_caches_clear_confirm">清除</string>
 
@@ -313,9 +334,6 @@
 
     <string name="settings_shell_footer_navigate">导航</string>
     <string name="settings_shell_footer_navigate_vertical">导航</string>
-    <string name="settings_shell_footer_preview_shape">预览形状</string>
-    <string name="settings_shell_footer_preview_game">预览游戏</string>
-    <string name="settings_shell_footer_shader">着色器</string>
     <string name="settings_shell_footer_reorder">重新排序</string>
     <string name="settings_shell_footer_adjust_shaderstack">调整</string>
     <string name="settings_shell_footer_reset_shaderstack">重置</string>
@@ -324,13 +342,11 @@
     <string name="settings_shell_footer_add_shaderstack">添加</string>
     <string name="settings_shell_footer_shaderstack_move">移动</string>
     <string name="settings_shell_footer_shaderstack_cancel">取消</string>
-    <string name="settings_shell_footer_platform_builtin">平台</string>
     <string name="settings_shell_footer_reset_to_default_builtinvideo">恢复默认</string>
     <string name="settings_shell_footer_reset_to_default_storage">恢复默认</string>
     <string name="settings_shell_footer_reset_to_default_thememusic">恢复默认</string>
     <string name="settings_shell_footer_sample">试听</string>
     <string name="settings_shell_footer_reset_to_default_themesounds">恢复默认</string>
-    <string name="settings_shell_footer_platform_coreoptions">平台</string>
     <string name="settings_shell_footer_reset_to_default_coreoptions">恢复默认</string>
     <string name="settings_shell_footer_force_sync">强制同步</string>
     <string name="settings_shell_footer_folders_scan">文件夹/扫描</string>
@@ -338,20 +354,16 @@
     <string name="settings_shell_footer_refresh">刷新</string>
     <string name="settings_shell_footer_sort">排序</string>
     <string name="settings_shell_footer_category">分类</string>
-    <string name="settings_shell_footer_main_group">分区</string>
     <string name="settings_shell_footer_delete">删除</string>
     <string name="settings_shell_footer_adjust_platformdetail">调整</string>
     <string name="settings_shell_footer_update_emulator">更新模拟器</string>
     <string name="settings_shell_footer_reset_platformdetail">重置</string>
-    <string name="settings_shell_footer_launch_targets_screen">屏幕</string>
     <string name="settings_shell_footer_launch_targets_reset">重置</string>
     <string name="settings_shell_footer_network_forget">按住以忘记</string>
-    <string name="settings_shell_footer_network_group">分区</string>
     <string name="settings_shell_footer_toggle_label">切换</string>
     <string name="settings_shell_footer_open_label">打开</string>
     <string name="settings_shell_footer_select_label">选择</string>
     <string name="settings_shell_footer_select_default">选择</string>
-    <string name="settings_shell_footer_display">显示</string>
     <string name="settings_shell_footer_enable">启用</string>
     <string name="settings_shell_footer_platforms_reorder">重新排列</string>
     <string name="settings_shell_footer_platforms_move">移动</string>
@@ -361,7 +373,6 @@
     <string name="settings_shell_footer_reset_builtincontrols_override">重置</string>
     <string name="settings_shell_footer_reset_builtinsaves_override">重置</string>
     <string name="settings_shell_footer_back">返回</string>
-    <string name="settings_shell_footer_local_only_location">位置</string>
     <string name="settings_shell_footer_unassign_shortcut">取消分配</string>
     <string name="settings_shell_footer_reset_system_combo">重置</string>
 

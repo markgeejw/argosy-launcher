@@ -40,7 +40,7 @@ internal fun routeImportFont(vm: SettingsViewModel, slot: FontSlot, uri: Uri) {
     vm.viewModelScope.launch {
         when (val result = withContext(Dispatchers.IO) { importFontFile(vm.context, slot, uri) }) {
             is FontImportResult.Success -> {
-                vm.preferencesRepository.setCustomFont(slot, result.path, result.name)
+                vm.displayPreferences.setCustomFont(slot, result.path, result.name)
                 vm.updateFontNameState(slot, result.name)
             }
             is FontImportResult.Failure -> vm.notificationManager.show(
@@ -56,7 +56,7 @@ internal fun routeImportFont(vm: SettingsViewModel, slot: FontSlot, uri: Uri) {
 internal fun routeRevertFont(vm: SettingsViewModel, slot: FontSlot) {
     vm.viewModelScope.launch {
         withContext(Dispatchers.IO) { deleteSlotFonts(vm.context, slot) }
-        vm.preferencesRepository.setCustomFont(slot, null, null)
+        vm.displayPreferences.setCustomFont(slot, null, null)
         vm.updateFontNameState(slot, null)
         if (vm._uiState.value.currentSection == SettingsSection.THEME_FONTS) {
             val reverted = ThemeFontsLayoutState.from(vm._uiState.value).let {
@@ -90,6 +90,7 @@ private fun importFontFile(context: Context, slot: FontSlot, uri: Uri): FontImpo
         val fontsDir = CustomFontLoader.fontsDir(context).apply { mkdirs() }
         val target = File(fontsDir, "${slot.key}-$sanitized.$extension")
         tempFile.copyTo(target, overwrite = true)
+        CustomFontLoader.forget(target.absolutePath)
         deleteSlotFonts(context, slot, keep = target)
         return FontImportResult.Success(target.absolutePath, displayName)
     } catch (e: Exception) {

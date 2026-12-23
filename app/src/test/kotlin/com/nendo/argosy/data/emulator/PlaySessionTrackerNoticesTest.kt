@@ -2,25 +2,31 @@ package com.nendo.argosy.data.emulator
 
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.preferences.PersistedSession
-import com.nendo.argosy.data.preferences.UserPreferences
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.SessionPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferences
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.repository.SaveCacheManager
 import com.nendo.argosy.data.repository.SaveSyncResult
 import com.nendo.argosy.data.sync.SaveRecoveryGate
 import com.nendo.argosy.domain.usecase.save.SyncSaveOnSessionEndUseCase
 import com.nendo.argosy.util.PermissionHelper
+import com.nendo.argosy.util.ProcessUptime
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -36,11 +42,13 @@ class PlaySessionTrackerNoticesTest {
     private val emulatorPackage = "test.emulator"
 
     private val gameDao: GameDao = mockk(relaxed = true)
-    private val preferencesRepository: UserPreferencesRepository = mockk(relaxed = true)
+    private val sessionPreferences: SessionPreferencesRepository = mockk(relaxed = true)
+    private val syncPreferences: SyncPreferencesRepository = mockk(relaxed = true)
     private val permissionHelper: PermissionHelper = mockk(relaxed = true)
     private val sessionSaveFinalizer: SessionSaveFinalizer = mockk()
     private val notices: SessionEndNotices = mockk(relaxed = true)
     private val screenshotScanner: SessionScreenshotScanner = mockk(relaxed = true)
+    private val processUptime: ProcessUptime = mockk()
 
     private val persisted = PersistedSession(
         gameId = gameId,
@@ -53,8 +61,9 @@ class PlaySessionTrackerNoticesTest {
     @Before
     fun setup() {
         coEvery { gameDao.getById(any()) } returns null
-        every { preferencesRepository.userPreferences } returns flowOf(UserPreferences())
-        coEvery { preferencesRepository.getPersistedSession() } returns null
+        every { syncPreferences.preferences } returns flowOf(SyncPreferences())
+        coEvery { sessionPreferences.getPersistedSession() } returns null
+        every { processUptime.sinceStartMs() } returns ProcessUptime.VERDICT_GRACE_MS
     }
 
     private inline fun <reified T : Any> lazyMock(): dagger.Lazy<T> {
@@ -72,7 +81,8 @@ class PlaySessionTrackerNoticesTest {
         saveCacheManager = lazyMock(),
         saveSyncRepository = lazyMock(),
         romMRepository = lazyMock(),
-        preferencesRepository = preferencesRepository,
+        sessionPreferences = sessionPreferences,
+        syncPreferencesRepository = syncPreferences,
         permissionHelper = permissionHelper,
         gameUpdateBus = mockk(relaxed = true),
         emulatorResolver = mockk(relaxed = true),
@@ -86,15 +96,16 @@ class PlaySessionTrackerNoticesTest {
         snapshotRouter = lazyMock(),
         sessionRecapFactsRecorder = mockk(relaxed = true),
         sessionScreenshotScanner = screenshotScanner,
-        streamClaimReleaser = lazyMock()
+        streamClaimReleaser = lazyMock(),
+        processUptime = processUptime
     )
 
     private suspend fun trackerWithLiveSession(): PlaySessionTracker {
-        coEvery { preferencesRepository.getPersistedSession() } returns persisted
+        coEvery { sessionPreferences.getPersistedSession() } returns persisted
         every { permissionHelper.isPackageOnScreenOrRecent(any(), any(), any()) } returns true
         val tracker = tracker()
         tracker.checkOrphanedSession()
-        coEvery { preferencesRepository.getPersistedSession() } returns null
+        coEvery { sessionPreferences.getPersistedSession() } returns null
         return tracker
     }
 
@@ -118,7 +129,7 @@ class PlaySessionTrackerNoticesTest {
 
         coVerify(exactly = 0) { notices.sessionSaveNotKept(any()) }
         coVerify(exactly = 0) { notices.sessionSaveSynced(any(), any()) }
-        coVerify(exactly = 0) { preferencesRepository.keepSessionForRetry(any(), any()) }
+        coVerify(exactly = 0) { sessionPreferences.keepSessionForRetry(any(), any()) }
     }
 
     @Test
@@ -129,7 +140,25 @@ class PlaySessionTrackerNoticesTest {
 
         runCatching { tracker.endSession(stopService = false) }
 
-        coVerify(exactly = 1) { preferencesRepository.keepSessionForRetry(any(), any()) }
+        coVerify(exactly = 1) { sessionPreferences.keepSessionForRetry(any(), any()) }
+    }
+
+    @Test
+    fun `a session cut short sends its states, never its save, and surfaces their conflict`() = runTest {
+        val conflict = SyncSaveOnSessionEndUseCase.Result.Conflict(
+            gameId, "test-emulator", null, SaveSyncResult.Conflict(gameId, Instant.EPOCH, Instant.EPOCH)
+        )
+        coEvery { sessionSaveFinalizer.finalizeStates(any()) } returns
+            SessionSaveOutcome.Synced(SaveCacheManager.CacheResult.Absent, conflict, conflictId = 3L)
+        val tracker = trackerWithLiveSession()
+
+        tracker.cancelSession()
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000L) { tracker.pendingSessionConflict.first { it != null } }
+        }
+
+        assertEquals(3L, tracker.pendingSessionConflict.value?.conflictId)
+        coVerify(exactly = 0) { sessionSaveFinalizer.finalize(any()) }
     }
 
     @Test
@@ -192,7 +221,7 @@ class PlaySessionTrackerNoticesTest {
             conflictId = null
         )
         coEvery { sessionSaveFinalizer.finalize(any()) } returns outcome
-        coEvery { preferencesRepository.getPersistedSession() } returns persisted
+        coEvery { sessionPreferences.getPersistedSession() } returns persisted
 
         tracker().endSession(stopService = false)
 
@@ -204,7 +233,7 @@ class PlaySessionTrackerNoticesTest {
     @Test
     fun `startup recovery of a killed session scans no screenshots, since its end is unknown`() = runTest {
         coEvery { sessionSaveFinalizer.finalize(any()) } returns SessionSaveOutcome.NothingToSave
-        coEvery { preferencesRepository.getPersistedSession() } returns persisted
+        coEvery { sessionPreferences.getPersistedSession() } returns persisted
         every { permissionHelper.isPackageOnScreenOrRecent(any(), any(), any()) } returns false
 
         tracker().checkOrphanedSession()
@@ -239,7 +268,7 @@ class PlaySessionTrackerNoticesTest {
 
     @Test
     fun `an orphan check with usage stats unavailable keeps the session open and archives nothing`() = runTest {
-        coEvery { preferencesRepository.getPersistedSession() } returns persisted
+        coEvery { sessionPreferences.getPersistedSession() } returns persisted
         every { permissionHelper.isPackageOnScreenOrRecent(any(), any(), any()) } returns null
         val tracker = tracker()
 
@@ -253,7 +282,7 @@ class PlaySessionTrackerNoticesTest {
     @Test
     fun `an orphan check whose emulator is reported gone recovers the save`() = runTest {
         coEvery { sessionSaveFinalizer.finalize(any()) } returns SessionSaveOutcome.NothingToSave
-        coEvery { preferencesRepository.getPersistedSession() } returns persisted
+        coEvery { sessionPreferences.getPersistedSession() } returns persisted
         every { permissionHelper.isPackageOnScreenOrRecent(any(), any(), any()) } returns false
         val tracker = tracker()
 
@@ -261,6 +290,59 @@ class PlaySessionTrackerNoticesTest {
 
         assertNull(tracker.activeSession.value)
         coVerify(exactly = 1) { sessionSaveFinalizer.finalize(any()) }
+    }
+
+    @Test
+    fun `an orphan check inside the process-start grace keeps a session whose emulator is reported gone`() = runTest {
+        coEvery { sessionSaveFinalizer.finalize(any()) } returns SessionSaveOutcome.NothingToSave
+        coEvery { sessionPreferences.getPersistedSession() } returns persisted
+        every { permissionHelper.isPackageOnScreenOrRecent(any(), any(), any()) } returns false
+        every { processUptime.sinceStartMs() } returns 1_000L
+        val tracker = tracker()
+
+        tracker.checkOrphanedSession()
+
+        assertNull(tracker.activeSession.value)
+        coVerify(exactly = 0) { sessionSaveFinalizer.finalize(any()) }
+        coVerify(exactly = 0) { sessionPreferences.clearActiveSession(any()) }
+        coVerify(exactly = 0) { sessionPreferences.keepSessionForRetry(any(), any()) }
+        coVerify(exactly = 0) { notices.orphanSaveRecovered(any(), any()) }
+    }
+
+    @Test
+    fun `an orphan kept by the grace is ended by the recheck once the grace has passed`() = runTest {
+        coEvery { sessionSaveFinalizer.finalize(any()) } returns SessionSaveOutcome.NothingToSave
+        coEvery { sessionPreferences.getPersistedSession() } returns persisted
+        every { permissionHelper.isPackageOnScreenOrRecent(any(), any(), any()) } returns false
+        every { processUptime.sinceStartMs() } returnsMany listOf(
+            ProcessUptime.VERDICT_GRACE_MS - 1,
+            ProcessUptime.VERDICT_GRACE_MS
+        )
+        val tracker = tracker()
+
+        tracker.checkOrphanedSession()
+
+        coVerify(exactly = 1, timeout = 5_000L) { sessionSaveFinalizer.finalize(any()) }
+        assertNull(tracker.activeSession.value)
+    }
+
+    @Test
+    fun `an orphan kept by the grace resumes on the recheck when the emulator shows up`() = runTest {
+        coEvery { sessionPreferences.getPersistedSession() } returns persisted
+        every { permissionHelper.isPackageOnScreenOrRecent(any(), any(), any()) } returnsMany listOf(false, true)
+        every { processUptime.sinceStartMs() } returnsMany listOf(
+            ProcessUptime.VERDICT_GRACE_MS - 1,
+            ProcessUptime.VERDICT_GRACE_MS
+        )
+        val tracker = tracker()
+
+        tracker.checkOrphanedSession()
+
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000L) { tracker.activeSession.first { it != null } }
+        }
+        assertEquals(gameId, tracker.activeSession.value?.gameId)
+        coVerify(exactly = 0) { sessionSaveFinalizer.finalize(any()) }
     }
 
     @Test
@@ -282,7 +364,7 @@ class PlaySessionTrackerNoticesTest {
     @Test
     fun `an orphan recovery whose save work throws posts no notice`() = runTest {
         coEvery { sessionSaveFinalizer.finalize(any()) } throws IOException("db")
-        coEvery { preferencesRepository.getPersistedSession() } returns persisted
+        coEvery { sessionPreferences.getPersistedSession() } returns persisted
 
         tracker().endSession(stopService = false)
 

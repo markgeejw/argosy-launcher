@@ -63,7 +63,8 @@ class AccountSwitchCoordinator @Inject constructor(
     private val rommApiProvider: RomMApiProvider,
     private val rommAchievementService: Lazy<RomMAchievementService>,
     private val retroAchievementsRepository: Lazy<RetroAchievementsRepository>,
-    private val socialRepository: Lazy<SocialRepository>
+    private val socialRepository: Lazy<SocialRepository>,
+    private val localHistoryRepair: LocalHistoryRepair
 ) {
     private val switchMutex = Mutex()
 
@@ -163,6 +164,7 @@ class AccountSwitchCoordinator @Inject constructor(
             _progress.value = AccountSwitchProgress.Preparing
             socialRepository.get().suspendForAccountSwitch()
             bindQueuedWorkToOutgoing(fromUserId)
+            localHistoryRepair.run()
 
             val outgoing = collectOutgoing(fromUserId)
             val outgoingStates = stateService.outgoingRows(fromUserId)
@@ -170,9 +172,9 @@ class AccountSwitchCoordinator @Inject constructor(
             outgoing.forEachIndexed { index, row ->
                 _progress.value = AccountSwitchProgress.TearingDown(index, teardownTotal)
                 val result = if (row.transitionState == SaveOwnershipEntity.STATE_RECLAIMED) {
-                    artifactService.resumeRemoval(row, fromUserId ?: toUserId)
+                    artifactService.resumeRemoval(row, fromUserId ?: toUserId, leavingRomM = false)
                 } else {
-                    artifactService.tearDown(row, fromUserId ?: toUserId, toUserId)
+                    artifactService.tearDown(row, fromUserId ?: toUserId, toUserId, leavingRomM = false)
                 }
                 when (result) {
                     AccountSwitchArtifactService.TeardownResult.RECLAIMED -> reclaimed++
@@ -183,9 +185,9 @@ class AccountSwitchCoordinator @Inject constructor(
             outgoingStates.forEachIndexed { index, row ->
                 _progress.value = AccountSwitchProgress.TearingDown(outgoing.size + index, teardownTotal)
                 val result = if (row.transitionState == StateOwnershipEntity.STATE_RECLAIMED) {
-                    stateService.resumeRemoval(row, fromUserId ?: toUserId)
+                    stateService.resumeRemoval(row, fromUserId ?: toUserId, leavingRomM = false)
                 } else {
-                    stateService.tearDown(row, fromUserId ?: toUserId, toUserId)
+                    stateService.tearDown(row, fromUserId ?: toUserId, toUserId, leavingRomM = false)
                 }
                 when (result) {
                     AccountSwitchStateService.TeardownResult.RECLAIMED -> statesReclaimed++

@@ -1,8 +1,6 @@
 package com.nendo.argosy.ui.screens.gamedetail.modals
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.FolderOff
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,10 +25,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.nendo.argosy.R
+import com.nendo.argosy.ui.components.Scrim
 import com.nendo.argosy.ui.input.ModalPresenceEffect
 import com.nendo.argosy.ui.primitives.ActionButton
 import com.nendo.argosy.ui.theme.Dimens
-import com.nendo.argosy.ui.theme.LocalLauncherTheme
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
 
 @Composable
 fun PermissionRequiredModal(
@@ -40,21 +42,20 @@ fun PermissionRequiredModal(
     if (!isVisible) return
 
     ModalPresenceEffect()
-    val isDarkTheme = LocalLauncherTheme.current.isDarkTheme
+    val isDarkTheme = LocalArgosyTheme.current.isDark
     val overlayColor = if (isDarkTheme) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.5f)
 
     val title = stringResource(R.string.gamedetail_permission_storage_title)
     val description = stringResource(R.string.gamedetail_permission_storage_message)
     val buttonText = stringResource(R.string.gamedetail_permission_storage_confirm)
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(overlayColor),
+    Scrim(
+        color = overlayColor,
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(Dimens.radiusPanel),
+            shape = RoundedCornerShape(Dimens.radiusContainer),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = Dimens.elevationLg,
             modifier = Modifier
@@ -98,6 +99,7 @@ fun PermissionRequiredModal(
                     ActionButton(
                         label = buttonText,
                         onClick = onGrantPermission,
+                        icon = Icons.Default.Security,
                         primary = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -105,12 +107,14 @@ fun PermissionRequiredModal(
                     ActionButton(
                         label = stringResource(R.string.gamedetail_permission_disable_sync),
                         onClick = onDisableSync,
+                        icon = Icons.Default.CloudOff,
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     ActionButton(
                         label = stringResource(R.string.gamedetail_permission_cancel),
                         onClick = onDismiss,
+                        icon = Icons.Default.Close,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

@@ -39,7 +39,9 @@ import com.nendo.argosy.ui.screens.settings.components.SectionPaneLayout
 import com.nendo.argosy.ui.screens.settings.screenRole
 import com.nendo.argosy.ui.screens.settings.menu.SettingsLayout
 import com.nendo.argosy.ui.screens.settings.search.SearchableSetting
+import com.nendo.argosy.ui.primitives.GroupHeader
 import com.nendo.argosy.ui.theme.Dimens
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
 
 internal data class DisplaysLayoutState(
     val display: DisplayState,
@@ -227,7 +229,6 @@ private fun NavigationMenuPreference(
     title: String,
     choices: NavigationMenuChoices,
     isFocused: Boolean,
-    onCycle: (Int) -> Unit,
     onSelect: (Int) -> Unit,
     pickerRequestToken: Int
 ) {
@@ -239,8 +240,6 @@ private fun NavigationMenuPreference(
         value = value,
         subtitle = stringResource(R.string.settings_displays_navigation_menu_subtitle),
         isFocused = isFocused,
-        onClick = { onCycle(1) },
-        onPrev = { onCycle(-1) },
         options = options,
         onSelect = onSelect,
         pickerRequestToken = pickerRequestToken,
@@ -257,7 +256,6 @@ private fun LaunchTargetPreference(
     stored: EmulatorDisplayTarget,
     screens: LaunchTargetScreens,
     isFocused: Boolean,
-    onCycle: (Int) -> Unit,
     onSelect: (Int) -> Unit,
     pickerRequestToken: Int
 ) {
@@ -280,8 +278,6 @@ private fun LaunchTargetPreference(
         value = value,
         subtitle = noAppScreenSubtitle,
         isFocused = isFocused,
-        onClick = { onCycle(1) },
-        onPrev = { onCycle(-1) },
         options = options,
         onSelect = onSelect,
         pickerRequestToken = pickerRequestToken,
@@ -354,7 +350,11 @@ fun DisplaysSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)
     ) { item ->
         when (item) {
-            is DisplaysItem.Header -> DisplaysSectionHeader(stringResource(item.titleRes))
+            is DisplaysItem.Header -> GroupHeader(
+                title = stringResource(item.titleRes),
+                modifier = Modifier.padding(vertical = Dimens.spacingXs),
+                inset = false
+            )
             is DisplaysItem.SectionSpacer -> Spacer(modifier = Modifier.height(Dimens.spacingMd))
 
             is DisplaysItem.ScreenDimmer -> SwitchPreference(
@@ -373,8 +373,6 @@ fun DisplaysSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                     storage.screenDimmerTimeoutMinutes
                 ),
                 isFocused = isFocused(item),
-                onClick = { viewModel.cycleScreenDimmerTimeout() },
-                onPrev = { viewModel.adjustScreenDimmerTimeout(-1) },
                 options = remember(context) {
                     (1..5).map {
                         context.resources.getQuantityString(
@@ -411,7 +409,7 @@ fun DisplaysSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                 subtitle = if (display.secondaryDisplayUnsupported) {
                     stringResource(R.string.settings_displays_dual_screen_subtitle_unsupported)
                 } else {
-                    stringResource(R.string.settings_displays_dual_screen_subtitle)
+                    null
                 },
                 isEnabled = display.dualScreenEnabled,
                 isFocused = isFocused(item),
@@ -424,8 +422,6 @@ fun DisplaysSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                 subtitle = stringResource(R.string.settings_displays_display_roles_subtitle),
                 value = stringResource(displayRoleLabelRes(display.displayRoleOverride)),
                 isFocused = isFocused(item),
-                onClick = { viewModel.cycleDisplayRoleOverride() },
-                onPrev = { viewModel.cycleDisplayRoleOverride(-1) },
                 options = remember(context) {
                     DisplayRoleOverride.entries.map { context.getString(displayRoleLabelRes(it)) }
                 },
@@ -437,7 +433,6 @@ fun DisplaysSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                 title = stringResource(item.labelRes),
                 choices = display.navigationMenu,
                 isFocused = isFocused(item),
-                onCycle = { viewModel.cycleNavigationMenu(it) },
                 onSelect = { viewModel.selectNavigationMenu(it) },
                 pickerRequestToken = pickerToken(item)
             )
@@ -447,8 +442,6 @@ fun DisplaysSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                 subtitle = stringResource(R.string.settings_displays_dock_subtitle),
                 value = stringResource(dockPinLabelRes(display.dockPin)),
                 isFocused = isFocused(item),
-                onClick = { viewModel.cycleDockPin() },
-                onPrev = { viewModel.cycleDockPin(-1) },
                 options = remember(context) {
                     DockPin.entries.map { context.getString(dockPinLabelRes(it)) }
                 },
@@ -475,7 +468,6 @@ fun DisplaysSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
             is DisplaysItem.AmbientLedSettings -> NavigationPreference(
                 icon = Icons.Outlined.WbTwilight,
                 title = stringResource(item.labelRes),
-                subtitle = stringResource(R.string.settings_displays_ambient_led_subtitle),
                 isFocused = isFocused(item),
                 onClick = { openFrom(item) { viewModel.navigateToAmbientLed() } }
             )
@@ -485,7 +477,6 @@ fun DisplaysSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                 stored = display.gamesLaunchTarget,
                 screens = display.launchTargetScreens,
                 isFocused = isFocused(item),
-                onCycle = { viewModel.cycleGamesLaunchTarget(it) },
                 onSelect = { viewModel.selectGamesLaunchTarget(it) },
                 pickerRequestToken = pickerToken(item)
             )
@@ -495,7 +486,6 @@ fun DisplaysSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                 stored = display.appsLaunchTarget,
                 screens = display.launchTargetScreens,
                 isFocused = isFocused(item),
-                onCycle = { viewModel.cycleAppsLaunchTarget(it) },
                 onSelect = { viewModel.selectAppsLaunchTarget(it) },
                 pickerRequestToken = pickerToken(item)
             )
@@ -519,12 +509,3 @@ fun DisplaysSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
     }
 }
 
-@Composable
-private fun DisplaysSectionHeader(title: String) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(vertical = Dimens.spacingXs)
-    )
-}

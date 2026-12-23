@@ -1,11 +1,14 @@
 package com.nendo.argosy.ui.screens.settings.sections.input
 
 import com.nendo.argosy.core.input.SoundType
+import com.nendo.argosy.data.emulator.BiosFolderSource
+import com.nendo.argosy.data.preferences.DsScreenOrientation
 import com.nendo.argosy.ui.input.InputHandler
 import com.nendo.argosy.ui.input.InputResult
 import com.nendo.argosy.ui.screens.settings.SettingsViewModel
 import com.nendo.argosy.ui.screens.settings.sections.PlatformDetailItem
 import com.nendo.argosy.ui.screens.settings.sections.PlatformDetailVisibility
+import com.nendo.argosy.ui.screens.settings.sections.extraSavePathAt
 import com.nendo.argosy.ui.screens.settings.sections.platformDetailItemAtFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.platformDetailSections
 
@@ -20,12 +23,8 @@ internal class PlatformDetailSectionInput(
         val state = viewModel.uiState.value
         val config = state.emulators.platforms.getOrNull(state.platformDetail.platformIndex)
             ?: return InputResult.UNHANDLED
-        val detail = state.platformDetail
         val storageConfig = state.storage.platformConfigs.find { it.platformId == config.platform.id }
-        val syncEnabled = storageConfig?.syncEnabled ?: true
-        val item = platformDetailItemAtFocusIndex(
-            state.focusedIndex, config, detail, syncEnabled, storageConfig?.folderMemcardCount ?: -1
-        )
+        val item = platformDetailItemAtFocusIndex(state.focusedIndex, state, config)
             ?: return InputResult.UNHANDLED
         return when (item) {
             PlatformDetailItem.RomPath -> {
@@ -34,9 +33,28 @@ internal class PlatformDetailSectionInput(
                     InputResult.HANDLED
                 } else InputResult.UNHANDLED
             }
+            PlatformDetailItem.PeanutsBuildFolder -> {
+                if (state.storage.peanutsBuildPath != null) {
+                    viewModel.clearPeanutsBuildPath()
+                    InputResult.HANDLED
+                } else InputResult.UNHANDLED
+            }
+            PlatformDetailItem.BiosFolder -> {
+                if (config.biosFolder?.source == BiosFolderSource.CUSTOM) {
+                    viewModel.resetEmulatorBiosFolder(config)
+                    InputResult.HANDLED
+                } else InputResult.UNHANDLED
+            }
             PlatformDetailItem.SavePath -> {
                 if (storageConfig?.canResetSavePath == true) {
                     viewModel.resetPlatformSavePath(config.platform.id)
+                    InputResult.HANDLED
+                } else InputResult.UNHANDLED
+            }
+            is PlatformDetailItem.ExtraSavePath -> {
+                val entry = config.extraSavePathAt(item)
+                if (entry?.isUserOverride == true) {
+                    viewModel.resetEmulatorTargetSavePath(config.savePathTarget(entry))
                     InputResult.HANDLED
                 } else InputResult.UNHANDLED
             }
@@ -63,6 +81,10 @@ internal class PlatformDetailSectionInput(
         val state = viewModel.uiState.value
         val config = state.emulators.platforms.getOrNull(state.platformDetail.platformIndex)
             ?: return InputResult.UNHANDLED
+        if (platformDetailItemAtFocusIndex(state.focusedIndex, state, config) == PlatformDetailItem.BiosFolder) {
+            viewModel.openEmulatorBiosFolderEditor(config)
+            return InputResult.handled(SoundType.OPEN_MODAL)
+        }
         val emulatorId = config.effectiveEmulatorId ?: return InputResult.UNHANDLED
         if (emulatorId in state.emulators.emulatorUpdateVersions) {
             viewModel.triggerEmulatorUpdate(emulatorId)
@@ -83,11 +105,7 @@ internal class PlatformDetailSectionInput(
         val state = viewModel.uiState.value
         val config = state.emulators.platforms.getOrNull(state.platformDetail.platformIndex)
             ?: return InputResult.UNHANDLED
-        val storageConfig = state.storage.platformConfigs.find { it.platformId == config.platform.id }
-        val syncEnabled = storageConfig?.syncEnabled ?: true
-        val sections = platformDetailSections(
-            config, state.platformDetail, syncEnabled, storageConfig?.folderMemcardCount ?: -1
-        )
+        val sections = platformDetailSections(state, config)
         val currentFocus = state.focusedIndex
 
         val target = if (direction > 0) {
@@ -120,12 +138,7 @@ internal class PlatformDetailSectionInput(
         val state = viewModel.uiState.value
         val config = state.emulators.platforms.getOrNull(state.platformDetail.platformIndex)
             ?: return InputResult.UNHANDLED
-        val storageConfig = state.storage.platformConfigs.find { it.platformId == config.platform.id }
-        val syncEnabled = storageConfig?.syncEnabled ?: true
-        val item = platformDetailItemAtFocusIndex(
-            state.focusedIndex, config, state.platformDetail, syncEnabled,
-            storageConfig?.folderMemcardCount ?: -1
-        )
+        val item = platformDetailItemAtFocusIndex(state.focusedIndex, state, config)
             ?: return InputResult.UNHANDLED
 
         return when (item) {
@@ -141,13 +154,17 @@ internal class PlatformDetailSectionInput(
                 viewModel.cycleDisplayTarget(config, direction)
                 InputResult.HANDLED
             }
-            PlatformDetailItem.CombineContent -> {
-                viewModel.togglePlatformCombineContent(config.platform.id, direction > 0)
-                InputResult.handled(SoundType.TOGGLE)
+            PlatformDetailItem.PerformanceProfile -> {
+                viewModel.cyclePlatformPerformanceProfile(config.platform.slug, direction)
+                InputResult.HANDLED
             }
-            PlatformDetailItem.SkipFullSync -> {
-                viewModel.togglePlatformSkipFullSync(config.platform.id, direction > 0)
-                InputResult.handled(SoundType.TOGGLE)
+            PlatformDetailItem.DsLayoutUpright -> {
+                viewModel.cycleDsScreenLayout(DsScreenOrientation.UPRIGHT, direction)
+                InputResult.HANDLED
+            }
+            PlatformDetailItem.DsLayoutSideways -> {
+                viewModel.cycleDsScreenLayout(DsScreenOrientation.SIDEWAYS, direction)
+                InputResult.HANDLED
             }
             else -> InputResult.UNHANDLED
         }

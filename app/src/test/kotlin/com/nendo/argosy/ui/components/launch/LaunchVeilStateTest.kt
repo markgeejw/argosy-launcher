@@ -34,6 +34,18 @@ class LaunchVeilStateTest {
         LaunchStep.ChooseLauncher(listOf(LaunchPromptOption.LAUNCH_WITH_GAMENATIVE))
     )
 
+    private fun held(step: LaunchStep) = progress(step).copy(heldByGame = true)
+
+    @Test
+    fun aGameThatHoldsTheLaunchIsNotFadedToBlack() {
+        assertFalse(darkensForLaunch(held(LaunchStep.Launching), gameOpensHere = true))
+    }
+
+    @Test
+    fun aGameThatDoesNotHoldTheLaunchStillFadesToBlack() {
+        assertTrue(darkensForLaunch(progress(LaunchStep.Launching), gameOpensHere = true))
+    }
+
     @Test
     fun launchingStepVeils() {
         assertTrue(veilFor(progress(LaunchStep.Launching)))

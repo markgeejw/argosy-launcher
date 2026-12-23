@@ -27,6 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -63,8 +64,10 @@ sealed class SteamAuthEvent {
 @Singleton
 class SteamAuthManager @Inject constructor(
     private val steamAccountDao: SteamAccountDao,
+    private val steamAchievementDao: com.nendo.argosy.data.local.dao.SteamAchievementDao,
     private val notificationManager: NotificationManager,
-    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val steamConnection: dagger.Lazy<SteamConnectionManager>
 ) {
     private val loginID: Int by lazy {
         val androidId = android.provider.Settings.Secure.getString(
@@ -279,32 +282,34 @@ class SteamAuthManager @Inject constructor(
     private fun startAuthPolling(session: QrAuthSession) {
         authPollJob?.cancel()
         authPollJob = scope.launch {
-            Log.d(TAG, "Starting auth poll loop")
-            while (isActive) {
-                try {
-                    val result = session.pollAuthSessionStatus().await()
-                    if (result != null) {
-                        Log.d(TAG, "Auth poll success: ${result.accountName}")
-                        pendingAuthResult = result
-                        loginWithAuthResult(result)
+            steamConnection.get().hold().use {
+                Log.d(TAG, "Starting auth poll loop")
+                while (isActive) {
+                    try {
+                        val result = session.pollAuthSessionStatus().await()
+                        if (result != null) {
+                            Log.d(TAG, "Auth poll success: ${result.accountName}")
+                            pendingAuthResult = result
+                            loginWithAuthResult(result)
+                            break
+                        }
+
+                        val currentState = _qrAuthState.value
+                        if (currentState is QrAuthState.WaitingForScan &&
+                            session.challengeUrl != currentState.challengeUrl
+                        ) {
+                            Log.d(TAG, "QR challenge URL refreshed")
+                            _qrAuthState.value = QrAuthState.WaitingForScan(session.challengeUrl)
+                        }
+
+                        delay(maxOf(session.pollingInterval.toLong(), 5) * 1000)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Auth poll error", e)
+                        _qrAuthState.value = QrAuthState.Error(
+                            e.message ?: context.getString(R.string.sync_steam_qr_polling_failed)
+                        )
                         break
                     }
-
-                    val currentState = _qrAuthState.value
-                    if (currentState is QrAuthState.WaitingForScan &&
-                        session.challengeUrl != currentState.challengeUrl
-                    ) {
-                        Log.d(TAG, "QR challenge URL refreshed")
-                        _qrAuthState.value = QrAuthState.WaitingForScan(session.challengeUrl)
-                    }
-
-                    delay(maxOf(session.pollingInterval.toLong(), 5) * 1000)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Auth poll error", e)
-                    _qrAuthState.value = QrAuthState.Error(
-                        e.message ?: context.getString(R.string.sync_steam_qr_polling_failed)
-                    )
-                    break
                 }
             }
         }
@@ -386,8 +391,8 @@ class SteamAuthManager @Inject constructor(
 
     /**
      * Revokes the saved refresh token with Steam when a session is live, then disconnects and
-     * deletes the local account. A failed or slow revoke never stops the local sign-out, and
-     * the local sign-out completes even if the caller is cancelled.
+     * deletes the local account and its achievements. A failed or slow revoke never stops the local sign-out, and the
+     * local sign-out completes even if the caller is cancelled.
      */
     suspend fun logout() {
         val wasLoggedIn = _isLoggedIn.value
@@ -397,6 +402,7 @@ class SteamAuthManager @Inject constructor(
             if (wasLoggedIn) revokeSavedToken()
             steamClient?.disconnect()
             steamAccountDao.deleteAll()
+            steamAchievementDao.forgetAll()
             _authEvents.emit(SteamAuthEvent.LoggedOut)
         }
     }
@@ -424,6 +430,8 @@ class SteamAuthManager @Inject constructor(
     suspend fun getActiveAccount(): SteamAccountEntity? {
         return steamAccountDao.getAnyAccount()
     }
+
+    fun observeActiveAccount(): Flow<SteamAccountEntity?> = steamAccountDao.observeAnyAccount()
 
     suspend fun deleteAccount(accountId: Long) {
         steamAccountDao.delete(accountId)

@@ -13,7 +13,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import com.nendo.argosy.ui.primitives.BusyIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +44,7 @@ import com.nendo.argosy.ui.input.InputResult
 import com.nendo.argosy.ui.primitives.ActionButton
 import com.nendo.argosy.ui.screens.gamedetail.components.AchievementRow
 import com.nendo.argosy.ui.theme.Dimens
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.theme.reducedMotion
 import com.nendo.argosy.util.formatRelativeTime
 import java.time.ZoneId
@@ -87,6 +93,7 @@ fun AchievementCommentsPane(
                 AchievementComments.Unavailable -> CommentsMessage(
                     R.string.achievement_comments_unavailable,
                     actionRes = R.string.achievement_comments_retry,
+                    actionIcon = Icons.Default.Refresh,
                     onAction = controller::retry,
                     actionGlyph = actionGlyph
                 )
@@ -213,7 +220,7 @@ private fun CommentList(
                         text = comment.user,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = LocalArgosyTheme.current.accentInk
                     )
                     Text(
                         text = formatRelativeTime(context, comment.submitted, absolute = dateFormat::format),
@@ -238,7 +245,7 @@ private fun CommentsLoading() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(Dimens.iconMd))
+        BusyIndicator(modifier = Modifier.size(Dimens.iconMd))
         Text(
             text = stringResource(R.string.achievement_comments_loading),
             style = MaterialTheme.typography.bodyMedium,
@@ -252,6 +259,7 @@ private fun CommentsLoading() {
 private fun CommentsMessage(
     @StringRes messageRes: Int,
     @StringRes actionRes: Int? = null,
+    actionIcon: ImageVector? = null,
     onAction: () -> Unit = {},
     @StringRes detailRes: Int? = null,
     detailIsError: Boolean = true,
@@ -282,7 +290,8 @@ private fun CommentsMessage(
                 onClick = onAction,
                 focused = true,
                 primary = true,
-                glyph = actionGlyph
+                glyph = actionGlyph,
+                icon = actionIcon
             )
         }
     }
@@ -305,6 +314,10 @@ private fun KeyPrompt(
             CommentsKeyEntry.SETTINGS -> R.string.achievement_comments_open_settings
             CommentsKeyEntry.INLINE -> R.string.achievement_comments_enter_key
         },
+        actionIcon = when (keyEntry) {
+            CommentsKeyEntry.SETTINGS -> Icons.Default.Settings
+            CommentsKeyEntry.INLINE -> Icons.Default.Key
+        },
         onAction = onAction,
         detailRes = state.keyStatus?.let(::keyStatusRes),
         detailIsError = state.keyStatus != CommentsKeyStatus.CHECKING,
@@ -317,5 +330,4 @@ private fun keyStatusRes(status: CommentsKeyStatus): Int? = when (status) {
     CommentsKeyStatus.CHECKING -> R.string.achievement_comments_key_checking
     CommentsKeyStatus.REJECTED -> R.string.achievement_comments_key_status_rejected
     CommentsKeyStatus.UNREACHABLE -> R.string.achievement_comments_key_status_unreachable
-    CommentsKeyStatus.NOT_SIGNED_IN -> R.string.achievement_comments_not_signed_in
 }

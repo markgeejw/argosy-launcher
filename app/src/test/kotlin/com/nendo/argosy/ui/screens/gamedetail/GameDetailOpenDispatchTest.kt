@@ -194,6 +194,17 @@ class GameDetailOpenDispatchTest {
         runningGameMenu = mockk(relaxed = true),
         gameMusic = mockk(relaxed = true),
         streamLaunch = streamLaunch,
+        retroArchSideloadCores = mockk(relaxed = true),
+        providerArtSource = mockk(relaxed = true),
+        controlsPreferencesRepository = mockk(relaxed = true) {
+            every { preferences } returns flowOf(com.nendo.argosy.data.preferences.ControlsPreferences())
+        },
+        syncPreferencesRepository = mockk(relaxed = true) {
+            every { preferences } returns flowOf(com.nendo.argosy.data.preferences.SyncPreferences())
+        },
+        builtinEmulatorPreferencesRepository = mockk(relaxed = true),
+        metadataMatchDelegate = mockk(relaxed = true),
+        steamBackupsDelegate = mockk(relaxed = true),
         achievementCommentsFactory = com.nendo.argosy.ui.common.achievements.AchievementCommentsController.Factory(
             mockk(relaxed = true),
             mockk(relaxed = true)

@@ -503,7 +503,7 @@ void LibretroDroid::create(
     screenRefreshRate = refreshRate;
     skipDuplicateFrames = duplicateFrames;
     this->timingFollowsGeometry = timingFollowsGeometry;
-    immersiveModeEnabled = GLESVersion >= 3 && immersiveModeConfig.has_value();
+    immersiveModeEnabled = GLESVersion >= 3 && immersiveModeConfig.has_value() && immersiveModeConfig->enabled;
     this->immersiveModeConfig = immersiveModeConfig.value_or(ImmersiveMode::Config{});
     audioEnabled = true;
     frameSpeed = 1;
@@ -740,6 +740,10 @@ void LibretroDroid::pause() {
 }
 
 void LibretroDroid::step() {
+    if (video) {
+        video->setFrameDirection(rewinding && rewindBuffer ? -1 : 1);
+    }
+
     if (rewinding && rewindBuffer) {
         bool hadAudio = audioEnabled;
         audioEnabled = false;
@@ -1148,6 +1152,13 @@ void LibretroDroid::setIntegerScaling(bool enabled) {
     integerScaling = enabled;
     if (video) {
         video->setIntegerScaling(enabled);
+    }
+}
+
+void LibretroDroid::setImmersiveModeEnabled(bool enabled) {
+    immersiveModeEnabled = enabled && openglESVersion >= 3;
+    if (video) {
+        video->setImmersiveModeEnabled(immersiveModeEnabled);
     }
 }
 

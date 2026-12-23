@@ -100,9 +100,10 @@ dialog sets only `activeSaveApplied`; bulk upserts in `forceSaveCheck` and
 
 ### Session end loses work
 
-- `PlaySessionTracker.syncAndCacheSave` clears every dirty flag for the game before caching,
-  then returns without uploading or queueing if the cache step fails.
-- A `Duplicate` cache result never activates the row, anywhere.
+- Session end (`SessionSaveFinalizer`) caches the disk save first and activates that row, then
+  syncs. A failed cache keeps the session for recovery and clears nothing; dirty flags clear only
+  after an upload, a queued upload, a stored conflict or a no-change answer.
+- Session end activates a `Duplicate` cache result the same way it activates a `Created` one.
 - The cache fast path (`SaveCacheDao.findUnchangedSinceMtime`) matches any row of the game with
   the same size and `cachedAt >= mtime`, with no channel, hash or path filter, before hashing.
 - A session-end conflict lives only in memory and is lost if the process dies.
@@ -164,6 +165,17 @@ stored `localContentHash`, and restore verification.
   core, and Azahar's core, keep their user folder (`Citra/`, `Azahar/`) inside that save folder.
   Without a Sigil route, the libretro and built-in GameCube cores build the unit in
   `GciSaveHandler`.
+- GBA restores through Sigil on every server (`SigilSaveHandler.restoreTarget`,
+  `restoresInOwnForm`): on an older server a download, or a cache row with a null `saveFormat`,
+  is placed under the game's own GBA layout, so a save another emulator uploaded raw (standalone
+  mGBA's clock footer, VBA Next's 136 KiB file) reaches the target emulator in its own form. That
+  placement stores no `sigil_sync_state` row, and a Sigil refusal there falls back to the raw
+  write. Upload on an older server stays legacy. At launch the built-in core's
+  `SaveStateManager` also rewrites a save on disk whose length `SigilSaveHandler.needsFormRepair`
+  flags, one longer than the core's 128 KiB save memory (`repairForm`, also stateless), after
+  `cacheAsRollback` kept the original; with no rollback or a refused rewrite it loads the save as
+  it was. The hardcore conflict download (`SaveSyncConflictResolver`) places through the same
+  `restore`, falling back to its other writers only when Sigil does not route the game.
 - Each `save_cache` row records the format of its bytes in `saveFormat` at write time: `neutral`
   for a unit Sigil built, `native` for the files the emulator wrote. An offline-chain push
   (`SnapshotSyncEngine.pushCached`) labels the save with the row's format, and a cache restore
@@ -174,12 +186,33 @@ stored `localContentHash`, and restore verification.
   nothing is written; a Sigil unit is never placed as raw files. A null `saveFormat` marks a row written before
   schema 206, or a server download whose format the server did not report: a push treats it as
   `native`, a restore follows the live route.
-- `SigilSaveHandler` calls collect and restore with `unmanaged = true` although Argosy launches the
-  game. Users also start these emulators outside Argosy, and a session can end before the content
-  unloads, so a managed volume swap could rest on a stale collect and lose other games' saves.
+- The dirty-cache drain (`SyncCoordinator.processDirtySaveCaches`) runs the legacy
+  `checkForConflict` pre-check only for a game the snapshot router does not take. A snapshot
+  game's row goes straight to `pushCached`, whose per-game lock and `SnapshotDecision` decide
+  conflicts by snapshot id; the legacy check compares `/api/saves` and `save_sync` anchors, which
+  a snapshot game does not keep, and raised a false conflict when the drain ran beside a
+  session-end push. Older servers keep the legacy pre-check unchanged. The drain also waits (up to
+  60 s) for a running session end (`SaveRecoveryGate.awaitSettled`) before reading its rows, so
+  the session's own sync uploads that save and the drain finds nothing left for it.
+- `save_sync.syncStatus` on a snapshot server is written by the engine and by session end. Session
+  end turns a synced row back to `PENDING_UPLOAD` before it uploads a changed save. The engine
+  writes `SYNCED` when the save on disk is pushed, adopted or already the held snapshot, or when a
+  cached push lands for the channel's newest cached save. A refused or failed push, and a conflict,
+  turn a synced row back to `PENDING_UPLOAD`. `SaveSyncDao.settleRecordsHeldAsSnapshots` runs in
+  every queue pass and settles a pending row whose newest cached save is the held snapshot's.
+  The engine only updates rows that exist, and leaves the hashes and save ids on them alone.
+  `StuckUploadRepair` runs after the dirty-cache drain in every queue pass and takes the pending
+  rows with no unsent cached save and no queued upload, such as the row a cache restore creates.
+  With Secure Saves off, the active slot's row syncs the save on disk through the engine. Any other
+  row settles when its newest cached save reached the server, and an archived save's row with
+  nothing cached is dropped. A slot whose conflict is open, or was answered after the save was
+  last written, is left alone.
+- Sigil 2.0 has one restore behavior: restore removes the game's saves from a shared volume, puts
+  the unit's in, and keeps every other game's save. It never swaps the volume, so a session that
+  ends before the content unloads cannot cost other games their saves.
   Restore passes `overwriteLocal = true`: the snapshot decide table (`SnapshotDecision`) is the one
   conflict gate before every automatic restore, and a restore the user picks from history is meant
-  to overwrite. Revisit managed mode once sessions end on the emulator's task dying.
+  to overwrite.
 - Shared-volume claims use Argosy's own `newlyUnowned` (names absent at the previous collect).
   Sigil's `unownedChanged` also counts rewritten saves but measures from the state blob Argosy
   passes back, which stays at the last claimed collect; moving to it needs Sigil's
@@ -200,8 +233,12 @@ stored `localContentHash`, and restore verification.
 - `ConflictResolutionService` dismisses a conflict before acting and drops the result.
 - Answers to background conflicts parked by the dirty-cache drain are never applied, and a stale
   answer auto-resolves the next conflict for the same game.
-- `DeleteGameUseCase` deletes unsynced cache rows and queued uploads without the pending-upload
-  guard that cache reset, purge and hard reset have.
+- `DeleteGameUseCase` deletes the game's own files and never a path another game, game file or
+  disc row names. For a server-library game it keeps every cached save and state the server does
+  not hold and deletes only server-held versions. For a local-library game
+  (`GameSource.isUserLibrary`) it keeps every cached save and state and then removes the game row
+  through `LocalGameRemover`, together with its home tiles and its queue, sync and channel rows;
+  play sessions stay. The delete confirm's unsynced-saves warning counts server-backed rows only.
 
 ### Launch paths that skip sync
 
@@ -215,6 +252,69 @@ server.
 
 `DualScreenManager`'s save and state handlers (`handleSaveSwitchChannel` and the six around it)
 have no callers; the companion has no save-version actions.
+
+## Local-only games (no server copy)
+
+A game is server-backed when it has a `rommId` (`GameEntity.isServerBacked`, `SERVER_BACKED_SQL`
+in queries; `LOCAL_GAME_IDS_SQL` and `SERVER_BACKED_GAME_IDS_SQL` build on it). Every other game's
+cached saves, states, ownership rows, play sessions, achievements and overlay rows are local
+history, and local history belongs to the device:
+
+- Owner. `SaveCacheManager` and `StateCacheManager` write local rows with `ownerUserId` NULL, under
+  the cache root with no `u{owner}/` segment. `SaveCacheManager.pruneOldCaches` keeps a local
+  game's newest versions up to the Save Cache Limit plus the newest version of each earlier
+  calendar day; `StateCacheManager.pruneOldCaches` never trims a local game's states.
+  `SaveOwnershipTracker.record(deviceScoped = true)` records the live path with no owner, also when
+  nobody is signed in.
+- Accounts. `adoptUnowned` never adopts local rows. An account switch or removal leaves a local
+  game's live save and state on disk: `AccountSwitchArtifactService` and `AccountSwitchStateService`
+  settle the ownership row as stable with no owner instead of archiving and removing.
+  `AccountRemovalService` deletes the account's rows except local history, runs
+  `LocalHistoryRepair` first, and keeps an account cache directory any remaining row still points
+  into. Removing the last account detaches REGULAR collections from their server id, and it and a
+  sign-out with no account row left turn Save Sync off (`turnOffSaveSyncWithoutAccounts`). Every server transfer gates on the game being server-backed as well as on Save Sync,
+  so a Save Sync left on never sends a local game to a server.
+- Upload flags. Only server-backed rows are flagged for upload (`cacheCurrentSave`,
+  `copyToChannel`, `StateCacheManager.markForUpload` and `copyStateToSlot`). The dirty-cache drain
+  clears the flag of a row with no server game. Every pending-upload count (settings, hard reset,
+  account removal, delete-game warning, storage breakdown) counts server-backed rows only.
+- Save management. Game details offers saves and states for a local game without Save Sync, and
+  never asks the server about it; the Saves row opens the save manager instead of syncing. Secure
+  Saves is shown without a server: Save Sync controls server transfer only.
+- Launch. `LaunchWithSyncUseCase` runs the server-free disk check
+  (`SaveSyncRepository.checkDiskBeforeLaunch`, after `SaveRecoveryGate.awaitSettled`) for every
+  game before any server gate; the check inside `preLaunchSyncForGame` then finds the disk already
+  matching. A local game gets no Checking Save step, no reachability wait and no deep-link
+  connection wait. `awaitReachable` returns at once when nothing is connected, connecting or due to
+  reconnect, or no server is stored.
+- Bulk wipes. Reset Save Cache, Clear State Cache, Reset Library and the hard reset name the number
+  of local saves and states they would delete in their confirm. A platform purge keeps local
+  history rows.
+- Delete. Deleting a local-library game deletes its own files and removes its row through
+  `LocalGameRemover`; its cached saves and states and its play sessions stay. Those rows keep the
+  old game id, and `GameIdHighWaterMark` holds the `games` id counter above every such id so a new
+  game never takes it over.
+- Shared save paths. Before adopting, uploading or rolling back game G's save at path P,
+  `SaveOwnershipTracker.otherGameAt(P, emulator, G)` names the library game that last wrote P, if
+  it is not G. Such a save is never adopted as G's (judge, refresh, scan, migrator) or uploaded for
+  G (`SaveUploader`); with it on disk the judge protects then restores, and `cacheAsRollback` files
+  the rollback under the owning game. When P is the folder a Sigil route shares between games, the
+  path alone names no save: another game counts only when `SigilSaveHandler.saveWithin` gives both
+  games the same key, and the scan's once-per-pass check, its newest write time and the local write
+  anchor all use G's own files there. Sigil names no file for a GameCube GCI folder, so G's write
+  time is unknown there and the scan compares the save's hashes every pass. The folder has one ownership row, so it remembers only the
+  last game that wrote anywhere in it.
+- Archived saves. A server save with no slot under a name RomM stamped, `0014f200 [2026-12-11_14-13-06-447].zip`,
+  is archived and never a slot (`SaveSyncApiClient.isArchivedSave`). The force check skips it. A new
+  download places the newest one as the autosave only when the server has no other autosave. A
+  pending sync record named after one is dropped unless the device has saves in that slot or plays it.
+- Existing installs. `LocalHistoryRepair` runs at boot after an interrupted account switch resumes,
+  and before every account removal. For each account-owned row of a local game it copies the file
+  from `u{owner}/...` to the same path without the segment (`from_u{owner}/` beside it on a
+  differing collision), verifies the bytes by SHA-256, repoints the row with owner NULL, then
+  deletes the old copy; any failed step leaves the row owned. A state that collides with a
+  device-owned state for the same slot keeps the newer of the two. It then releases stable
+  ownership rows of local games and clears upload flags on rows of local or vanished games.
 
 ## Target flow (revision 2, after critic review)
 
@@ -232,7 +332,15 @@ in below and listed at the end.
 - Discovery is found, absent, or unreadable. Unreadable is never absent. Unknown placement (for
   example a RetroArch core-subfolder setting that cannot be read), an ambiguous PS2 card, or a
   Switch profile that cannot be determined among several are all unreadable, and unreadable blocks
-  any write.
+  any write. A save root counts as unreadable only after root has been tried on it. A game with no
+  save id, on a layout that names folders by it, has the id read from its file first. If the file
+  gives none the save is unreadable with `missingSaveId`, which is not reported as a folder Argosy
+  can't reach. A Wii, Wii U or 3DS save id stored without its category folder (`53423445` for
+  `00010000/53423445`) is read again the same way, and replaced only by a fuller form of itself.
+- A libretro layout hands back its save root as the path when the game has no save there.
+  `reconcileDisk` asks `probeLocalSave` what the root holds. With no save for the game it places the
+  active version, unless the last collect listed shared-volume saves that match no game
+  (`SigilSaveHandler.isRootWithoutUnclaimedSaves`). With a save it cannot read it writes nothing.
 - GameCube: members are every `.gci` whose header game code matches the disc, de-duplicated on the
   GCI header identity, under the exact base directory the launch uses (built-in overrides and user
   overrides normalised to the card directory at any depth). Region comes from the disc header's
@@ -350,6 +458,28 @@ trigger, launch mode, variant id, netplay role, slot.
 | New-ROM download, server update check | ask negotiate for those games; no client-side timestamp checks |
 
 No upload path deletes server saves. A change of shape is another history entry.
+
+### Save states in a snapshot
+
+On a server with snapshots, only the built-in emulator puts save states in one. Every push lists all
+the live states of the running core: the auto state and slots 0 to 9. Other emulators' states go
+through `/api/states` and stay off the snapshot page.
+
+- A game with a save makes a new snapshot when the save changed, or when the save did not change but
+  a numbered slot did. A changed auto state makes none by itself, because it changes every session.
+- A game with no save has its states as its progress. The first session end creates the channel with
+  states and no save. Later sessions push when any live state changed, and states that moved on both
+  sides are a conflict. Nothing uploads at launch.
+- `PlaySessionTracker.cancelSession`, the end of a session too short to count, sends the states the
+  same way and leaves the save alone.
+- A hardcore session sends no states. When a push that carries states fails, the save goes again
+  without them.
+- A save that is not sent never holds its states back. When the save cannot be read or cached, or
+  the server refuses it (too large or otherwise), the session's live states go alone on top of the
+  held save, auto state included. This needs an empty channel, or the device to hold current or a
+  snapshot it chose; a device behind current sends nothing until the save is settled.
+- A states-only session end that cannot reach the server is not queued. The next session end sends
+  the states.
 
 ## Settled decisions during review
 

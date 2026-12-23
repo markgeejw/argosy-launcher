@@ -31,6 +31,7 @@
 
     <string name="library_landing_empty_title">还没有平台</string>
     <string name="library_landing_empty_body">在设置中从Rom Manager同步你的游戏库</string>
+    <string name="library_landing_empty_body_local">将游戏放入你的游戏文件夹，然后在设置中扫描</string>
     <string name="library_landing_hint_reorder">重新排列</string>
     <string name="library_landing_hint_move">移动</string>
     <string name="library_landing_hint_cancel">取消</string>
@@ -38,6 +39,7 @@
     <string name="library_empty_title_platform">未找到%1$s游戏</string>
     <string name="library_empty_title_all">还没有游戏</string>
     <string name="library_empty_body">在设置中从Rom Manager同步你的游戏库</string>
+    <string name="library_empty_body_local">将游戏放入你的游戏文件夹，然后在设置中扫描</string>
     <string name="library_empty_filtered_body">筛选条件：%1$s</string>
     <string name="library_empty_filtered_hint">更改筛选</string>
 
@@ -67,7 +69,6 @@
     <string name="library_filter_hint_select">选择</string>
     <string name="library_filter_hint_close_options">关闭</string>
 
-    <string name="library_footer_hint_switch_platform">切换平台</string>
     <string name="library_footer_hint_jump_section">跳转分区</string>
     <string name="library_footer_hint_rail_jump">跳转</string>
     <string name="library_footer_hint_rail_back">返回</string>
@@ -75,13 +76,11 @@
     <string name="library_footer_hint_unhide">取消隐藏</string>
     <string name="library_footer_hint_unfavorite">取消收藏</string>
     <string name="library_footer_hint_favorite">收藏</string>
-    <string name="library_footer_hint_filter">筛选</string>
     <string name="library_footer_hint_swap_screens">交换屏幕</string>
     <string name="library_footer_hint_details_hold_quick_menu">详情，长按打开快捷菜单</string>
     <string name="library_footer_hint_quick_menu">快捷菜单</string>
     <string name="library_footer_hint_quick_menu_hold_swap_screens">快捷菜单，长按交换屏幕</string>
 
-    <string name="library_quickmenu_title">快捷操作</string>
     <string name="library_quickmenu_install">安装</string>
     <string name="library_quickmenu_play">开始</string>
     <string name="library_quickmenu_download">下载</string>
@@ -93,16 +92,20 @@
     <string name="library_quickmenu_active_variant">当前变体</string>
     <string name="library_quickmenu_refresh_data">刷新数据</string>
     <string name="library_quickmenu_resync_platform">重新同步平台</string>
+    <string name="library_quickmenu_resync_platform_offline">服务器离线时不可用</string>
     <string name="library_quickmenu_uninstall">卸载</string>
     <string name="library_quickmenu_delete_download">删除下载</string>
+    <string name="library_quickmenu_delete_local_game">删除游戏</string>
     <string name="library_quickmenu_show">显示</string>
     <string name="library_quickmenu_hide">隐藏</string>
     <string name="library_quickmenu_remove_from_library">从游戏库中移除</string>
+    <string name="library_quickmenu_remove_original">移除原始文件</string>
 
     <string name="library_notice_added_to_home_grid">已添加到主页网格</string>
     <string name="library_notice_game_data_refreshed">游戏数据已刷新</string>
     <string name="library_notice_android_data_refreshed">游戏数据已刷新</string>
     <string name="library_notice_download_deleted">下载已删除</string>
+    <string name="library_notice_game_deleted">游戏已删除</string>
     <string name="library_notice_removed_from_library">已从游戏库中移除</string>
     <string name="library_notice_remove_failed">无法移除此游戏</string>
     <string name="library_notice_already_downloaded">游戏已下载</string>
@@ -145,6 +148,13 @@
     <string name="library_apps_menu_hide">隐藏</string>
     <string name="library_apps_menu_reorder">重新排列应用</string>
     <string name="library_apps_menu_uninstall">卸载</string>
+    <string name="library_apps_group_games">Games</string>
+    <string name="library_apps_group_apps">Apps</string>
+    <string name="library_apps_header_system_apps">System Apps</string>
+    <string name="library_apps_system_title">System Apps</string>
+    <string name="library_apps_system_empty">No system apps found</string>
+    <string name="library_apps_hint_add_to_home">Add to Home</string>
+    <string name="library_apps_hint_remove_from_home">Remove from Home</string>
 
     <string name="library_search_placeholder_games_and_media">搜索游戏和媒体内容...</string>
     <string name="library_search_placeholder_games">搜索游戏...</string>
@@ -165,15 +175,13 @@
     <string name="library_search_history_heading">最近搜索</string>
     <string name="library_search_result_kind_series">剧集</string>
     <string name="library_search_result_kind_movie">电影</string>
-    <string name="library_search_hint_group_jump">游戏/媒体</string>
-    <string name="library_search_hint_select">选择</string>
-    <string name="library_search_hint_back">返回/清除</string>
     <plurals name="library_search_result_count">
         <item quantity="other">%d个结果</item>
     </plurals>
 
     <string name="library_showcase_all_games">全部游戏</string>
     <string name="library_showcase_fact_achievements">成就</string>
+    <string name="library_showcase_fact_achievements_count">%1$s / %2$s</string>
     <string name="library_showcase_fact_downloaded">已下载</string>
     <string name="library_showcase_fact_games">游戏</string>
     <string name="library_showcase_fact_installed">已安装</string>

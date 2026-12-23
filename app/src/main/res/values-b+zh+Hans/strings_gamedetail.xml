@@ -49,7 +49,6 @@
     <string name="gamedetail_menu_options_compact_description">选项</string>
     <string name="gamedetail_menu_options_row_description">选项</string>
 
-    <string name="gamedetail_footer_prev_next_game">上一个/下一个游戏</string>
     <string name="gamedetail_footer_section_scroll">滚动</string>
 
     <string name="gamedetail_footer_play_syncing">同步中...</string>
@@ -66,6 +65,7 @@
 
     <string name="gamedetail_footer_saves_syncing">同步中...</string>
     <string name="gamedetail_footer_saves_sync">同步</string>
+    <string name="gamedetail_footer_saves_manage">管理</string>
 
     <string name="gamedetail_footer_menu_unfavorite">取消收藏</string>
     <string name="gamedetail_footer_menu_favorite">收藏</string>
@@ -138,6 +138,9 @@
     <plurals name="gamedetail_achievement_list_points">
         <item quantity="other">%1$d分</item>
     </plurals>
+    <string name="gamedetail_achievement_list_player_share">已获得的玩家比例</string>
+    <string name="gamedetail_achievement_hidden_title">隐藏成就</string>
+    <string name="gamedetail_achievement_hidden_hint">选择以显示内容</string>
     <string name="gamedetail_achievement_list_footer_navigate">导航</string>
     <string name="gamedetail_achievement_list_footer_back">返回</string>
     <string name="gamedetail_achievement_list_footer_comments">评论</string>
@@ -194,18 +197,10 @@
     <string name="gamedetail_more_options_title_id_missing">未检测到</string>
     <string name="gamedetail_more_options_select_disc">选择光盘</string>
     <string name="gamedetail_more_options_select_variant">选择变体</string>
-    <string name="gamedetail_more_options_active_variant">当前变体</string>
     <string name="gamedetail_more_options_files">文件</string>
-    <string name="gamedetail_more_options_refresh_data">刷新游戏数据</string>
-    <string name="gamedetail_more_options_add_to_collection">添加到合集</string>
     <string name="gamedetail_more_options_artwork">美术图</string>
-    <string name="gamedetail_more_options_uninstall">卸载</string>
     <string name="gamedetail_more_options_unlink_from_launcher">取消与%1$s的关联</string>
     <string name="gamedetail_more_options_unlink_launcher_fallback">启动器</string>
-    <string name="gamedetail_more_options_delete_download">删除下载</string>
-    <string name="gamedetail_more_options_remove_from_library">从游戏库中移除</string>
-    <string name="gamedetail_more_options_show">显示</string>
-    <string name="gamedetail_more_options_hide">隐藏</string>
 
     <string name="gamedetail_ratings_status_title">评分与状态</string>
     <string name="gamedetail_ratings_status_footer_navigate">导航</string>
@@ -286,6 +281,7 @@
 
     <string name="gamedetail_core_picker_title">选择核心</string>
     <string name="gamedetail_core_picker_subtitle">核心必须先在RetroArch中安装</string>
+    <string name="gamedetail_core_picker_no_save_sync_desc">不同步存档</string>
     <string name="gamedetail_core_picker_platform_default">使用平台默认值</string>
 
     <string name="gamedetail_emulator_picker_title">选择模拟器</string>
@@ -300,7 +296,6 @@
     <string name="gamedetail_variant_picker_subtitle">选择要启动的版本</string>
     <string name="gamedetail_variant_picker_original">默认（原版）</string>
 
-    <string name="gamedetail_art_picker_footer_slot">图片类型</string>
     <string name="gamedetail_art_picker_footer_search">搜索</string>
     <string name="gamedetail_art_picker_footer_from_file">从文件选择</string>
     <string name="gamedetail_art_picker_search_placeholder">搜索美术图...</string>
@@ -324,7 +319,6 @@
     <string name="gamedetail_file_picker_select_all">全选</string>
     <string name="gamedetail_file_picker_cancel">取消</string>
     <string name="gamedetail_file_picker_footer_toggle">切换</string>
-    <string name="gamedetail_file_picker_footer_jump_group">跳转分组</string>
     <string name="gamedetail_file_picker_footer_confirm">确认</string>
     <string name="gamedetail_file_picker_expand_description">展开</string>
     <string name="gamedetail_file_picker_collapse_description">收起</string>
@@ -462,6 +456,7 @@
     <string name="gamedetail_notice_redownload_started">已开始重新下载</string>
     <string name="gamedetail_notice_apk_install_failed">无法安装APK</string>
     <string name="gamedetail_notice_download_deleted">下载已删除</string>
+    <string name="gamedetail_notice_game_deleted">游戏已删除</string>
     <string name="gamedetail_notice_removed_from_library">已从游戏库中移除</string>
     <string name="gamedetail_notice_remove_failed">无法移除此游戏</string>
     <string name="gamedetail_notice_game_data_refreshed">游戏数据已刷新</string>
@@ -499,6 +494,8 @@
     <string name="reviews_editor_visibility_friends">好友</string>
     <string name="reviews_editor_visibility_public">所有人</string>
     <string name="reviews_editor_body_placeholder">说说印象最深的地方。留空则只发布推荐与否。</string>
+    <string name="reviews_editor_body_keyboard_label">你的评价</string>
+    <string name="reviews_editor_body_keyboard_submit">完成</string>
     <plurals name="reviews_editor_chars_left">
         <item quantity="other">还可输入 %d 个字符</item>
     </plurals>
@@ -530,6 +527,16 @@
     <string name="gamedetail_per_game_gpu_driver_install_failed">无法安装 %1$s</string>
     <string name="gamedetail_per_game_gpu_driver_label">GPU 驱动</string>
     <string name="gamedetail_per_game_gpu_driver_inherit">继承（%1$s）</string>
+    <string name="gamedetail_per_game_profile_label">性能配置</string>
+    <string name="gamedetail_per_game_profile_inherit">继承（%1$s）</string>
+    <string name="gamedetail_per_game_profile_picker_inherit">继承</string>
+    <string name="gamedetail_per_game_profile_stock">原厂</string>
+    <string name="gamedetail_per_game_profile_unavailable">此设备不可用</string>
+    <string name="gamedetail_per_game_profile_no_change">无更改</string>
+    <string name="gamedetail_per_game_profile_from_core">%1$s，来自核心：%2$s</string>
+    <string name="gamedetail_per_game_profile_from_emulator">%1$s，来自模拟器：%2$s</string>
+    <string name="gamedetail_per_game_profile_from_platform">%1$s，来自平台：%2$s</string>
+    <string name="gamedetail_per_game_profile_from_default">%1$s，默认</string>
     <string name="gamedetail_per_game_gpu_driver_system">系统驱动</string>
     <string name="gamedetail_per_game_gpu_driver_missing">驱动缺失（正在使用系统驱动）</string>
     <string name="gamedetail_per_game_gpu_driver_reason_core">%1$s 不支持</string>
@@ -549,4 +556,43 @@
     <string name="gamedetail_footer_play_resume_game">继续游戏</string>
     <string name="gamedetail_footer_play_closing_game">正在保存</string>
     <string name="gamedetail_footer_close_game">关闭游戏</string>
+    <string name="gamedetail_more_options_steam_backups">Steam 云备份</string>
+    <string name="gamedetail_steam_backups_title">Steam 云备份</string>
+    <string name="gamedetail_steam_backups_back_up_now">立即备份</string>
+    <string name="gamedetail_steam_backups_backing_up">正在备份&#8230;</string>
+    <string name="gamedetail_steam_backups_empty">此设备上没有备份</string>
+    <string name="gamedetail_steam_backups_load_failed">无法读取此设备上的备份。请重新打开列表。</string>
+    <string name="gamedetail_steam_backups_result_backed_up">已备份</string>
+    <string name="gamedetail_steam_backups_result_current">已是最新</string>
+    <string name="gamedetail_steam_backups_result_no_cloud_files">Steam 云中没有此游戏的文件</string>
+    <string name="gamedetail_steam_backups_result_in_progress">已有备份正在进行</string>
+    <string name="gamedetail_steam_backups_result_not_connected">Steam 未连接。请登录 Steam 后重试。</string>
+    <string name="gamedetail_steam_backups_result_romm_signed_out">未登录 RomM 账户。请登录 RomM 后重试。</string>
+    <string name="gamedetail_steam_backups_result_not_on_server">此游戏尚未加入 RomM。请同步游戏库后重试。</string>
+    <string name="gamedetail_steam_backups_result_cloud_failed">无法读取 Steam Cloud。请检查网络连接后重试。</string>
+    <string name="gamedetail_steam_backups_result_cache_failed">无法在此设备上保存备份。请检查可用空间后重试。</string>
+    <string name="gamedetail_steam_backups_result_upload_failed">已保存在此设备上，未发送到 RomM。请检查 RomM 连接后重试。</string>
+    <string name="gamedetail_steam_backups_result_failed">备份失败。请检查 Steam 和 RomM 的连接后重试。</string>
+    <string name="gamedetail_steam_backups_delete_title">删除备份？</string>
+    <string name="gamedetail_steam_backups_delete_message">从此设备删除 %1$s 的备份。</string>
+    <string name="gamedetail_steam_backups_delete_confirm">删除</string>
+    <string name="gamedetail_steam_backups_delete_cancel">取消</string>
+    <string name="gamedetail_steam_backups_delete_failed">无法删除备份。请重试。</string>
+    <string name="gamedetail_steam_backups_hint_delete">删除</string>
+    <string name="gamedetail_steam_backups_delete_description">删除备份</string>
+    <string name="gamedetail_rail_overview">概览</string>
+    <string name="gamedetail_overview_favorited">已收藏</string>
+    <string name="gamedetail_overview_not_downloaded">未下载</string>
+    <string name="gamedetail_overview_no_metadata">未匹配到元数据</string>
+    <string name="gamedetail_overview_match">匹配</string>
+    <string name="gamedetail_overview_play_achievements">成就</string>
+    <string name="gamedetail_overview_not_played">尚未游玩</string>
+    <string name="gamedetail_achievements_filter_all">全部 %1$d</string>
+    <string name="gamedetail_achievements_filter_unlocked">已解锁 %1$d</string>
+    <string name="gamedetail_achievements_filter_locked">未解锁 %1$d</string>
+    <string name="gamedetail_more_options_start_options">启动选项</string>
+    <string name="gamedetail_more_options_sync_saves">同步存档</string>
+    <string name="gamedetail_more_options_visible_to_friends">对好友可见</string>
+    <string name="gamedetail_more_options_value_on">开</string>
+    <string name="gamedetail_more_options_value_off">关</string>
 </resources>

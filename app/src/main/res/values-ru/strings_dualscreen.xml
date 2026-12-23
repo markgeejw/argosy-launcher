@@ -16,13 +16,18 @@
     <string name="dual_dashboard_rail_trophies">Трофеи</string>
     <string name="dual_dashboard_rail_manual">Руководство</string>
     <string name="dual_dashboard_rail_guide">Гайд</string>
+    <string name="dual_dashboard_rail_device">Device</string>
+    <string name="dual_dashboard_device_screen">Screen %1$d</string>
+    <string name="dual_dashboard_device_brightness">Brightness</string>
+    <string name="dual_dashboard_device_volume">Volume</string>
     <string name="dual_dashboard_rail_cheats">Читы</string>
     <string name="dual_dashboard_rail_settings">Настройки</string>
     <string name="dual_dashboard_rail_quit">Выйти</string>
     <string name="dual_dashboard_exit_return">Вернуться в Argosy</string>
     <string name="dual_dashboard_exit_title">Выйти из игры?</string>
     <string name="dual_dashboard_exit_message">При возврате в Argosy игра продолжит работать в фоне. Закрытие игры остановит её, и всё, что не сохранено в игре, будет потеряно.</string>
-    <string name="dual_dashboard_exit_message_return_only">Игра продолжает работать в фоне, пока вы в Argosy.</string>
+    <string name="dual_dashboard_exit_message_return_only">Возврат в Argosy завершит этот сеанс. Сначала сохранитесь в игре.</string>
+    <string name="dual_dashboard_return_failed">Argosy не нашёл экран игры. Вернитесь кнопкой «Домой».</string>
     <string name="dual_dashboard_exit_close">Закрыть игру</string>
     <string name="dual_dashboard_rail_page">стр. %1$d</string>
     <string name="dual_dashboard_rail_percent">%1$d%%</string>
@@ -117,22 +122,18 @@
     <string name="dual_home_hint_carousel_collections">Коллекции</string>
     <string name="dual_home_hint_carousel_library">Библиотека</string>
 
-    <string name="dual_detail_hint_game_section">Раздел</string>
     <string name="dual_detail_hint_game_open">Открыть</string>
     <string name="dual_detail_hint_game_back">Назад</string>
 
-    <string name="dual_detail_hint_media_grid_library">Библиотека</string>
     <string name="dual_detail_hint_media_grid_resume">Продолжить</string>
     <string name="dual_detail_hint_media_grid_options">Параметры</string>
     <string name="dual_detail_hint_media_grid_play">Воспроизвести</string>
     <string name="dual_detail_hint_media_grid_back">Назад</string>
 
-    <string name="dual_detail_hint_media_info_title">Пред./След.</string>
     <string name="dual_detail_hint_media_info_season">Сезон</string>
     <string name="dual_detail_hint_media_info_watch">Смотреть</string>
     <string name="dual_detail_hint_media_info_back">Назад</string>
 
-    <string name="dual_detail_hint_default_section">Раздел</string>
     <string name="dual_detail_hint_default_favorite">В избранное</string>
     <string name="dual_detail_hint_default_options">Параметры</string>
     <string name="dual_detail_hint_default_play">Играть</string>
@@ -269,7 +270,6 @@
     <string name="dual_library_grid_header">%1$s (%2$d)</string>
     <string name="dual_library_grid_active_filters_label">Фильтры:</string>
     <string name="dual_library_grid_empty_title">Пока нет игр</string>
-    <string name="dual_library_grid_empty_body">Синхронизируйте библиотеку с Rom Manager в настройках</string>
     <string name="dual_library_grid_empty_filtered_body">Фильтрация: %1$s</string>
     <string name="dual_library_grid_empty_filtered_hint">Изменить фильтры</string>
     <plurals name="dual_library_grid_filter_count">
@@ -476,7 +476,5 @@
     <string name="dual_showcase_running_in">Запущена в %1$s</string>
     <string name="dual_showcase_saving">Сохранение</string>
     <string name="dual_showcase_running_with_time">В игре %1$s</string>
-    <string name="dual_showcase_journey_header">Ваш прогресс</string>
-    <string name="dual_showcase_journey_main">Основной сюжет %1$s</string>
     <string name="dual_showcase_completionist">Полное прохождение %1$s</string>
 </resources>

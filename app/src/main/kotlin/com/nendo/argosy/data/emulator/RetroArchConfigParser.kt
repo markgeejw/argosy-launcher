@@ -14,7 +14,8 @@ data class RetroArchSaveConfig(
     val savefilesInContentDir: Boolean,
     val sortByContentDirectory: Boolean,
     val sortByCore: Boolean,
-    val lastLoadedCore: String? = null
+    val lastLoadedCore: String? = null,
+    val systemDirectory: String? = null
 )
 
 data class RetroArchStateConfig(
@@ -159,6 +160,18 @@ class RetroArchConfigParser @Inject constructor(
         return RetroArchConfigSource.Loaded(path, raw.toSaveConfig(), raw.toStateConfig())
     }
 
+    /**
+     * The folder RetroArch's Install or Restore a Core lists (`core_assets_directory`), or the
+     * Android default `<external root>/RetroArch/downloads` when the config does not set one.
+     */
+    fun coreAssetsDirectory(packageName: String): String {
+        val configured = findConfigPath(packageName)
+            ?.let { readConfig(it) }
+            ?.get("core_assets_directory")
+            ?.takeIf { it.isNotBlank() && it != "default" }
+        return configured ?: "$primaryRoot/RetroArch/downloads"
+    }
+
     fun parse(packageName: String): RetroArchSaveConfig? =
         (locateConfig(packageName) as? RetroArchConfigSource.Loaded)?.save
 
@@ -210,7 +223,8 @@ class RetroArchConfigParser @Inject constructor(
             savefilesInContentDir = savefilesInContentDir,
             sortByContentDirectory = sortByContentDir,
             sortByCore = sortByCore,
-            lastLoadedCore = lastLoadedCore
+            lastLoadedCore = lastLoadedCore,
+            systemDirectory = this["system_directory"]?.takeIf { it != "default" && it.isNotBlank() }
         )
     }
 

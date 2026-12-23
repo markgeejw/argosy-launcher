@@ -16,6 +16,7 @@ import com.nendo.argosy.data.local.dao.GameFileDao
 import com.nendo.argosy.data.repository.CollectionRepository
 import com.nendo.argosy.data.repository.PlatformRepository
 import com.nendo.argosy.data.model.GameSource
+import com.nendo.argosy.data.emulator.BackgroundGrace
 import com.nendo.argosy.data.emulator.DiscOption
 import com.nendo.argosy.data.preferences.DisplayRoleOverride
 import com.nendo.argosy.data.preferences.SessionStateStore
@@ -34,7 +35,6 @@ import com.nendo.argosy.data.social.ReviewWriteEvent
 import com.nendo.argosy.ui.input.InputDedupBuffer
 import com.nendo.argosy.ui.input.InputSignature
 import com.nendo.argosy.core.game.AchievementUi
-import com.nendo.argosy.core.game.toAchievementUi
 import com.nendo.argosy.core.notification.showError
 import com.nendo.argosy.core.notification.showSuccess
 import com.nendo.argosy.ui.screens.common.GameActionsDelegate
@@ -43,6 +43,7 @@ import com.nendo.argosy.hardware.FocusDirectorActivity
 import com.nendo.argosy.hardware.SecondaryHomeActivity
 import com.nendo.argosy.hardware.withLiveQuickActionState
 import com.nendo.argosy.ui.dualscreen.CompanionDetail
+import com.nendo.argosy.ui.dualscreen.withGridEditor
 import com.nendo.argosy.util.DisplayAffinityHelper
 import com.nendo.argosy.util.SecondaryDisplayType
 import kotlinx.coroutines.CoroutineScope
@@ -88,7 +89,7 @@ class DualScreenManager(
     private val platformSyncQueue: com.nendo.argosy.data.sync.PlatformSyncQueue,
     private val sessionEndCoordinator: com.nendo.argosy.ui.screens.common.SessionEndCoordinator,
     private val saveCacheManager: SaveCacheManager,
-    internal val raRepository: com.nendo.argosy.data.repository.RetroAchievementsRepository,
+    private val gameAchievements: com.nendo.argosy.data.repository.GameAchievements,
     internal val raTileContentRepository: com.nendo.argosy.data.repository.RaTileContentRepository,
     private val achievementUpdateBus: com.nendo.argosy.core.event.AchievementUpdateBus,
     internal val displayAffinityHelper: DisplayAffinityHelper,
@@ -103,6 +104,9 @@ class DualScreenManager(
     internal val hapticManager: com.nendo.argosy.ui.input.HapticFeedbackManager,
     internal val soundManager: com.nendo.argosy.ui.input.SoundFeedbackManager,
     internal val syncPreferencesRepository: com.nendo.argosy.data.preferences.SyncPreferencesRepository,
+    private val displayPreferencesRepository: com.nendo.argosy.data.preferences.DisplayPreferencesRepository,
+    private val appPreferencesRepository: com.nendo.argosy.data.preferences.AppPreferencesRepository,
+    private val sessionPreferencesRepository: com.nendo.argosy.data.preferences.SessionPreferencesRepository,
     internal val homeTileRepository: com.nendo.argosy.data.repository.HomeTileRepository,
     internal val homeTilePromptQueue: com.nendo.argosy.data.repository.HomeTilePromptQueue,
     internal val appsRepository: com.nendo.argosy.data.repository.AppsRepository,
@@ -175,7 +179,7 @@ class DualScreenManager(
         gameActivityStarter.start(request)
 
     private val dockCoordinator = com.nendo.argosy.ui.dualscreen.DockReorderCoordinator(
-        activityIndependentScope, preferencesRepository, appsRepository,
+        activityIndependentScope, appPreferencesRepository, appsRepository,
         onSaveError = {
             notificationManager.showError(
                 com.nendo.argosy.core.notification.NotificationText.Res(R.string.dock_reorder_save_failed)
@@ -207,7 +211,7 @@ class DualScreenManager(
      */
     val panelMirroredToExternal: StateFlow<Boolean> =
         kotlinx.coroutines.flow.combine(
-            preferencesRepository.userPreferences
+            displayPreferencesRepository.preferences
                 .map { it.dualScreenEnabled }
                 .distinctUntilChanged(),
             screenEventTick
@@ -358,7 +362,7 @@ class DualScreenManager(
         if (attached.isEmpty()) return null
         val keys = attached.map { it.key }
         val setKey = com.nendo.argosy.domain.model.ScreenLayouts.setKeyOf(keys)
-        val stored = preferencesRepository.userPreferences.first().screenLayouts
+        val stored = displayPreferencesRepository.preferences.first().screenLayouts
         val known = stored.layoutFor(setKey)?.takeIf { stored -> attached.any { it.key == stored.primaryKey } }
         val layout = known ?: com.nendo.argosy.domain.model.ScreenLayout.defaultFor(
             attached.map {
@@ -394,7 +398,7 @@ class DualScreenManager(
                 hasPresentation = !layout.isSingleDisplay
             )
             val prompts = promptWhenUnknown && !isWizardActive.value && known == null && attached.size > 1
-            if (prompts) preferencesRepository.setScreenLayouts(resolved.stored.with(setKey, layout))
+            if (prompts) displayPreferencesRepository.setScreenLayouts(resolved.stored.with(setKey, layout))
             _unconfiguredScreenSet.value = setKey.takeIf { prompts }
             ensureAppScreenLaunched()
         }
@@ -918,7 +922,7 @@ class DualScreenManager(
             return
         }
         if (_swappedCompanionState.value.externalEmulator) {
-            forceCloseExternalGame()
+            closeExternalGame()
             return
         }
         val gameId = _swappedCompanionState.value.gameId
@@ -930,29 +934,49 @@ class DualScreenManager(
 
     /**
      * Returns to Argosy from the running game, the way Home does: the launcher covers the game's
-     * display, the session ends, and the game stays in the background unless
-     * [SessionEndCoordinator.stopsAfterLeavingScreen] closes it.
+     * display, or the main display when the game's is unknown. The launcher gaining focus then ends
+     * the session, after the wait [SessionEndCoordinator.holdsWhileAway] sets.
      */
     fun returnToArgosy() {
         if (!_swappedIsGameActive.value) return
-        val gameDisplay = emulatorDisplayId ?: sessionStateStore.getEmulatorDisplayId() ?: run {
-            Log.w(TAG, "Return to Argosy: the external game's display is unknown")
-            return
-        }
+        coverForReturn(gameDisplayForReturn())
+    }
+
+    private fun gameDisplayForReturn(): Int? {
+        val gameDisplay = emulatorDisplayId ?: sessionStateStore.getEmulatorDisplayId()
+            ?: return android.view.Display.DEFAULT_DISPLAY.also {
+                Log.w(TAG, "Return to Argosy: the game's display is unknown, covering the main display")
+            }
         val roles = displayAffinityHelper.getRoleDisplayIds(_isRolesSwapped.value)
         if (roles == null || (gameDisplay != roles.first && gameDisplay != roles.second)) {
             Log.w(TAG, "Return to Argosy: game display $gameDisplay holds no launcher role ($roles)")
+            return null
+        }
+        return gameDisplay
+    }
+
+    private fun coverForReturn(gameDisplay: Int?) {
+        if (gameDisplay == null) {
+            notificationManager.showError(
+                com.nendo.argosy.core.notification.NotificationText.Res(R.string.dual_dashboard_return_failed)
+            )
             return
         }
         coverGameDisplay(gameDisplay)
     }
 
-    private fun forceCloseExternalGame() {
-        if (!_swappedCompanionState.value.externalEmulator) return
-        val emulatorPackage = sessionStateStore.getEmulatorPackage() ?: return
+    private fun closeExternalGame() {
+        val emulatorPackage = sessionStateStore.getEmulatorPackage()
+        val gameDisplay = gameDisplayForReturn()
         activityIndependentScope.launch {
-            sessionEndCoordinator.stopBackgroundEmulator(emulatorPackage)
-            withContext(Dispatchers.Main) { returnToArgosy() }
+            if (emulatorPackage != null) {
+                runCatching { sessionEndCoordinator.stopBackgroundEmulator(emulatorPackage) }
+                    .onFailure { Log.w(TAG, "Close game: could not stop $emulatorPackage", it) }
+            }
+            withContext(Dispatchers.Main) {
+                endSessionAfterEmulatorLeft()
+                coverForReturn(gameDisplay)
+            }
         }
     }
 
@@ -988,7 +1012,7 @@ class DualScreenManager(
     val dashboardReader = com.nendo.argosy.ui.screens.gamedetail.components.DocumentReaderController(
         scope = dashboardScope,
         loader = gameDocumentLoader,
-        romMRepository = romMRepository,
+        remote = com.nendo.argosy.ui.screens.gamedetail.components.RomMDocumentRemote(gameRepository, romMRepository),
         highlightStore = documentHighlightStore
     ).also { reader ->
         dashboardScope.launch {
@@ -1155,6 +1179,17 @@ class DualScreenManager(
     private val _isCompanionActive = MutableStateFlow(false)
     val isCompanionActive: StateFlow<Boolean> = _isCompanionActive
 
+    private val _companionKeyFocus = MutableStateFlow(false)
+
+    /**
+     * Whether the companion is the top resumed activity, the one controller keys reach.
+     */
+    val companionKeyFocus: StateFlow<Boolean> = _companionKeyFocus
+
+    fun onCompanionTopResumed(isTopResumed: Boolean) {
+        _companionKeyFocus.value = isTopResumed
+    }
+
     /**
      * Whether the companion window is the one hosting the launcher. What each activity renders and
      * where each activity sends its key events both read this, so a screen cannot end up drawing a
@@ -1185,7 +1220,7 @@ class DualScreenManager(
         _presentationStyle
 
     private val _presentationBackgroundBlur =
-        MutableStateFlow(preferencesRepository.latest?.presentationBackgroundBlur ?: 0)
+        MutableStateFlow(preferencesRepository.latest?.display?.presentationBackgroundBlur ?: 0)
     val presentationBackgroundBlur: StateFlow<Int> = _presentationBackgroundBlur
 
     private val _selectSwapMode =
@@ -1482,7 +1517,7 @@ class DualScreenManager(
 
     private suspend fun refreshCompanionAchievements(gameId: Long) {
         val loaded = withContext(Dispatchers.IO) {
-            raRepository.getCachedAchievements(gameId).map { it.toAchievementUi() }
+            gameAchievements.cached(gameId)
         }
         if (companionSessionGameId == gameId) _companionAchievements.value = loaded
     }
@@ -1496,10 +1531,10 @@ class DualScreenManager(
         preferencesObserverJob?.cancel()
         preferencesObserverJob = scope.launch {
             preferencesRepository.userPreferences.collect { prefs ->
-                menuWrapMode = prefs.menuWrapMode
-                _presentationStyle.value = prefs.presentationStyle
-                _presentationBackgroundBlur.value = prefs.presentationBackgroundBlur
-                _selectSwapMode.value = prefs.selectSwapMode
+                menuWrapMode = prefs.controls.menuWrapMode
+                _presentationStyle.value = prefs.display.presentationStyle
+                _presentationBackgroundBlur.value = prefs.display.presentationBackgroundBlur
+                _selectSwapMode.value = prefs.controls.selectSwapMode
             }
         }
     }
@@ -1574,7 +1609,7 @@ class DualScreenManager(
         accountObserverJob = scope.launch {
             var lastUserId: Long? = null
             var seeded = false
-            preferencesRepository.userPreferences.collect { prefs ->
+            syncPreferencesRepository.preferences.collect { prefs ->
                 val userId = prefs.rommUserId
                 if (!seeded) {
                     seeded = true
@@ -1631,19 +1666,38 @@ class DualScreenManager(
         primaryDisplayId: Int?,
         gameDisplayId: Int? = emulatorDisplayId
     ): Boolean {
-        if (!_swappedIsGameActive.value) return false
+        if (!gameInFront.value) return false
         val gameDisplay = gameDisplayId ?: return false
         if (gameDisplay == primaryDisplayId) return false
         val showcase = showcaseDisplayId() ?: return true
         return gameDisplay == showcase
     }
 
+    /**
+     * The grid editor's controls as the editing Home publishes them, and the touches the screen
+     * drawing them sends back. A touch other than a slider drag hands the pad back to the launcher.
+     */
+    val gridEditorChannel = com.nendo.argosy.ui.dualscreen.GridEditorChromeRelay(
+        onSent = { command ->
+            if (command !is com.nendo.argosy.ui.dualscreen.GridEditorCommand.Slide) refocusMain()
+        }
+    )
+
+    /**
+     * True while a session's game is in front. False while no game runs and while the session is on
+     * hold with the player back in Argosy, where the companion shows the launcher, not the game.
+     */
+    val gameInFront: StateFlow<Boolean> =
+        kotlinx.coroutines.flow.combine(_swappedIsGameActive, playSessionTracker.gameAway) { active, away ->
+            active && !away
+        }.stateIn(activityIndependentScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
     val presentationSlot: StateFlow<com.nendo.argosy.ui.dualscreen.PresentationSlot> =
         kotlinx.coroutines.flow.combine(
             kotlinx.coroutines.flow.combine(
                 _presentationSlots,
                 _companionDetails,
-                _swappedIsGameActive,
+                gameInFront,
                 _swappedCompanionState,
                 _companionAchievements
             ) { slots, details, gameActive, inGame, achievements ->
@@ -1668,11 +1722,33 @@ class DualScreenManager(
                 slot
             }
         }
+            .let { described ->
+                kotlinx.coroutines.flow.combine(
+                    described,
+                    gridEditorChannel.chrome,
+                    presentationShowsHints,
+                    _isDualScreenDevice,
+                    _swappedIsGameActive
+                ) { slot, chrome, presentationUp, dualScreen, gameActive ->
+                    slot.withGridEditor(chrome, presentationUp, dualScreen, gameActive)
+                }
+            }
             .stateIn(
                 activityIndependentScope,
                 kotlinx.coroutines.flow.SharingStarted.Eagerly,
                 com.nendo.argosy.ui.dualscreen.PresentationSlot.Fallback
             )
+
+    /**
+     * Whether the presentation screen is drawing the grid editor's controls now. The one reader of
+     * where those controls go: the edited screen leaves them off exactly while this holds, and draws
+     * them itself on a single screen, with the second screen off or down, or while a game is live.
+     */
+    val gridEditorChromeOnPresentation: StateFlow<Boolean> =
+        presentationSlot
+            .map { it is com.nendo.argosy.ui.dualscreen.PresentationSlot.GridEditor }
+            .distinctUntilChanged()
+            .stateIn(activityIndependentScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
 
     /**
      * Whether the navigation menu draws on the presentation screen: the attached set's stored pin
@@ -1681,7 +1757,7 @@ class DualScreenManager(
      */
     val navigationMenuOnPresentation: StateFlow<Boolean> =
         kotlinx.coroutines.flow.combine(
-            preferencesRepository.userPreferences.map { it.screenLayouts }.distinctUntilChanged(),
+            displayPreferencesRepository.preferences.map { it.screenLayouts }.distinctUntilChanged(),
             kotlinx.coroutines.flow.combine(_isRolesSwapped, appliedLayoutTick) { swapped, _ -> swapped },
             presentationShowsHints,
             _isDualScreenDevice,
@@ -1698,7 +1774,7 @@ class DualScreenManager(
 
     val dockOnPresentation: StateFlow<Boolean> =
         kotlinx.coroutines.flow.combine(
-            preferencesRepository.userPreferences.map { it.screenLayouts }.distinctUntilChanged(),
+            displayPreferencesRepository.preferences.map { it.screenLayouts }.distinctUntilChanged(),
             kotlinx.coroutines.flow.combine(_isRolesSwapped, appliedLayoutTick) { swapped, _ -> swapped },
             presentationShowsHints,
             _isDualScreenDevice
@@ -2140,7 +2216,7 @@ class DualScreenManager(
         focusCheck = scope.launch {
             val live = playSessionTracker.activeSession.value
             if (live?.isStream == true) return@launch
-            if (live == null && preferencesRepository.getPersistedSession()?.takeUnless { it.isStream } == null) return@launch
+            if (live == null && sessionPreferencesRepository.getPersistedSession()?.takeUnless { it.isStream } == null) return@launch
             closeBackgroundedBuiltInGame(activity)
             val left = emulatorLeftScreen(
                 activity,
@@ -2151,9 +2227,23 @@ class DualScreenManager(
                 return@launch
             }
             if (launchProgressTracker.launchLive.value) return@launch
+            if (holdsSessionWhileAway()) {
+                playSessionTracker.holdWhileAway(BackgroundGrace.RETURN_TO_LAUNCHER_MS) {
+                    withContext(Dispatchers.Main) {
+                        Log.d(TAG, "Launcher stayed in front, ending session")
+                        endSessionAfterEmulatorLeft()
+                    }
+                }
+                return@launch
+            }
             Log.d(TAG, "Launcher focused on display $ownDisplay and the game is gone, ending session")
             endSessionAfterEmulatorLeft()
         }
+    }
+
+    private suspend fun holdsSessionWhileAway(): Boolean {
+        val emulatorPackage = playSessionTracker.activeSession.value?.emulatorPackage ?: return false
+        return sessionEndCoordinator.holdsWhileAway(emulatorPackage)
     }
 
     val homeAppsList: List<String>
@@ -2166,10 +2256,9 @@ class DualScreenManager(
     fun saveDockReorder(token: Long) = dockCoordinator.save(token)
 
     suspend fun installedAppLabels(): List<Pair<String, String>> {
-        val prefs = preferencesRepository.preferences.first()
-        return com.nendo.argosy.data.repository.AppListFilter.visibleThenHidden(
+        val prefs = appPreferencesRepository.preferences.first()
+        return com.nendo.argosy.data.repository.AppListFilter.listedThenSystem(
             appsRepository.getInstalledApps(includeSystemApps = true),
-            prefs.hiddenApps,
             prefs.visibleSystemApps,
             prefs.appOrder
         ).map { it.packageName to it.label }
@@ -2180,9 +2269,6 @@ class DualScreenManager(
 
     suspend fun isAppPinned(packageName: String): Boolean =
         appShortcutActions.isPinned(packageName)
-
-    suspend fun isAppHidden(packageName: String): Boolean =
-        appShortcutActions.isHidden(packageName)
 
     fun appMenuRowsFor(
         screens: List<com.nendo.argosy.util.AttachedScreen>
@@ -2205,11 +2291,6 @@ class DualScreenManager(
         )
         add(
             com.nendo.argosy.ui.components.AppMenuRow.Action(
-                com.nendo.argosy.ui.components.AppContextMenuItem.TOGGLE_VISIBILITY
-            )
-        )
-        add(
-            com.nendo.argosy.ui.components.AppMenuRow.Action(
                 com.nendo.argosy.ui.components.AppContextMenuItem.UNINSTALL
             )
         )
@@ -2222,8 +2303,6 @@ class DualScreenManager(
             is com.nendo.argosy.ui.components.AppMenuRow.Action -> when (row.item) {
                 com.nendo.argosy.ui.components.AppContextMenuItem.TOGGLE_SECONDARY_HOME ->
                     activityIndependentScope.launch { appShortcutActions.togglePinned(packageName) }
-                com.nendo.argosy.ui.components.AppContextMenuItem.TOGGLE_VISIBILITY ->
-                    activityIndependentScope.launch { appShortcutActions.toggleHidden(packageName) }
                 com.nendo.argosy.ui.components.AppContextMenuItem.UNINSTALL ->
                     activityContext.startActivity(appShortcutActions.uninstallIntent(packageName))
                 else -> Unit
@@ -2455,10 +2534,11 @@ class DualScreenManager(
 
     private var lastSwapTimeMs = 0L
 
+    private fun swappedJustNow(): Boolean = System.currentTimeMillis() - lastSwapTimeMs < SWAP_DEBOUNCE_MS
+
     fun swapRoles() {
-        val now = System.currentTimeMillis()
-        if (now - lastSwapTimeMs < SWAP_DEBOUNCE_MS) return
-        lastSwapTimeMs = now
+        if (swappedJustNow()) return
+        lastSwapTimeMs = System.currentTimeMillis()
 
         val newSwapped = !_isRolesSwapped.value
         if (sessionStateStore.hasActiveSession()) {
@@ -2475,24 +2555,27 @@ class DualScreenManager(
     private fun mirrorOverrideTo(override: DisplayRoleOverride) {
         if (sessionStateStore.getDisplayRoleOverride() == override.name) return
         sessionStateStore.setDisplayRoleOverride(override.name)
-        activityIndependentScope.launch { preferencesRepository.setDisplayRoleOverride(override) }
+        activityIndependentScope.launch { displayPreferencesRepository.setDisplayRoleOverride(override) }
     }
 
     /**
      * Stores the override and writes the arrangement it resolves to into the stored layout. While a
      * game is running the live commit happens only when the game can follow its role to the new
-     * display.
+     * display. Returns false, storing nothing, within half a second of the last swap.
      */
-    fun applyDisplayRoleOverride(override: DisplayRoleOverride) {
+    fun applyDisplayRoleOverride(override: DisplayRoleOverride): Boolean {
+        if (swappedJustNow()) return false
         sessionStateStore.setDisplayRoleOverride(override.name)
-        activityIndependentScope.launch { preferencesRepository.setDisplayRoleOverride(override) }
+        activityIndependentScope.launch { displayPreferencesRepository.setDisplayRoleOverride(override) }
         val resolved = DisplayRoleResolver(displayAffinityHelper, sessionStateStore).isSwapped
-        if (resolved == _isRolesSwapped.value) return
+        if (resolved == _isRolesSwapped.value) return true
+        lastSwapTimeMs = System.currentTimeMillis()
         if (sessionStateStore.hasActiveSession()) {
             moveGameWithRoles(resolved) { applyUserRoleChange(resolved) }
-            return
+        } else {
+            applyUserRoleChange(resolved)
         }
-        applyUserRoleChange(resolved)
+        return true
     }
 
     private fun applyUserRoleChange(swapped: Boolean) {
@@ -2517,7 +2600,7 @@ class DualScreenManager(
             com.nendo.argosy.domain.model.ScreenRole.PRIMARY
         )
         if (next.roles == resolved.layout.roles) return
-        preferencesRepository.setScreenLayouts(resolved.stored.with(resolved.setKey, next))
+        displayPreferencesRepository.setScreenLayouts(resolved.stored.with(resolved.setKey, next))
     }
 
     private fun commitRoleSwap(newSwapped: Boolean) {
@@ -2643,16 +2726,16 @@ class DualScreenManager(
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (pinnedScreenKey != null) {
             activityIndependentScope.launch {
-                preferencesRepository.setAppDisplayTarget(packageName, pinnedScreenKey)
+                appPreferencesRepository.setAppDisplayTarget(packageName, pinnedScreenKey)
             }
         }
         scope.launch {
             val prefs = preferencesRepository.userPreferences.first()
             val options = displayAffinityHelper.getAppLaunchOptions(
-                preferredScreenKey = pinnedScreenKey ?: prefs.appDisplayTargets[packageName],
+                preferredScreenKey = pinnedScreenKey ?: prefs.app.appDisplayTargets[packageName],
                 rolesSwapped = sessionStateStore.isRolesSwapped(),
                 occupiedDisplayId = emulatorDisplayId,
-                defaultTarget = prefs.appsDisplayTarget
+                defaultTarget = prefs.display.appsDisplayTarget
             )
             if (options != null) activityContext.startActivity(intent, options)
             else activityContext.startActivity(intent)

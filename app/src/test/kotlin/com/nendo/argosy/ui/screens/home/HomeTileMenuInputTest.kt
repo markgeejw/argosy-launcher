@@ -3,6 +3,7 @@ package com.nendo.argosy.ui.screens.home
 import com.nendo.argosy.domain.model.HomeLayoutKind
 import com.nendo.argosy.ui.components.AppMenuRow
 import com.nendo.argosy.ui.components.CustomGridState
+import com.nendo.argosy.ui.components.GridEditorState
 import com.nendo.argosy.ui.screens.home.delegates.HomeInputActions
 import com.nendo.argosy.ui.screens.home.delegates.HomeInputHandler
 import io.mockk.every
@@ -21,11 +22,38 @@ class HomeTileMenuInputTest {
     }
 
     @Test
-    fun `hold confirm on a grid tile opens the tile menu`() {
+    fun `hold confirm on a grid cell hands the hold to the grid`() {
         val (handler, actions) = handler(HomeUiState(layoutKind = HomeLayoutKind.CUSTOM_GRID))
 
         assertTrue(handler.onLongConfirm().handled)
-        verify(exactly = 1) { actions.openTileMenu() }
+        verify(exactly = 1) { actions.holdGridCell() }
+    }
+
+    @Test
+    fun `back at the grid root goes to the drawer without visiting the dock or the first page`() {
+        val (handler, actions) = handler(HomeUiState(layoutKind = HomeLayoutKind.CUSTOM_GRID))
+        every { actions.focusAppBar() } returns true
+
+        assertTrue(!handler.onBack().handled)
+
+        verify(exactly = 0) { actions.focusAppBar() }
+        verify(exactly = 0) { actions.scrollToFirst() }
+        verify(exactly = 0) { actions.navigateToContinuePlaying() }
+        verify(exactly = 0) { actions.turnCustomGridPage(any()) }
+    }
+
+    @Test
+    fun `hold confirm in edit mode with nothing lifted does not reopen the hold`() {
+        val (handler, actions) = handler(
+            HomeUiState(
+                layoutKind = HomeLayoutKind.CUSTOM_GRID,
+                customGrid = CustomGridState(editor = GridEditorState())
+            )
+        )
+
+        assertTrue(handler.onLongConfirm().handled)
+        verify(exactly = 0) { actions.holdGridCell() }
+        verify(exactly = 0) { actions.editorConfirm() }
     }
 
     @Test

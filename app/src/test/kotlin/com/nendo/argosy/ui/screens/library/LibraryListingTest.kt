@@ -124,7 +124,7 @@ class LibraryListingTest {
             games,
             filters,
             LibraryFilterIds(),
-            SortPartition(prefs.sortInstalledFirst, prefs.sortFavoritesFirst)
+            SortPartition(prefs.display.sortInstalledFirst, prefs.display.sortFavoritesFirst)
         ) { it.toTestUi() }
 
         assertEquals(setOf("RPG"), filters.genres)
@@ -156,7 +156,7 @@ class LibraryListingTest {
         every { gameRepository.observeAllList() } returns flowOf(games)
         every { mediaRepository.isSignedIn } returns flowOf(false)
         every { mediaRepository.observeLibraries() } returns flowOf(emptyList())
-        every { platformRepository.observeVisiblePlatforms() } returns MutableStateFlow(emptyList())
+        every { platformRepository.observePlatformSystemsWithGames() } returns MutableStateFlow(emptyList())
         every { preferences.userPreferences } returns flowOf(prefs)
         return LibraryViewModel(
             context = mockk(relaxed = true),
@@ -170,6 +170,11 @@ class LibraryListingTest {
             homeTileRepository = mockk(relaxed = true),
             customGridShapeStore = mockk(relaxed = true),
             syncPreferencesRepository = mockk(relaxed = true),
+            controlsPreferencesRepository = mockk(relaxed = true),
+            displayPreferencesRepository = mockk<com.nendo.argosy.data.preferences.DisplayPreferencesRepository>(relaxed = true).also {
+                every { it.preferences } returns flowOf(prefs.display)
+            },
+            appPreferencesRepository = mockk(relaxed = true),
             soundManager = mockk(relaxed = true),
             gameActions = mockk(relaxed = true),
             gameLaunchDelegate = gameLaunchDelegate,
@@ -196,7 +201,8 @@ class LibraryListingTest {
             launchProgressTracker = mockk { every { launchLive } returns MutableStateFlow(false) },
             runningGameMenu = mockk(relaxed = true),
             streamLaunch = com.nendo.argosy.ui.screens.stream.noStreamLaunch(),
-            filterMemory = LibraryFilterMemory()
+            filterMemory = LibraryFilterMemory(),
+            focusLeds = mockk(relaxed = true)
         ).also { it.listDispatcher = dispatcher }
     }
 }

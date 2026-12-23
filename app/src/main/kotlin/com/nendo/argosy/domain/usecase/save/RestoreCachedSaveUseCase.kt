@@ -57,7 +57,7 @@ class RestoreCachedSaveUseCase @Inject constructor(
     ): Result {
         val game = gameDao.getById(gameId)
             ?: return Result.Error(RestoreCachedSaveFailureReason.GameNotFound)
-        if (game.localPath == null) {
+        if (!game.runsOnThisDevice) {
             Log.d(TAG, "Skipping restore: game $gameId has no local ROM")
             return Result.Error(RestoreCachedSaveFailureReason.NoLocalCopy)
         }
@@ -97,7 +97,7 @@ class RestoreCachedSaveUseCase @Inject constructor(
         }
 
         val archiveRoots = saveCacheManager.archiveRootNames(restoredCacheId)
-        if (!saveSyncRepository.clearSavesBeforeRestore(targetPath, game.platformSlug, game.saveId ?: game.titleId, archiveRoots)) {
+        if (!saveSyncRepository.clearSavesBeforeRestore(targetPath, game.platformSlug, game.saveId ?: game.titleId, archiveRoots, gameId, emulatorId)) {
             return Result.Error(RestoreCachedSaveFailureReason.ClearExistingSaveFailed)
         }
 
@@ -151,7 +151,7 @@ class RestoreCachedSaveUseCase @Inject constructor(
 
     private suspend fun clearActiveSaveAtAccessiblePath(gameId: Long, emulatorId: String): Boolean {
         val game = gameDao.getById(gameId) ?: return true
-        if (game.localPath == null) return true
+        if (!game.runsOnThisDevice) return true
         val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(
             gameId, game.platformId, game.platformSlug
         )
@@ -166,6 +166,6 @@ class RestoreCachedSaveUseCase @Inject constructor(
             emulatorPackage = emulatorPackage,
             gameId = gameId
         ) ?: return true
-        return saveSyncRepository.clearSavesForTitle(targetPath, game.platformSlug, game.saveId ?: game.titleId)
+        return saveSyncRepository.clearSavesForTitle(targetPath, game.platformSlug, game.saveId ?: game.titleId, gameId, emulatorId)
     }
 }

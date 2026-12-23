@@ -23,6 +23,8 @@ internal class ModalInputRouter(private val viewModel: SettingsViewModel) {
 
         interceptButtonCheck(state, method)?.let { return it }
         interceptNavRingModal(state, method)?.let { return it }
+        interceptDrawerPagesModal(state, method)?.let { return it }
+        interceptGameButtonsPicker(state, method)?.let { return it }
         interceptGpuDriverPrompt(state, method)?.let { return it }
         interceptDriverPicker(state, method)?.let { return it }
         interceptDriverDownload(state, method)?.let { return it }
@@ -30,6 +32,7 @@ internal class ModalInputRouter(private val viewModel: SettingsViewModel) {
         interceptLaunchArgsModal(state, method)?.let { return it }
         interceptSavePathModal(state, method)?.let { return it }
         interceptMemcardPicker(state, method)?.let { return it }
+        interceptEmulatorBiosFolderEditor(state, method)?.let { return it }
         interceptPlatformSettingsModal(state, method)?.let { return it }
         interceptSoundPicker(state, method)?.let { return it }
         interceptRegionPriority(state, method)?.let { return it }
@@ -41,6 +44,7 @@ internal class ModalInputRouter(private val viewModel: SettingsViewModel) {
         interceptAddressEditor(state, method)?.let { return it }
         interceptAddressMenu(state, method)?.let { return it }
         interceptRAWebApiKeyEditor(state, method)?.let { return it }
+        interceptIgdbEditor(state, method)?.let { return it }
         interceptClientCertPassword(state, method)?.let { return it }
         interceptClientCertManager(state, method)?.let { return it }
         interceptUpdateModal(state, method)?.let { return it }
@@ -49,15 +53,46 @@ internal class ModalInputRouter(private val viewModel: SettingsViewModel) {
         interceptGameNativeFoldersModal(state, method)?.let { return it }
         interceptEmulatorPicker(state, method)?.let { return it }
         interceptDownloadDefaultsModal(state, method)?.let { return it }
-        interceptShaderReorder(method)?.let { return it }
+        interceptShaderChain(state, method)?.let { return it }
         interceptPlatformReorder(state, method)?.let { return it }
-        interceptShaderPicker(method)?.let { return it }
         interceptScreenRoleModal(state, method)?.let { return it }
         interceptInstallerVariantPicker(state, method)?.let { return it }
         interceptInstallerAddModal(state, method)?.let { return it }
         interceptStreamHostModal(state, method)?.let { return it }
+        interceptPerformanceProfileRename(state, method)?.let { return it }
+        interceptPerformanceProfileOptions(state, method)?.let { return it }
 
         return null
+    }
+
+    private fun interceptPerformanceProfileRename(state: SettingsUiState, method: InputMethod): InputResult? {
+        if (state.performanceProfiles.renameFor == null) return null
+        return when (method) {
+            InputMethod.UP -> { viewModel.movePerformanceProfileRenameRow(TextEntryRow.FIELD); InputResult.HANDLED }
+            InputMethod.DOWN -> { viewModel.movePerformanceProfileRenameRow(TextEntryRow.BUTTONS); InputResult.HANDLED }
+            InputMethod.LEFT -> { viewModel.movePerformanceProfileRenameButton(-1); InputResult.HANDLED }
+            InputMethod.RIGHT -> { viewModel.movePerformanceProfileRenameButton(1); InputResult.HANDLED }
+            InputMethod.CONFIRM -> { viewModel.confirmPerformanceProfileRename(); InputResult.HANDLED }
+            InputMethod.BACK -> {
+                viewModel.dismissPerformanceProfileRename()
+                InputResult.handled(SoundType.CLOSE_MODAL)
+            }
+            else -> InputResult.HANDLED
+        }
+    }
+
+    private fun interceptPerformanceProfileOptions(state: SettingsUiState, method: InputMethod): InputResult? {
+        if (state.performanceProfiles.optionsFor == null) return null
+        return when (method) {
+            InputMethod.UP -> { viewModel.movePerformanceProfileOptionsFocus(-1); InputResult.HANDLED }
+            InputMethod.DOWN -> { viewModel.movePerformanceProfileOptionsFocus(1); InputResult.HANDLED }
+            InputMethod.CONFIRM -> { viewModel.selectPerformanceProfileOption(); InputResult.HANDLED }
+            InputMethod.BACK -> {
+                viewModel.closePerformanceProfileOptions()
+                InputResult.handled(SoundType.CLOSE_MODAL)
+            }
+            else -> InputResult.HANDLED
+        }
     }
 
     private fun interceptButtonCheck(state: SettingsUiState, method: InputMethod): InputResult? {
@@ -102,6 +137,40 @@ internal class ModalInputRouter(private val viewModel: SettingsViewModel) {
             InputMethod.BACK -> {
                 viewModel.backNavRing()
                 InputResult.handled(if (holding) SoundType.SILENT else SoundType.CLOSE_MODAL)
+            }
+            else -> InputResult.HANDLED
+        }
+    }
+
+    private fun interceptDrawerPagesModal(state: SettingsUiState, method: InputMethod): InputResult? {
+        if (!state.controls.showDrawerPagesModal) return null
+        return when (method) {
+            InputMethod.UP -> { viewModel.moveDrawerPagesFocus(-1); InputResult.HANDLED }
+            InputMethod.DOWN -> { viewModel.moveDrawerPagesFocus(1); InputResult.HANDLED }
+            InputMethod.CONFIRM -> viewModel.confirmDrawerPage()
+                ?.let { listed -> InputResult.toggled(listed) }
+                ?: InputResult.handled(SoundType.BOUNDARY)
+            InputMethod.BACK -> {
+                viewModel.dismissDrawerPagesModal()
+                InputResult.handled(SoundType.CLOSE_MODAL)
+            }
+            else -> InputResult.HANDLED
+        }
+    }
+
+    private fun interceptGameButtonsPicker(state: SettingsUiState, method: InputMethod): InputResult? {
+        if (state.controls.gameButtonsPicker == null) return null
+        return when (method) {
+            InputMethod.UP -> { viewModel.moveGameButtonsPickerFocus(-1); InputResult.HANDLED }
+            InputMethod.DOWN -> { viewModel.moveGameButtonsPickerFocus(1); InputResult.HANDLED }
+            InputMethod.CONFIRM -> if (viewModel.confirmGameButtonsPicker()) {
+                InputResult.handled(SoundType.SELECT)
+            } else {
+                InputResult.handled(SoundType.BOUNDARY)
+            }
+            InputMethod.BACK -> {
+                viewModel.closeGameButtonsPicker()
+                InputResult.handled(SoundType.CLOSE_MODAL)
             }
             else -> InputResult.HANDLED
         }
@@ -316,6 +385,22 @@ internal class ModalInputRouter(private val viewModel: SettingsViewModel) {
         }
     }
 
+    private fun interceptEmulatorBiosFolderEditor(state: SettingsUiState, method: InputMethod): InputResult? {
+        if (state.bios.emulatorFolderEditor == null) return null
+        return when (method) {
+            InputMethod.UP -> { viewModel.moveEmulatorBiosFolderEditorRow(TextEntryRow.FIELD); InputResult.HANDLED }
+            InputMethod.DOWN -> { viewModel.moveEmulatorBiosFolderEditorRow(TextEntryRow.BUTTONS); InputResult.HANDLED }
+            InputMethod.LEFT -> { viewModel.moveEmulatorBiosFolderEditorButton(-1); InputResult.HANDLED }
+            InputMethod.RIGHT -> { viewModel.moveEmulatorBiosFolderEditorButton(1); InputResult.HANDLED }
+            InputMethod.CONFIRM -> { viewModel.confirmEmulatorBiosFolderEditor(); InputResult.HANDLED }
+            InputMethod.BACK -> {
+                viewModel.closeEmulatorBiosFolderEditor()
+                InputResult.handled(SoundType.CLOSE_MODAL)
+            }
+            else -> InputResult.HANDLED
+        }
+    }
+
     private fun interceptPlatformSettingsModal(state: SettingsUiState, method: InputMethod): InputResult? {
         if (state.storage.platformSettingsModalId == null) return null
         return when (method) {
@@ -480,6 +565,19 @@ internal class ModalInputRouter(private val viewModel: SettingsViewModel) {
         }
     }
 
+    private fun interceptIgdbEditor(state: SettingsUiState, method: InputMethod): InputResult? {
+        if (state.metadataProviders.igdbEditor == null) return null
+        return when (method) {
+            InputMethod.UP -> { viewModel.moveIgdbEditorRow(TextEntryRow.FIELD); InputResult.HANDLED }
+            InputMethod.DOWN -> { viewModel.moveIgdbEditorRow(TextEntryRow.BUTTONS); InputResult.HANDLED }
+            InputMethod.LEFT -> { viewModel.moveIgdbEditorButton(-1); InputResult.HANDLED }
+            InputMethod.RIGHT -> { viewModel.moveIgdbEditorButton(1); InputResult.HANDLED }
+            InputMethod.CONFIRM -> { viewModel.confirmIgdbEditor(); InputResult.HANDLED }
+            InputMethod.BACK -> { viewModel.closeIgdbEditor(); InputResult.handled(SoundType.CLOSE_MODAL) }
+            else -> InputResult.HANDLED
+        }
+    }
+
     private fun interceptClientCertPassword(state: SettingsUiState, method: InputMethod): InputResult? {
         if (state.clientCert.passwordEntry == null) return null
         return when (method) {
@@ -593,25 +691,28 @@ internal class ModalInputRouter(private val viewModel: SettingsViewModel) {
         }
     }
 
-    private fun interceptShaderReorder(method: InputMethod): InputResult? {
-        if (!viewModel.shaderChainManager.shaderStack.isReordering) return null
-        return when (method) {
-            InputMethod.LEFT -> moveHeldShader(-1)
-            InputMethod.RIGHT -> moveHeldShader(1)
-            InputMethod.CONFIRM, InputMethod.SECONDARY_ACTION -> {
-                viewModel.dropShader()
-                InputResult.handled(SoundType.SELECT)
-            }
-            InputMethod.BACK -> {
-                viewModel.cancelShaderLift()
-                InputResult.handled(SoundType.BACK)
-            }
-            else -> InputResult.HANDLED
+    private fun interceptShaderChain(state: SettingsUiState, method: InputMethod): InputResult? {
+        if (state.currentSection != SettingsSection.SHADER_STACK) return null
+        val handler = viewModel.shaderChainManager.chainInputHandler
+        val result = when (method) {
+            InputMethod.UP -> handler.onUp()
+            InputMethod.DOWN -> handler.onDown()
+            InputMethod.LEFT -> handler.onLeft()
+            InputMethod.RIGHT -> handler.onRight()
+            InputMethod.CONFIRM -> handler.onConfirm()
+            InputMethod.LONG_CONFIRM -> handler.onLongConfirm()
+            InputMethod.BACK -> return handler.onBack().takeIf { it.handled }
+            InputMethod.CONTEXT_MENU -> handler.onContextMenu()
+            InputMethod.SECONDARY_ACTION -> handler.onSecondaryAction()
+            InputMethod.PREV_SECTION -> handler.onPrevSection()
+            InputMethod.NEXT_SECTION -> handler.onNextSection()
+            InputMethod.PREV_TRIGGER -> handler.onPrevTrigger()
+            InputMethod.NEXT_TRIGGER -> handler.onNextTrigger()
+            InputMethod.SELECT -> handler.onSelect()
+            InputMethod.MENU, InputMethod.LEFT_STICK_CLICK, InputMethod.RIGHT_STICK_CLICK -> return null
         }
+        return if (result.handled) result else InputResult.HANDLED
     }
-
-    private fun moveHeldShader(delta: Int): InputResult =
-        if (viewModel.moveHeldShader(delta)) InputResult.HANDLED else InputResult.handled(SoundType.BOUNDARY)
 
     private fun interceptPlatformReorder(state: SettingsUiState, method: InputMethod): InputResult? {
         if (!state.emulators.isReorderingPlatforms) return null
@@ -632,17 +733,4 @@ internal class ModalInputRouter(private val viewModel: SettingsViewModel) {
 
     private fun moveHeldPlatform(delta: Int): InputResult =
         if (viewModel.moveHeldPlatform(delta)) InputResult.HANDLED else InputResult.handled(SoundType.BOUNDARY)
-
-    private fun interceptShaderPicker(method: InputMethod): InputResult? {
-        if (!viewModel.shaderChainManager.shaderStack.showShaderPicker) return null
-        return when (method) {
-            InputMethod.UP -> { viewModel.moveShaderPickerFocus(-1); InputResult.HANDLED }
-            InputMethod.DOWN -> { viewModel.moveShaderPickerFocus(1); InputResult.HANDLED }
-            InputMethod.LEFT, InputMethod.PREV_SECTION -> { viewModel.jumpShaderPickerSection(-1); InputResult.HANDLED }
-            InputMethod.RIGHT, InputMethod.NEXT_SECTION -> { viewModel.jumpShaderPickerSection(1); InputResult.HANDLED }
-            InputMethod.CONFIRM -> { viewModel.confirmShaderPickerSelection(); InputResult.HANDLED }
-            InputMethod.BACK -> { viewModel.dismissShaderPicker(); InputResult.HANDLED }
-            else -> InputResult.HANDLED
-        }
-    }
 }

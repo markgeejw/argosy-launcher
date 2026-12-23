@@ -1,6 +1,7 @@
 package com.nendo.argosy.data.remote.playstore
 
 import android.util.Log
+import com.nendo.argosy.data.remote.ssl.PinnedHostTrust.withPinnedHostTrust
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -40,6 +41,7 @@ class PlayStoreService @Inject constructor() {
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .withPinnedHostTrust()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -84,7 +86,7 @@ class PlayStoreService @Inject constructor() {
         }
     }
 
-    private fun parseAppDetails(html: String): PlayStoreAppDetails {
+    internal fun parseAppDetails(html: String): PlayStoreAppDetails {
         val rawTitle = extractPattern(html, """<meta property="og:title" content="([^"]+)"""")
         val title = rawTitle?.let { normalizeTitle(it) }
         val category = extractPattern(html, """"applicationCategory":"([^"]+)"""")
@@ -94,7 +96,8 @@ class PlayStoreService @Inject constructor() {
         val genre = extractPattern(html, """"genre":\s*"([^"]+)"""")
             ?: category?.removePrefix("GAME_")?.replace("_", " ")?.lowercase()?.replaceFirstChar { it.uppercase() }
         val rating = extractPattern(html, """"ratingValue":\s*"?([0-9.]+)"?""")?.toFloatOrNull()
-        val iconUrl = extractPattern(html, """<img[^>]*itemprop="image"[^>]*src="([^"]+)"""")
+        val iconUrl = extractPattern(html, """<img(?=[^>]*alt="Icon image")[^>]*?\ssrc="([^"]+)"""")
+            ?.let(::cleanImageUrl)
         val screenshotUrls = extractScreenshots(html)
         val coverUrl = extractFeatureGraphic(html) ?: screenshotUrls.firstOrNull()
 
@@ -152,13 +155,14 @@ class PlayStoreService @Inject constructor() {
     private fun extractScreenshots(html: String): List<String> {
         val screenshots = mutableListOf<String>()
 
-        val screenshotIndexMatches = Regex("""<img[^>]*src="([^"]+)"[^>]*data-screenshot-index=""").findAll(html)
+        val screenshotIndexMatches =
+            Regex("""data-screenshot-index="\d+"[^>]*>\s*<img[^>]*?\ssrc="([^"]+)"""").findAll(html)
         for (match in screenshotIndexMatches) {
             match.groupValues.getOrNull(1)?.let { screenshots.add(cleanImageUrl(it)) }
         }
 
         if (screenshots.isEmpty()) {
-            val altMatches = Regex("""<img[^>]*src="([^"]+)"[^>]*alt="Screenshot image"""").findAll(html)
+            val altMatches = Regex("""<img(?=[^>]*alt="Screenshot \d+ of \d+")[^>]*?\ssrc="([^"]+)"""").findAll(html)
             for (match in altMatches) {
                 match.groupValues.getOrNull(1)?.let { screenshots.add(cleanImageUrl(it)) }
             }
@@ -184,7 +188,7 @@ class PlayStoreService @Inject constructor() {
             }
         }
 
-        return screenshots.take(10)
+        return screenshots.distinct().take(10)
     }
 
     private fun cleanImageUrl(url: String): String {

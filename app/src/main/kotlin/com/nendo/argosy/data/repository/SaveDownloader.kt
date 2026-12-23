@@ -2,7 +2,9 @@ package com.nendo.argosy.data.repository
 
 import com.nendo.argosy.data.sync.platform.SaveAccessException
 import android.content.Context
+import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.EmulatorResolver
+import com.nendo.argosy.data.emulator.RetroArchPathResolver
 import com.nendo.argosy.data.emulator.GameCubeHeaderParser
 import com.nendo.argosy.data.emulator.SavePathConfig
 import com.nendo.argosy.data.emulator.SavePathRegistry
@@ -14,6 +16,7 @@ import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.remote.romm.RomMDeviceIdRequest
 import com.nendo.argosy.data.remote.romm.originDeviceName
 import com.nendo.argosy.data.storage.FileAccessLayer
+import com.nendo.argosy.data.storage.SAVE_ACCESS_NOT_PREPARED
 import com.nendo.argosy.data.sync.LiveSavePath
 import com.nendo.argosy.data.sync.SaveArchiver
 import com.nendo.argosy.data.sync.SavePathResolver
@@ -168,7 +171,7 @@ class SaveDownloader @Inject constructor(
             Logger.warn(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | Game not found in database")
             return@withContext SaveSyncResult.Error("Game not found")
         }
-        if (game.localPath == null) {
+        if (!game.runsOnThisDevice) {
             Logger.debug(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | Game has no local ROM, skipping save sync")
             return@withContext SaveSyncResult.NoSaveFound
         }
@@ -218,6 +221,10 @@ class SaveDownloader @Inject constructor(
         val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(gameId, game.platformId, game.platformSlug)
         val cachedLocalPath = LiveSavePath.forPackage(syncEntity, emulatorPackage)
         val preferredCore = client.resolveCoreForGame(game, resolvedEmulatorId)
+        if (!RetroArchPathResolver.syncsSaves(resolvedEmulatorId, preferredCore, game.platformSlug)) {
+            Logger.info(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | RetroArch core $preferredCore has no save sync; skipped")
+            return@withContext SaveSyncResult.NoSaveFound
+        }
 
         val saveInfoResponse = try {
             if (deviceId != null) api.getSaveWithDevice(saveId, deviceId) else api.getSave(saveId)
@@ -343,7 +350,10 @@ class SaveDownloader @Inject constructor(
             }
         }
 
-        fal.prepareSaveAccess(preDownloadTargetPath, strandedCardToMigrate)
+        if (!fal.prepareSaveAccess(preDownloadTargetPath, strandedCardToMigrate)) {
+            Logger.warn(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | Save folder access could not be prepared, nothing written")
+            return@withContext SaveSyncResult.Error(SAVE_ACCESS_NOT_PREPARED)
+        }
 
         if (strandedCardToMigrate != null && preDownloadTargetPath != null && !fal.exists(preDownloadTargetPath)) {
             val carried = runCatching {
@@ -508,6 +518,7 @@ class SaveDownloader @Inject constructor(
                     tempZipFile = null
                     return@withContext SaveSyncResult.NeedsHardcoreResolution(
                         tempFilePath = tempPath,
+                        unitName = serverSave.fileName,
                         gameId = gameId,
                         gameName = game.title,
                         emulatorId = resolvedEmulatorId,
@@ -515,6 +526,11 @@ class SaveDownloader @Inject constructor(
                         isFolderBased = true,
                         channelName = channelName ?: syncEntity.channelName
                     )
+                }
+
+                if (!fal.prepareSaveAccess(targetPath)) {
+                    Logger.warn(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | Save folder access could not be prepared, nothing written")
+                    return@withContext SaveSyncResult.Error(SAVE_ACCESS_NOT_PREPARED)
                 }
 
                 if (!skipBackup && !saveCacheManager.get().protectBeforeOverwrite(gameId, resolvedEmulatorId, targetPath)) {
@@ -543,10 +559,10 @@ class SaveDownloader @Inject constructor(
                     emulatorId = resolvedEmulatorId,
                     localSavePath = targetPath,
                     coreName = preferredCore,
-                    basePathOverride = overrideBaseFor(config, game.platformSlug, emulatorPackage)
+                    basePathOverride = overrideBaseFor(config, game.platformSlug, emulatorPackage),
+                    unitName = serverSave.fileName
                 )
-                val handler = if (sigilRoot != null) sigilSaveHandler else client.getHandler(config, game.platformSlug, resolvedEmulatorId)
-                fal.prepareSaveAccess(targetPath)
+                val handler =if (sigilRoot != null) sigilSaveHandler else client.getHandler(config, game.platformSlug, resolvedEmulatorId)
                 val result = handler.extractDownload(tempZipFile, saveContext)
                 if (!result.success) {
                     Logger.error(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | Extraction failed | error=${result.error}")
@@ -559,14 +575,19 @@ class SaveDownloader @Inject constructor(
                             serverTimestamp = serverFingerprint,
                             error = result.error ?: "corrupt zip"
                         )
-                        Logger.warn(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | Server zip corrupt - auto-recovering by uploading local save | timestamp=$serverFingerprint")
+                        val localHash = saveCacheManager.get().calculateLocalSaveHash(targetPath, gameId, resolvedEmulatorId)
+                        if (serverSave.contentHash == null || localHash != serverSave.contentHash) {
+                            Logger.warn(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | Server zip corrupt and the save here is not the version the server recorded, nothing uploaded | timestamp=$serverFingerprint")
+                            return@withContext SaveSyncResult.Error(result.error ?: "Failed to extract save")
+                        }
+                        Logger.warn(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | Server zip corrupt, re-uploading the identical save from this device | timestamp=$serverFingerprint")
                         val recoveryResult = try {
                             saveUploader.get().uploadSave(
                                 gameId = gameId,
                                 emulatorId = resolvedEmulatorId,
                                 channelName = channelName,
                                 forceOverwrite = true,
-                                isHardcore = false
+                                isHardcore = saveCacheManager.get().hasHardcoreSave(gameId)
                             )
                         } catch (e: Exception) {
                             Logger.error(TAG, "[SaveSync] DOWNLOAD gameId=$gameId | Auto-recovery upload threw", e)
@@ -648,6 +669,7 @@ class SaveDownloader @Inject constructor(
                         tempGciFile.copyTo(heldFile, overwrite = true)
                         return@withContext SaveSyncResult.NeedsHardcoreResolution(
                             tempFilePath = heldFile.absolutePath,
+                            unitName = serverSave.fileName,
                             gameId = gameId,
                             gameName = game.title,
                             emulatorId = resolvedEmulatorId,
@@ -707,6 +729,7 @@ class SaveDownloader @Inject constructor(
                         tempSaveFile = null
                         return@withContext SaveSyncResult.NeedsHardcoreResolution(
                             tempFilePath = tempPath,
+                            unitName = serverSave.fileName,
                             gameId = gameId,
                             gameName = game.title,
                             emulatorId = resolvedEmulatorId,
@@ -721,7 +744,7 @@ class SaveDownloader @Inject constructor(
                         return@withContext SaveSyncResult.Error("Failed to backup existing save before overwrite")
                     }
 
-                    val sigilRestore = sigilSaveHandler.restore(gameId, tempSaveFile!!, resolvedEmulatorId)
+                    val sigilRestore = sigilSaveHandler.restore(gameId, tempSaveFile!!, resolvedEmulatorId, serverSave.fileName)
                     val sigilPlaced = sigilRestore is SigilRestore.Restored || sigilRestore is SigilRestore.Refused
                     val bundleResult = if (sigilPlaced) {
                         null

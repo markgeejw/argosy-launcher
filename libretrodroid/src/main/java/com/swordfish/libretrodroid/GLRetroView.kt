@@ -170,6 +170,12 @@ class GLRetroView(
         }
     }
 
+    var immersiveModeEnabled: Boolean by Delegates.observable(data.immersiveMode?.enabled == true) { _, _, value ->
+        runOnGLThread {
+            LibretroDroid.setImmersiveModeEnabled(value)
+        }
+    }
+
     var blackFrameInsertion: Boolean by Delegates.observable(false) { _, _, value ->
         runOnGLThread {
             LibretroDroid.setBlackFrameInsertion(value)
@@ -950,17 +956,7 @@ class GLRetroView(
                     LibretroDroid.SHADER_UPSCALE_CUT3_PARAM_HARD_EDGES_SEARCH_MAX_DISTANCE to toParam(config.hardEdgesSearchMaxDistance),
                 )
             )
-            is ShaderConfig.Custom -> GLRetroShader(
-                LibretroDroid.SHADER_CUSTOM,
-                passes = config.passes.map { pass ->
-                    GLRetroShaderPass(
-                        vertex = pass.vertex,
-                        fragment = pass.fragment,
-                        linear = pass.linear,
-                        scale = pass.scale
-                    )
-                }
-            )
+            is ShaderConfig.Custom -> GLRetroShaders.custom(config, openGLESVersion)
         }
     }
 

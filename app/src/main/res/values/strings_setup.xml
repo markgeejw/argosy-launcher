@@ -26,6 +26,17 @@
          the selected item is shown on the other screen. -->
     <string name="setup_lead_context_on_other_screen">Details for each item show on the other screen.</string>
 
+    <!-- ===== Text size control (bottom left of every setup page) ===== -->
+
+    <!-- Accessibility description for the text size control. It sets the size of all text and
+         controls in Argosy. -->
+    <string name="setup_text_size_desc">Text size</string>
+    <string name="setup_text_size_mark" translatable="false">Aa</string>
+    <string name="setup_text_size_sm" translatable="false">sm</string>
+    <string name="setup_text_size_md" translatable="false">md</string>
+    <string name="setup_text_size_lg" translatable="false">lg</string>
+    <string name="setup_text_size_xl" translatable="false">xl</string>
+
     <!-- ===== Welcome page ===== -->
 
     <!-- Title of the first setup page. Argosy is this app's name and is not translated. -->
@@ -47,11 +58,10 @@
     <string name="setup_library_romm_row_title">Sign in to RomM</string>
     <!-- Second line of that option. "saves" are game save data. -->
     <string name="setup_library_romm_row_subtitle">Your library, saves and play time, synced</string>
-    <!-- Option row for playing only games already stored on this device. This option cannot be
-         chosen. Verb phrase. -->
+    <!-- Option row for playing only games already stored on this device. Verb phrase. -->
     <string name="setup_library_local_row_title">Use games on this device</string>
-    <!-- Second line of that option, saying it cannot be chosen. Adjective. -->
-    <string name="setup_library_local_row_unavailable">Unavailable</string>
+    <!-- Second line of that option: Argosy scans a folder and looks up game details itself. -->
+    <string name="setup_library_local_row_subtitle">Scan a folder and fill in game details and box art</string>
     <!-- First of three lines describing what a RomM server gives. -->
     <string name="setup_library_context_downloads">Downloads games from your library</string>
     <!-- Second of three lines describing what a RomM server gives. "saves" are game save data. -->
@@ -334,6 +344,15 @@
     <!-- Accessibility description for the right of the two small menu buttons in the diagram.
          %1$s is the button's name, Start or Select. -->
     <string name="setup_diagram_position_menu_right_desc">Right menu button, %1$s</string>
+    <!-- Spoken name of the face button marked with an X-shaped cross. Noun. Fills %1$s in the face
+         button descriptions above, as do the next three. -->
+    <string name="setup_diagram_shape_cross">Cross</string>
+    <!-- Spoken name of the face button marked with a circle. Noun. -->
+    <string name="setup_diagram_shape_circle">Circle</string>
+    <!-- Spoken name of the face button marked with a square. Noun. -->
+    <string name="setup_diagram_shape_square">Square</string>
+    <!-- Spoken name of the face button marked with a triangle. Noun. -->
+    <string name="setup_diagram_shape_triangle">Triangle</string>
 
     <!-- ===== Permission rows ===== -->
 

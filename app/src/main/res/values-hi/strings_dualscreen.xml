@@ -20,13 +20,18 @@
     <string name="dual_dashboard_rail_trophies">ट्रॉफ़ी</string>
     <string name="dual_dashboard_rail_manual">मैनुअल</string>
     <string name="dual_dashboard_rail_guide">गाइड</string>
+    <string name="dual_dashboard_rail_device">Device</string>
+    <string name="dual_dashboard_device_screen">Screen %1$d</string>
+    <string name="dual_dashboard_device_brightness">Brightness</string>
+    <string name="dual_dashboard_device_volume">Volume</string>
     <string name="dual_dashboard_rail_cheats">चीट्स</string>
     <string name="dual_dashboard_rail_settings">सेटिंग्स</string>
     <string name="dual_dashboard_rail_quit">बंद करें</string>
     <string name="dual_dashboard_exit_return">Argosy पर लौटें</string>
     <string name="dual_dashboard_exit_title">गेम छोड़ें?</string>
     <string name="dual_dashboard_exit_message">Argosy पर लौटने से गेम बैकग्राउंड में चलता रहता है। गेम बंद करने से वह रुक जाता है, और गेम में जो सेव नहीं हुआ वह खो जाता है।</string>
-    <string name="dual_dashboard_exit_message_return_only">जब आप Argosy में हों, गेम बैकग्राउंड में चलता रहता है।</string>
+    <string name="dual_dashboard_exit_message_return_only">Argosy पर लौटने से यह सेशन खत्म हो जाता है। पहले गेम में सेव करें।</string>
+    <string name="dual_dashboard_return_failed">Argosy को गेम की स्क्रीन नहीं मिली। लौटने के लिए Home का उपयोग करें।</string>
     <string name="dual_dashboard_exit_close">गेम बंद करें</string>
     <string name="dual_dashboard_rail_page">पृ. %1$d</string>
     <string name="dual_dashboard_rail_percent">%1$d%%</string>
@@ -125,24 +130,18 @@
     <string name="dual_home_hint_carousel_collections">कलेक्शन</string>
     <string name="dual_home_hint_carousel_library">लाइब्रेरी</string>
 
-    <!-- ===== Footer hints on the screen that only describes what the other one has focused ===== -->
-
-    <string name="dual_detail_hint_game_section">सेक्शन</string>
     <string name="dual_detail_hint_game_open">खोलें</string>
     <string name="dual_detail_hint_game_back">वापस</string>
 
-    <string name="dual_detail_hint_media_grid_library">लाइब्रेरी</string>
     <string name="dual_detail_hint_media_grid_resume">रिज़्यूम</string>
     <string name="dual_detail_hint_media_grid_options">विकल्प</string>
     <string name="dual_detail_hint_media_grid_play">प्ले</string>
     <string name="dual_detail_hint_media_grid_back">वापस</string>
 
-    <string name="dual_detail_hint_media_info_title">पिछला/अगला टाइटल</string>
     <string name="dual_detail_hint_media_info_season">सीज़न</string>
     <string name="dual_detail_hint_media_info_watch">देखें</string>
     <string name="dual_detail_hint_media_info_back">वापस</string>
 
-    <string name="dual_detail_hint_default_section">सेक्शन</string>
     <string name="dual_detail_hint_default_favorite">पसंदीदा</string>
     <string name="dual_detail_hint_default_options">विकल्प</string>
     <string name="dual_detail_hint_default_play">प्ले</string>
@@ -287,7 +286,6 @@
     <string name="dual_library_grid_header">%1$s (%2$d)</string>
     <string name="dual_library_grid_active_filters_label">फ़िल्टर:</string>
     <string name="dual_library_grid_empty_title">अभी तक कोई गेम नहीं</string>
-    <string name="dual_library_grid_empty_body">सेटिंग्स में Rom Manager से अपनी लाइब्रेरी सिंक करें</string>
     <string name="dual_library_grid_empty_filtered_body">%1$s द्वारा फ़िल्टर किया गया</string>
     <string name="dual_library_grid_empty_filtered_hint">फ़िल्टर बदलें</string>
     <plurals name="dual_library_grid_filter_count">
@@ -494,7 +492,5 @@
     <string name="dual_showcase_running_in">%1$s में चल रहा है</string>
     <string name="dual_showcase_saving">सेव हो रहा है</string>
     <string name="dual_showcase_running_with_time">%1$s से चल रहा है</string>
-    <string name="dual_showcase_journey_header">आपकी यात्रा</string>
-    <string name="dual_showcase_journey_main">मुख्य कहानी %1$s</string>
     <string name="dual_showcase_completionist">कंप्लीशनिस्ट %1$s</string>
 </resources>

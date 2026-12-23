@@ -52,9 +52,6 @@
     <string name="gamedetail_menu_options_compact_description">Optionen</string>
     <string name="gamedetail_menu_options_row_description">Optionen</string>
 
-    <!-- ================================= Footer hints ================================== -->
-
-    <string name="gamedetail_footer_prev_next_game">Vorheriges/nächstes Spiel</string>
     <string name="gamedetail_footer_section_scroll">Scrollen</string>
 
     <string name="gamedetail_footer_play_syncing">Wird synchronisiert...</string>
@@ -71,6 +68,7 @@
 
     <string name="gamedetail_footer_saves_syncing">Wird synchronisiert...</string>
     <string name="gamedetail_footer_saves_sync">Sync</string>
+    <string name="gamedetail_footer_saves_manage">Verwalten</string>
 
     <string name="gamedetail_footer_menu_unfavorite">Favorit entfernen</string>
     <string name="gamedetail_footer_menu_favorite">Favorit</string>
@@ -156,6 +154,9 @@
         <item quantity="one">%1$d Pkt.</item>
         <item quantity="other">%1$d Pkt.</item>
     </plurals>
+    <string name="gamedetail_achievement_list_player_share">Anteil der Spieler, die sie haben</string>
+    <string name="gamedetail_achievement_hidden_title">Versteckte Errungenschaft</string>
+    <string name="gamedetail_achievement_hidden_hint">Zum Anzeigen auswählen</string>
     <string name="gamedetail_achievement_list_footer_navigate">Navigieren</string>
     <string name="gamedetail_achievement_list_footer_back">Zurück</string>
     <string name="gamedetail_achievement_list_footer_comments">Kommentare</string>
@@ -222,18 +223,10 @@
     <string name="gamedetail_more_options_title_id_missing">Nicht erkannt</string>
     <string name="gamedetail_more_options_select_disc">Disc auswählen</string>
     <string name="gamedetail_more_options_select_variant">Variante auswählen</string>
-    <string name="gamedetail_more_options_active_variant">Aktive Variante</string>
     <string name="gamedetail_more_options_files">Dateien</string>
-    <string name="gamedetail_more_options_refresh_data">Spieldaten aktualisieren</string>
-    <string name="gamedetail_more_options_add_to_collection">Zur Sammlung hinzufügen</string>
     <string name="gamedetail_more_options_artwork">Artwork</string>
-    <string name="gamedetail_more_options_uninstall">Deinstallieren</string>
     <string name="gamedetail_more_options_unlink_from_launcher">Verknüpfung mit %1$s aufheben</string>
     <string name="gamedetail_more_options_unlink_launcher_fallback">Launcher</string>
-    <string name="gamedetail_more_options_delete_download">Download löschen</string>
-    <string name="gamedetail_more_options_remove_from_library">Aus Bibliothek entfernen</string>
-    <string name="gamedetail_more_options_show">Einblenden</string>
-    <string name="gamedetail_more_options_hide">Ausblenden</string>
 
     <!-- ============================ Ratings and status menu ============================ -->
 
@@ -331,6 +324,7 @@
 
     <string name="gamedetail_core_picker_title">CORE AUSWÄHLEN</string>
     <string name="gamedetail_core_picker_subtitle">Cores müssen zuerst in RetroArch installiert werden</string>
+    <string name="gamedetail_core_picker_no_save_sync_desc">Kein Spielstand-Sync</string>
     <string name="gamedetail_core_picker_platform_default">Plattformstandard verwenden</string>
 
     <string name="gamedetail_emulator_picker_title">EMULATOR AUSWÄHLEN</string>
@@ -345,9 +339,6 @@
     <string name="gamedetail_variant_picker_subtitle">Wählen Sie, welche Version gestartet werden soll</string>
     <string name="gamedetail_variant_picker_original">Standard (Original)</string>
 
-    <!-- ================================ Artwork picker ================================= -->
-
-    <string name="gamedetail_art_picker_footer_slot">Bildart</string>
     <string name="gamedetail_art_picker_footer_search">Suchen</string>
     <string name="gamedetail_art_picker_footer_from_file">Aus Datei</string>
     <string name="gamedetail_art_picker_search_placeholder">Artwork suchen...</string>
@@ -373,7 +364,6 @@
     <string name="gamedetail_file_picker_select_all">Alle auswählen</string>
     <string name="gamedetail_file_picker_cancel">Abbrechen</string>
     <string name="gamedetail_file_picker_footer_toggle">Umschalten</string>
-    <string name="gamedetail_file_picker_footer_jump_group">Gruppe springen</string>
     <string name="gamedetail_file_picker_footer_confirm">Bestätigen</string>
     <string name="gamedetail_file_picker_expand_description">Ausklappen</string>
     <string name="gamedetail_file_picker_collapse_description">Einklappen</string>
@@ -523,6 +513,7 @@
     <string name="gamedetail_notice_redownload_started">Erneuter Download gestartet</string>
     <string name="gamedetail_notice_apk_install_failed">APK konnte nicht installiert werden</string>
     <string name="gamedetail_notice_download_deleted">Download gelöscht</string>
+    <string name="gamedetail_notice_game_deleted">Spiel gelöscht</string>
     <string name="gamedetail_notice_removed_from_library">Aus Bibliothek entfernt</string>
     <string name="gamedetail_notice_remove_failed">Spiel konnte nicht entfernt werden</string>
     <string name="gamedetail_notice_game_data_refreshed">Spieldaten aktualisiert</string>
@@ -562,6 +553,8 @@
     <string name="reviews_editor_visibility_friends">Freunde</string>
     <string name="reviews_editor_visibility_public">Alle</string>
     <string name="reviews_editor_body_placeholder">Was ist dir aufgefallen? Leer lassen, um nur das Urteil zu veröffentlichen.</string>
+    <string name="reviews_editor_body_keyboard_label">Deine Rezension</string>
+    <string name="reviews_editor_body_keyboard_submit">Fertig</string>
     <plurals name="reviews_editor_chars_left">
         <item quantity="one">Noch %d Zeichen</item>
         <item quantity="other">Noch %d Zeichen</item>
@@ -595,6 +588,16 @@
     <string name="gamedetail_per_game_gpu_driver_install_failed">%1$s konnte nicht installiert werden</string>
     <string name="gamedetail_per_game_gpu_driver_label">GPU-Treiber</string>
     <string name="gamedetail_per_game_gpu_driver_inherit">Geerbt (%1$s)</string>
+    <string name="gamedetail_per_game_profile_label">Leistungsprofil</string>
+    <string name="gamedetail_per_game_profile_inherit">Geerbt (%1$s)</string>
+    <string name="gamedetail_per_game_profile_picker_inherit">Erben</string>
+    <string name="gamedetail_per_game_profile_stock">Werkseinstellung</string>
+    <string name="gamedetail_per_game_profile_unavailable">Auf diesem Gerät nicht nutzbar</string>
+    <string name="gamedetail_per_game_profile_no_change">Keine Änderung</string>
+    <string name="gamedetail_per_game_profile_from_core">%1$s, vom Core: %2$s</string>
+    <string name="gamedetail_per_game_profile_from_emulator">%1$s, vom Emulator: %2$s</string>
+    <string name="gamedetail_per_game_profile_from_platform">%1$s, von der Plattform: %2$s</string>
+    <string name="gamedetail_per_game_profile_from_default">%1$s, der Standard</string>
     <string name="gamedetail_per_game_gpu_driver_system">Systemtreiber</string>
     <string name="gamedetail_per_game_gpu_driver_missing">Treiber fehlt (Systemtreiber aktiv)</string>
     <string name="gamedetail_per_game_gpu_driver_reason_core">Von %1$s nicht unterstützt</string>
@@ -614,4 +617,43 @@
     <string name="gamedetail_footer_play_resume_game">Fortsetzen</string>
     <string name="gamedetail_footer_play_closing_game">Speichert</string>
     <string name="gamedetail_footer_close_game">Spiel schließen</string>
+    <string name="gamedetail_more_options_steam_backups">Steam-Cloud-Sicherungen</string>
+    <string name="gamedetail_steam_backups_title">Steam-Cloud-Sicherungen</string>
+    <string name="gamedetail_steam_backups_back_up_now">Jetzt sichern</string>
+    <string name="gamedetail_steam_backups_backing_up">Wird gesichert&#8230;</string>
+    <string name="gamedetail_steam_backups_empty">Keine Sicherungen auf diesem Gerät</string>
+    <string name="gamedetail_steam_backups_load_failed">Die Sicherungen auf diesem Gerät konnten nicht gelesen werden. Öffne die Liste erneut.</string>
+    <string name="gamedetail_steam_backups_result_backed_up">Gesichert</string>
+    <string name="gamedetail_steam_backups_result_current">Bereits aktuell</string>
+    <string name="gamedetail_steam_backups_result_no_cloud_files">Steam Cloud enthält keine Dateien für dieses Spiel</string>
+    <string name="gamedetail_steam_backups_result_in_progress">Eine Sicherung läuft bereits</string>
+    <string name="gamedetail_steam_backups_result_not_connected">Steam ist nicht verbunden. Melde dich bei Steam an und versuche es erneut.</string>
+    <string name="gamedetail_steam_backups_result_romm_signed_out">Kein RomM-Konto angemeldet. Melde dich bei RomM an und versuche es erneut.</string>
+    <string name="gamedetail_steam_backups_result_not_on_server">Dieses Spiel ist noch nicht in RomM. Synchronisiere die Bibliothek und versuche es erneut.</string>
+    <string name="gamedetail_steam_backups_result_cloud_failed">Steam Cloud konnte nicht gelesen werden. Prüfe die Verbindung und versuche es erneut.</string>
+    <string name="gamedetail_steam_backups_result_cache_failed">Die Sicherung konnte nicht auf diesem Gerät gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</string>
+    <string name="gamedetail_steam_backups_result_upload_failed">Auf diesem Gerät behalten, nicht an RomM gesendet. Prüfe die RomM-Verbindung und versuche es erneut.</string>
+    <string name="gamedetail_steam_backups_result_failed">Sicherung fehlgeschlagen. Prüfe die Steam- und RomM-Verbindung und versuche es erneut.</string>
+    <string name="gamedetail_steam_backups_delete_title">Sicherung löschen?</string>
+    <string name="gamedetail_steam_backups_delete_message">Löscht die Sicherung vom %1$s von diesem Gerät.</string>
+    <string name="gamedetail_steam_backups_delete_confirm">Löschen</string>
+    <string name="gamedetail_steam_backups_delete_cancel">Abbrechen</string>
+    <string name="gamedetail_steam_backups_delete_failed">Die Sicherung konnte nicht gelöscht werden. Versuche es erneut.</string>
+    <string name="gamedetail_steam_backups_hint_delete">Löschen</string>
+    <string name="gamedetail_steam_backups_delete_description">Sicherung löschen</string>
+    <string name="gamedetail_rail_overview">Übersicht</string>
+    <string name="gamedetail_overview_favorited">Favorisiert</string>
+    <string name="gamedetail_overview_not_downloaded">Nicht heruntergeladen</string>
+    <string name="gamedetail_overview_no_metadata">Keine Metadaten gefunden</string>
+    <string name="gamedetail_overview_match">Zuordnen</string>
+    <string name="gamedetail_overview_play_achievements">Erfolge</string>
+    <string name="gamedetail_overview_not_played">Nicht gespielt</string>
+    <string name="gamedetail_achievements_filter_all">Alle %1$d</string>
+    <string name="gamedetail_achievements_filter_unlocked">Freigeschaltet %1$d</string>
+    <string name="gamedetail_achievements_filter_locked">Gesperrt %1$d</string>
+    <string name="gamedetail_more_options_start_options">Startoptionen</string>
+    <string name="gamedetail_more_options_sync_saves">Spielstände synchronisieren</string>
+    <string name="gamedetail_more_options_visible_to_friends">Für Freunde sichtbar</string>
+    <string name="gamedetail_more_options_value_on">An</string>
+    <string name="gamedetail_more_options_value_off">Aus</string>
 </resources>

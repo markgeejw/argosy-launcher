@@ -141,7 +141,25 @@ When promoting beta to stable:
 - No technical jargon unless necessary
 - If you need multiple sentences, the note is too detailed
 
-### 5. Examples
+### 5. Phrasing calibration (owner corrections, 3.2.0)
+- Name the change, not how it works: "New custom grid edit mode", "Redesigned notifications".
+  No controls ("hold A"), no comparisons ("instead of the options menu"), no mechanics.
+- Precise scope, never vague: name the one layout or screen it applies to ("custom grid", not
+  "Home"); no stand-ins like "lists" or "tiles appear sooner".
+- About 8 words. Feature lines name the feature; fix lines are "Fix <thing> <doing wrong thing>".
+- "(experimental)" means the maintainer is not fully confident the functionality works. Ask
+  which features get it; never infer it from "new" or "third-party".
+- A topic the owner wants minimised gets one line, usually its fix.
+- New vs redesigned: something that already shipped and changed shape is "Redesigned X" under
+  Improvements, not a New Feature. Check `git log <last-tag>` history before calling anything new.
+- Before / after:
+  - "Hold A on a Home tile to edit the grid in place: move and resize tiles..." -> "New custom grid edit mode (experimental)"
+  - "Notifications as a capsule on the nearest screen edge, with the game's cover" -> "Redesigned notifications"
+  - "Home tiles appear right after the startup screen" -> "Faster custom grid loading at startup"
+- Process: show one complete draft. On feedback, change only the flagged lines, and recheck
+  every other line against these rules before re-posting.
+
+### 6. Examples
 
 **BAD (too granular):**
 ```
@@ -334,7 +352,7 @@ On every release:
 3. Agree on the specific wording for each change before editing.
 4. If the wiki was updated, bump the marker in `wiki/Home.md` to the new tag. If nothing changed, leave the marker alone - bumping it would falsely imply the new version was reviewed and documented.
 
-Betas move the marker the same as stable since beta testers are the main wiki audience. The wiki lives at `wiki/` in this repo and is mirrored to the GitHub wiki.
+Betas skip the wiki review entirely (owner, 2026-12-11: "no wiki for betas"); the marker moves only on a stable release, which documents everything since the last stable. The wiki lives at `wiki/` in this repo and is mirrored to the GitHub wiki.
 
 ## Platform/Emulator Changes
 

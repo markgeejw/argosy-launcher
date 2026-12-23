@@ -2,10 +2,12 @@ package com.nendo.argosy.data.repository
 
 import android.content.Context
 import com.nendo.argosy.data.emulator.CoreVersionExtractor
+import com.nendo.argosy.data.emulator.CustomEmulatorOverlays
 import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.LibretroStatePathResolver
 import com.nendo.argosy.data.emulator.RetroArchConfigParser
 import com.nendo.argosy.data.emulator.RetroArchPathResolver
+import com.nendo.argosy.data.emulator.definitions.BundledEmulatorDefinitions
 import com.nendo.argosy.data.local.dao.EmulatorSaveConfigDao
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.dao.PendingSyncQueueDao
@@ -15,7 +17,6 @@ import com.nendo.argosy.data.local.dao.StateCacheDao
 import com.nendo.argosy.data.local.dao.StateTombstoneDao
 import com.nendo.argosy.data.local.entity.EmulatorSaveConfigEntity
 import com.nendo.argosy.data.preferences.SyncPreferencesRepository
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.data.sync.StateOwnershipTracker
 import com.nendo.argosy.data.sync.SyncPayloadCodec
 import com.nendo.argosy.libretro.LibretroStateSlots
@@ -23,6 +24,7 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -51,6 +53,7 @@ class StateCacheManagerDiscoveryTest {
 
     @Before
     fun setUp() {
+        BundledEmulatorDefinitions.publish()
         statesDir = temp.newFolder("states")
         coEvery { emulatorSaveConfigDao.getByEmulator(any()) } returns null
         coEvery { libretroStatePathResolver.liveStateBaseDir(any<Long>()) } returns statesDir
@@ -63,7 +66,6 @@ class StateCacheManagerDiscoveryTest {
             saveSyncDao = mockk<SaveSyncDao>(relaxed = true),
             pendingSyncQueueDao = mockk<PendingSyncQueueDao>(relaxed = true),
             emulatorSaveConfigDao = emulatorSaveConfigDao,
-            preferencesRepository = mockk<UserPreferencesRepository>(relaxed = true),
             syncPreferencesRepository = mockk<SyncPreferencesRepository>(relaxed = true),
             coreVersionExtractor = mockk<CoreVersionExtractor>(relaxed = true),
             retroArchConfigParser = mockk<RetroArchConfigParser>(relaxed = true),
@@ -74,6 +76,11 @@ class StateCacheManagerDiscoveryTest {
             attributionRepository = mockk(relaxed = true),
             stateOwnershipTracker = mockk<StateOwnershipTracker>(relaxed = true)
         )
+    }
+
+    @After
+    fun tearDown() {
+        CustomEmulatorOverlays.clear()
     }
 
     private fun zipWith(archiveName: String, entryName: String): File {

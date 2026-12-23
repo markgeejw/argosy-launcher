@@ -1,5 +1,6 @@
 package com.nendo.argosy.ui.components
 
+import com.nendo.argosy.R
 import com.nendo.argosy.domain.model.FOLDER_MEMBER_PAGE_INDEX
 import com.nendo.argosy.domain.model.GridCell
 import com.nendo.argosy.domain.model.HomeTile
@@ -35,17 +36,17 @@ class CustomGridDecorFocusTest {
         parentTileId = 2L
     )
 
-    private fun state(decorEditing: Boolean = false, cell: GridCell = GridCell(0, 0)) = CustomGridState(
+    private fun state(editing: Boolean = false, cell: GridCell = GridCell(0, 0)) = CustomGridState(
         tiles = listOf(sticker, folder, member),
         cell = cell,
         columns = 3,
         rows = 1,
         storedPages = 1,
-        decorEditing = decorEditing
+        editor = if (editing) GridEditorState() else null
     )
 
     @Test
-    fun `a sticker is not the focused tile outside decoration editing`() {
+    fun `a sticker is not the focused tile outside edit mode`() {
         val grid = state()
 
         assertNull(grid.focusedTile)
@@ -54,8 +55,8 @@ class CustomGridDecorFocusTest {
     }
 
     @Test
-    fun `a sticker is the focused tile while decorations are edited`() {
-        assertEquals(1L, state(decorEditing = true).focusedTile?.id)
+    fun `a sticker is the focused tile in edit mode`() {
+        assertEquals(1L, state(editing = true).focusedTile?.id)
     }
 
     @Test
@@ -77,5 +78,13 @@ class CustomGridDecorFocusTest {
 
         assertTrue(grid.folderChooserTargets.isEmpty())
         assertEquals(listOf(2L), state().copy(folderChooser = FolderChooserState(tileId = 1L)).folderChooserTargets.map { it.id })
+    }
+
+    @Test
+    fun `the folder chooser leads with a new folder row that says where the folder goes`() {
+        val newRow = state().copy(folderChooser = FolderChooserState(tileId = 1L)).pickerUi()?.rows?.first()
+
+        assertEquals(R.string.ui_folder_chooser_new, newRow?.titleRes)
+        assertEquals(R.string.ui_folder_chooser_new_subtitle, newRow?.subtitleRes)
     }
 }

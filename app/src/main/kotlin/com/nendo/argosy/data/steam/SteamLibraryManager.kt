@@ -88,10 +88,11 @@ class SteamLibraryManager @Inject constructor(
     private val imageCacheManager: ImageCacheManager,
     private val steamRepository: dagger.Lazy<SteamRepository>,
     private val steamIgdbResolver: dagger.Lazy<com.nendo.argosy.data.repository.SteamIgdbResolver>,
-    private val preferencesRepository: com.nendo.argosy.data.preferences.UserPreferencesRepository,
     private val syncPreferencesRepository: com.nendo.argosy.data.preferences.SyncPreferencesRepository,
     private val steamLibraryRepair: dagger.Lazy<SteamLibraryRepair>,
     private val gameArtDao: com.nendo.argosy.data.local.dao.GameArtDao,
+    private val steamConnection: dagger.Lazy<SteamConnectionManager>,
+    private val steamAchievements: dagger.Lazy<com.nendo.argosy.data.repository.SteamAchievementsRepository>,
     private val inventoryRefresh: com.nendo.argosy.data.stream.SunshineInventoryRefresh
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -128,6 +129,8 @@ class SteamLibraryManager @Inject constructor(
     @Volatile
     private var lastFullSyncAt: Instant? = null
     @Volatile
+    private var syncOnSignInRequested = false
+    @Volatile
     private var forceSyncRequested = false
     @Volatile
     private var forceOverwriteRequested = false
@@ -162,6 +165,18 @@ class SteamLibraryManager @Inject constructor(
                 handleLicenseList(callback)
             }
         }
+    }
+
+    /**
+     * Syncs the library when the next sign-in delivers its license list. Sign-ins made for
+     * other work, such as a Steam Cloud backup, only cache the licenses.
+     */
+    fun syncOnNextSignIn() {
+        syncOnSignInRequested = true
+    }
+
+    fun cancelSyncOnNextSignIn() {
+        syncOnSignInRequested = false
     }
 
     fun forceSyncWithOverwrite() {
@@ -208,15 +223,21 @@ class SteamLibraryManager @Inject constructor(
 
     private suspend fun handleLicenseList(callback: LicenseListCallback) {
         scope.launch { inventoryRefresh.refresh() }
-        try {
-            val licenses = callback.licenseList
-            cachedLicenses = licenses.toList()
-            persistLicensesToDb(licenses)
+        onLicenseList(callback.licenseList)
+    }
 
+    internal suspend fun onLicenseList(licenses: List<License>) {
+        cachedLicenses = licenses.toList()
+        persistLicensesToDb(licenses)
+        if (!syncOnSignInRequested && !forceSyncRequested) {
+            Log.d(TAG, "License list cached; no library sync was requested for this sign-in")
+            return
+        }
+        syncOnSignInRequested = false
+        try {
             if (shouldSkipSync()) {
                 return
             }
-
             startSyncFromLicenses(licenses)
         } finally {
             _settledSyncRuns.update { it + 1 }
@@ -226,7 +247,12 @@ class SteamLibraryManager @Inject constructor(
     private suspend fun startSyncFromLicenses(licenses: List<License>) {
         wasForceSync = forceSyncRequested
         wasForceOverwrite = forceOverwriteRequested
+        forceSyncRequested = false
         forceOverwriteRequested = false
+        steamConnection.get().hold().use { processLicenses(licenses) }
+    }
+
+    private suspend fun processLicenses(licenses: List<License>) {
         syncMutex.withLock {
             _syncState.value = LibrarySyncState.SyncingLicenses
 
@@ -481,6 +507,7 @@ class SteamLibraryManager @Inject constructor(
         }
         completeSyncState(gamesAdded, gamesUpdated)
         Log.d(TAG, "Library sync complete: $gamesAdded added, $gamesUpdated updated")
+        steamAchievements.get().requestCounts(force = true)
 
         if (wasForceSync) {
             gameDao.resetFailedStoreEnrichment()
@@ -519,7 +546,7 @@ class SteamLibraryManager @Inject constructor(
         }
         Log.d(TAG, "Enriching ${steamGames.size} incomplete games with Store API data")
 
-        val cacheScreenshots = preferencesRepository.userPreferences.first().syncScreenshotsEnabled
+        val cacheScreenshots = syncPreferencesRepository.preferences.first().syncScreenshotsEnabled
 
         for (game in steamGames) {
             val steamAppId = game.steamAppId ?: continue
@@ -716,14 +743,6 @@ class SteamLibraryManager @Inject constructor(
         } catch (e: Exception) {
             Log.e(TAG, "Failed to persist licenses: ${e.message}")
         }
-    }
-
-    fun cleanup() {
-        subscriptions.forEach { it.close() }
-        subscriptions.clear()
-        steamApps = null
-        callbackManager = null
-        syncPhase = SyncPhase.IDLE
     }
 
     suspend fun resetLibrary(): Int {

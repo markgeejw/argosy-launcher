@@ -2,12 +2,12 @@ package com.nendo.argosy.data.emulator.background
 
 import android.app.Application
 import android.content.Intent
+import com.nendo.argosy.data.emulator.CustomEmulatorOverlays
 import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.EmulatorResolver
+import com.nendo.argosy.data.emulator.definitions.BundledEmulatorDefinitions
 import com.nendo.argosy.data.preferences.AppPreferences
 import com.nendo.argosy.data.preferences.AppPreferencesRepository
-import com.nendo.argosy.data.preferences.UserPreferences
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.util.PermissionHelper
 import com.nendo.argosy.util.RootShell
 import io.mockk.every
@@ -32,6 +32,7 @@ class KeepAlivePolicyTest {
     private val emulatorResolver = mockk<EmulatorResolver> {
         every { resolveEmulatorId(DUCKSTATION) } returns "duckstation"
         every { resolveEmulatorId(VITA3K) } returns "vita3k"
+        every { resolveEmulatorId(RETROARCH) } returns "retroarch"
         every { resolveEmulatorId(OWN_PACKAGE) } returns null
         every { resolveEmulatorId(EmulatorRegistry.BUILTIN_PACKAGE) } returns null
     }
@@ -42,22 +43,23 @@ class KeepAlivePolicyTest {
     @Before
     fun stubRoot() {
         mockkObject(RootShell)
+        BundledEmulatorDefinitions.publish()
     }
 
     @After
     fun tearDown() {
         unmockkObject(RootShell)
+        CustomEmulatorOverlays.clear()
     }
 
     private fun policy(closeOnReturn: Boolean, root: Boolean, usageDeclined: Boolean = false): KeepAlivePolicy {
         every { RootShell.isAvailable } returns root
-        val preferences = mockk<UserPreferencesRepository> {
-            every { this@mockk.preferences } returns flowOf(UserPreferences(closeEmulatorOnSessionEnd = closeOnReturn))
-        }
         val appPreferences = mockk<AppPreferencesRepository> {
-            every { this@mockk.preferences } returns flowOf(AppPreferences(usageAccessDeclined = usageDeclined))
+            every { this@mockk.preferences } returns flowOf(
+                AppPreferences(closeEmulatorOnSessionEnd = closeOnReturn, usageAccessDeclined = usageDeclined)
+            )
         }
-        return KeepAlivePolicy(application, preferences, emulatorResolver, permissionHelper, appPreferences)
+        return KeepAlivePolicy(application, emulatorResolver, permissionHelper, appPreferences)
     }
 
     @Test
@@ -99,6 +101,15 @@ class KeepAlivePolicyTest {
     }
 
     @Test
+    fun `retroarch never stays open and always launches without history`() = runTest {
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY
+        val kept = policy(closeOnReturn = false, root = true)
+
+        assertFalse(kept.keepsAlive(RETROARCH))
+        assertEquals(flags, kept.launchFlags(RETROARCH, flags))
+    }
+
+    @Test
     fun `argosy itself never counts as a kept game`() = runTest {
         assertFalse(policy(closeOnReturn = false, root = true).keepsAlive(OWN_PACKAGE))
     }
@@ -118,5 +129,6 @@ class KeepAlivePolicyTest {
         const val OWN_PACKAGE = "com.nendo.argosy.debug"
         const val DUCKSTATION = "com.github.stenzek.duckstation"
         const val VITA3K = "org.vita3k.emulator"
+        const val RETROARCH = "com.retroarch"
     }
 }

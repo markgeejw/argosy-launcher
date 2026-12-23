@@ -119,7 +119,7 @@ class SyncCoordinatorUploadCacheIdTest {
             negotiateInventory = mockk(relaxed = true),
             gameArtDao = mockk(relaxed = true),
             snapshotRouter = snapshotRouter,
-            liveSavePath = com.nendo.argosy.data.sync.fixtures.cachedPathAsStored(),
+            liveSavePath = com.nendo.argosy.data.sync.fixtures.cachedPathAsStored(), sessionPreferences = com.nendo.argosy.data.sync.fixtures.noSessionInPlay(),
         )
     }
 
@@ -150,6 +150,56 @@ class SyncCoordinatorUploadCacheIdTest {
                 uploadedCacheId = 7777L,
             )
         }
+    }
+
+    @Test
+    fun `a flagged cache of a local or vanished game has its flag cleared and is never uploaded`() = runTest {
+        val local = SaveCacheEntity(
+            id = 8001L, gameId = 2L, emulatorId = "snes9x", cachedAt = Instant.parse("2026-05-20T12:00:00Z"),
+            saveSize = 1L, cachePath = "2/2026/save.srm", channelName = "autosave", needsRemoteSync = true
+        )
+        val gone = local.copy(id = 8002L, gameId = 3L, channelName = null)
+        coEvery { gameDao.getById(2L) } returns game.copy(id = 2L, rommId = null, source = GameSource.LOCAL_ONLY)
+        coEvery { gameDao.getById(3L) } returns null
+        coEvery { saveCacheDao.getNeedingRemoteSync() } returns listOf(local, gone)
+
+        coordinator.processQueue()
+
+        coVerify(atLeast = 1) { saveCacheDao.clearRemoteSyncFlag(8001L) }
+        coVerify(atLeast = 1) { saveCacheDao.clearRemoteSyncFlag(8002L) }
+        coVerify(exactly = 0) { saveSyncRepository.uploadSave(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { saveSyncRepository.uploadCacheEntry(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a flagged cache of a server-backed game keeps its flag until it uploads`() = runTest {
+        val cache = SaveCacheEntity(
+            id = 8003L, gameId = 1L, emulatorId = "snes9x", cachedAt = Instant.parse("2026-05-20T12:00:00Z"),
+            saveSize = 1L, cachePath = "1/2026/save.srm", channelName = null, needsRemoteSync = true
+        )
+        coEvery { saveCacheDao.getNeedingRemoteSync() } returns listOf(cache)
+
+        coordinator.processQueue()
+
+        coVerify(exactly = 0) { saveCacheDao.clearRemoteSyncFlag(8003L) }
+        coVerify(exactly = 1) { saveSyncRepository.uploadSave(1L, "snes9x", null, any(), any(), 8003L) }
+    }
+
+    @Test
+    fun `a flagged cache of a game with no ROM file uploads only when Peanuts can run the game`() = runTest {
+        val cache = SaveCacheEntity(
+            id = 8004L, gameId = 1L, emulatorId = "peanuts", cachedAt = Instant.parse("2026-05-20T12:00:00Z"),
+            saveSize = 1L, cachePath = "1/2026/save.zip", channelName = null, needsRemoteSync = true
+        )
+        coEvery { saveCacheDao.getNeedingRemoteSync() } returns listOf(cache)
+
+        coEvery { gameDao.getById(any()) } returns game.copy(localPath = null)
+        coordinator.processQueue()
+        coVerify(exactly = 0) { saveSyncRepository.uploadSave(any(), any(), any(), any(), any(), any()) }
+
+        coEvery { gameDao.getById(any()) } returns game.copy(localPath = null, playableInPeanuts = true)
+        coordinator.processQueue()
+        coVerify(exactly = 1) { saveSyncRepository.uploadSave(1L, "peanuts", null, any(), any(), 8004L) }
     }
 
     @Test

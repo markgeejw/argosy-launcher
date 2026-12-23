@@ -26,13 +26,14 @@ data class DisplayPreferences(
     val showStatusClock: Boolean = true,
     val showStatusBattery: Boolean = true,
     val showStatusNetwork: Boolean = false,
+    val compactStatusBar: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val primaryColor: Int? = null,
-    val secondaryColor: Int? = null,
-    val tertiaryColor: Int? = null,
     val surfaceTintBleed: Int = 0,
-    val backdropEnabled: Boolean = false,
-    val backdropPreset: BackdropPreset = BackdropPreset.DOTS,
+    val surfaceMaterial: SurfaceMaterial = SurfaceMaterial.AUTO,
+    val surfaceMaterialStrength: Int = ComponentDefaults.SurfaceMaterial.strengthDefault,
+    val backdropEnabled: Boolean = true,
+    val backdropPreset: BackdropPreset = BackdropPreset.COVER_GLOW,
     val backdropCellSize: Int = ComponentDefaults.SurfaceBackdrop.cellSizeDefaultDp,
     val backdropScatter: Int = 200,
     val backdropScaleJitter: Int = 100,
@@ -51,8 +52,10 @@ data class DisplayPreferences(
     val bodyFontScale: Int = 100,
     val gridDensity: GridDensity = GridDensity.NORMAL,
     val libraryLayout: LibraryLayout = LibraryLayout.GRID,
-    val libraryListStyle: LibraryListStyle = LibraryListStyle.RELAXED,
+    val gameSetView: GameSetViewPreferences = GameSetViewPreferences(),
     val libraryBoxArt3d: Boolean = false,
+    val libraryShowTitles: Boolean = false,
+    val libraryDetailsPane: Boolean = true,
     val libraryDefaultSort: String = "TITLE",
     val libraryDefaultSortDescending: Boolean? = null,
     val sortInstalledFirst: Boolean = false,
@@ -61,13 +64,13 @@ data class DisplayPreferences(
     val libraryDefaultPlatformId: Long? = null,
     val libraryDefaultRegions: Set<String> = emptySet(),
     val libraryDefaultPlayers: com.nendo.argosy.domain.model.PlayerCountBucket? = null,
-    val uiScale: Int = 100,
+    val uiScaleStep: UiScaleStep = UiScaleStep.DEFAULT,
     val reduceAnimations: Boolean = false,
     val gripReserveMode: GripReserveMode = GripReserveMode.OFF,
     val gripReservePercent: Int = 35,
     val gripAutoControllers: com.nendo.argosy.domain.model.GripAutoControllers =
         com.nendo.argosy.domain.model.GripAutoControllers(),
-    val backgroundBlur: Int = 40,
+    val homeArtBlur: Int = ComponentDefaults.Background.homeArtBlur,
     val backgroundSaturation: Int = 100,
     val backgroundOpacity: Int = 100,
     val useGameBackground: Boolean = true,
@@ -78,12 +81,11 @@ data class DisplayPreferences(
     val presentationStyle: com.nendo.argosy.domain.model.PresentationStyle =
         com.nendo.argosy.domain.model.PresentationStyle(),
     val presentationBackgroundBlur: Int = 0,
-    val useAccentColorFooter: Boolean = false,
-    val compactFooter: Boolean = false,
     val hideSystemNavigationBar: Boolean = true,
     val hideSystemStatusBar: Boolean = true,
     val screenOrientation: ScreenOrientationMode = ScreenOrientationMode.AUTO,
-    val lockScreenArt: Boolean = true,
+    val filePicker: FilePickerMode? = null,
+    val lockScreen: LockScreenSettings = LockScreenSettings(),
     val homeAppAvailable: Boolean = true,
     val iconPack: String? = null,
     val boxArtShape: BoxArtShape = BoxArtShape.STANDARD,
@@ -107,6 +109,8 @@ data class DisplayPreferences(
     val videoWallpaperEnabled: Boolean = false,
     val videoWallpaperDelaySeconds: Int = 3,
     val videoWallpaperMuted: Boolean = ComponentDefaults.Background.videoWallpaperMuted,
+    val videoWallpaperStyle: VideoWallpaperStyle = VideoWallpaperStyle.FULL_SCREEN,
+    val videoWallpaperDim: VideoWallpaperDim = VideoWallpaperDim.MEDIUM,
     val ambientLedEnabled: Boolean = false,
     val ambientLedBrightness: Int = 100,
     val ambientLedAudioBrightness: Boolean = true,
@@ -154,11 +158,12 @@ class DisplayPreferencesRepository @Inject constructor(
         val SHOW_STATUS_CLOCK = booleanPreferencesKey("show_status_clock")
         val SHOW_STATUS_BATTERY = booleanPreferencesKey("show_status_battery")
         val SHOW_STATUS_NETWORK = booleanPreferencesKey("show_status_network")
+        val COMPACT_STATUS_BAR = booleanPreferencesKey("compact_status_bar")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val PRIMARY_COLOR = intPreferencesKey("primary_color")
-        val SECONDARY_COLOR = intPreferencesKey("secondary_color")
-        val TERTIARY_COLOR = intPreferencesKey("tertiary_color")
         val SURFACE_TINT_BLEED = intPreferencesKey("surface_tint_bleed")
+        val SURFACE_MATERIAL = stringPreferencesKey("surface_material")
+        val SURFACE_MATERIAL_STRENGTH = intPreferencesKey("surface_material_strength")
         val BACKDROP_ENABLED = booleanPreferencesKey("backdrop_enabled")
         val BACKDROP_PRESET = stringPreferencesKey("backdrop_preset")
         val BACKDROP_CELL_SIZE = intPreferencesKey("backdrop_cell_size")
@@ -179,8 +184,11 @@ class DisplayPreferencesRepository @Inject constructor(
         val FONT_BODY_SCALE = intPreferencesKey("font_body_scale")
         val UI_DENSITY = stringPreferencesKey("ui_density")
         val LIBRARY_LAYOUT = stringPreferencesKey("library_layout")
-        val LIBRARY_LIST_STYLE = stringPreferencesKey("library_list_style")
+        val GAME_SET_LAYOUT = stringPreferencesKey("game_set_layout")
+        val GAME_SET_DENSITY = stringPreferencesKey("game_set_density")
         val LIBRARY_BOX_ART_3D = booleanPreferencesKey("library_box_art_3d")
+        val LIBRARY_SHOW_TITLES = booleanPreferencesKey("library_show_titles")
+        val LIBRARY_DETAILS_PANE = booleanPreferencesKey("library_details_pane")
         val LIBRARY_DEFAULT_SORT = stringPreferencesKey("library_default_sort")
         val LIBRARY_DEFAULT_SORT_DESC = booleanPreferencesKey("library_default_sort_desc")
         val SORT_INSTALLED_FIRST = booleanPreferencesKey("sort_installed_first")
@@ -190,11 +198,12 @@ class DisplayPreferencesRepository @Inject constructor(
         val LIBRARY_DEFAULT_PLATFORM_ID = longPreferencesKey("library_default_platform_id")
         val LIBRARY_DEFAULT_REGIONS = stringSetPreferencesKey("library_default_regions")
         val LIBRARY_DEFAULT_PLAYERS = stringPreferencesKey("library_default_players")
-        val UI_SCALE = intPreferencesKey("ui_scale")
+        val UI_SCALE_STEP = stringPreferencesKey("ui_scale_step")
         val REDUCE_ANIMATIONS = booleanPreferencesKey("reduce_animations")
         val GRIP_RESERVE_ENABLED = booleanPreferencesKey("grip_reserve_enabled")
         val GRIP_RESERVE_PERCENT = intPreferencesKey("grip_reserve_percent")
-        val BACKGROUND_BLUR = intPreferencesKey("background_blur")
+        val LEGACY_BACKGROUND_BLUR = intPreferencesKey("background_blur")
+        val HOME_ART_BLUR = intPreferencesKey("home_art_blur")
         val BACKGROUND_SATURATION = intPreferencesKey("background_saturation")
         val BACKGROUND_OPACITY = intPreferencesKey("background_opacity")
         val USE_GAME_BACKGROUND = booleanPreferencesKey("use_game_background")
@@ -203,12 +212,12 @@ class DisplayPreferencesRepository @Inject constructor(
         val HOME_LAYOUT_CONFIG = stringPreferencesKey("home_layout_config")
         val PRESENTATION_STYLE = stringPreferencesKey("presentation_style")
         val PRESENTATION_BACKGROUND_BLUR = intPreferencesKey("presentation_background_blur")
-        val USE_ACCENT_COLOR_FOOTER = booleanPreferencesKey("use_accent_color_footer")
-        val COMPACT_FOOTER = booleanPreferencesKey("compact_footer")
         val HIDE_SYSTEM_NAVIGATION_BAR = booleanPreferencesKey("hide_system_navigation_bar")
         val HIDE_SYSTEM_STATUS_BAR = booleanPreferencesKey("hide_system_status_bar")
         val SCREEN_ORIENTATION = stringPreferencesKey("screen_orientation")
+        val FILE_PICKER = stringPreferencesKey("file_picker")
         val LOCK_SCREEN_ART = booleanPreferencesKey("lock_screen_art")
+        val LOCK_SCREEN_STYLE = stringPreferencesKey("lock_screen_style")
         val LOCK_SCREEN_ART_APPLIED = booleanPreferencesKey("lock_screen_art_applied")
         val LIVE_WALLPAPER_OFFERED = booleanPreferencesKey("live_wallpaper_offered")
         val HOME_APP_AVAILABLE = booleanPreferencesKey("home_app_available")
@@ -237,6 +246,8 @@ class DisplayPreferencesRepository @Inject constructor(
         val VIDEO_WALLPAPER_ENABLED = booleanPreferencesKey("video_wallpaper_enabled")
         val VIDEO_WALLPAPER_DELAY_SECONDS = intPreferencesKey("video_wallpaper_delay_seconds")
         val VIDEO_WALLPAPER_MUTED = booleanPreferencesKey("video_wallpaper_muted")
+        val VIDEO_WALLPAPER_STYLE = stringPreferencesKey("video_wallpaper_style")
+        val VIDEO_WALLPAPER_DIM = stringPreferencesKey("video_wallpaper_dim")
         val AMBIENT_LED_ENABLED = booleanPreferencesKey("ambient_led_enabled")
         val AMBIENT_LED_BRIGHTNESS = intPreferencesKey("ambient_led_brightness")
         val AMBIENT_LED_AUDIO_BRIGHTNESS = booleanPreferencesKey("ambient_led_audio_brightness")
@@ -269,13 +280,16 @@ class DisplayPreferencesRepository @Inject constructor(
             showStatusClock = prefs[Keys.SHOW_STATUS_CLOCK] ?: true,
             showStatusBattery = prefs[Keys.SHOW_STATUS_BATTERY] ?: true,
             showStatusNetwork = prefs[Keys.SHOW_STATUS_NETWORK] ?: false,
+            compactStatusBar = prefs[Keys.COMPACT_STATUS_BAR] ?: false,
             themeMode = ThemeMode.fromString(prefs[Keys.THEME_MODE]),
             primaryColor = prefs[Keys.PRIMARY_COLOR],
-            secondaryColor = prefs[Keys.SECONDARY_COLOR],
-            tertiaryColor = prefs[Keys.TERTIARY_COLOR],
             surfaceTintBleed = prefs[Keys.SURFACE_TINT_BLEED] ?: 0,
-            backdropEnabled = prefs[Keys.BACKDROP_ENABLED] ?: false,
-            backdropPreset = BackdropPreset.fromString(prefs[Keys.BACKDROP_PRESET]),
+            surfaceMaterial = SurfaceMaterial.fromString(prefs[Keys.SURFACE_MATERIAL]),
+            surfaceMaterialStrength = clampSurfaceMaterialStrength(
+                prefs[Keys.SURFACE_MATERIAL_STRENGTH] ?: ComponentDefaults.SurfaceMaterial.strengthDefault
+            ),
+            backdropEnabled = backdropEnabledIn(prefs),
+            backdropPreset = backdropPresetIn(prefs),
             backdropCellSize = prefs[Keys.BACKDROP_CELL_SIZE] ?: ComponentDefaults.SurfaceBackdrop.cellSizeDefaultDp,
             backdropScatter = prefs[Keys.BACKDROP_SCATTER] ?: 200,
             backdropScaleJitter = prefs[Keys.BACKDROP_SCALE_JITTER] ?: 100,
@@ -294,8 +308,13 @@ class DisplayPreferencesRepository @Inject constructor(
             bodyFontScale = prefs[Keys.FONT_BODY_SCALE] ?: 100,
             gridDensity = GridDensity.fromString(prefs[Keys.UI_DENSITY]),
             libraryLayout = LibraryLayout.fromString(prefs[Keys.LIBRARY_LAYOUT]),
-            libraryListStyle = LibraryListStyle.fromString(prefs[Keys.LIBRARY_LIST_STYLE]),
+            gameSetView = GameSetViewPreferences(
+                layout = LibraryLayout.fromString(prefs[Keys.GAME_SET_LAYOUT] ?: prefs[Keys.LIBRARY_LAYOUT]),
+                density = GridDensity.fromString(prefs[Keys.GAME_SET_DENSITY] ?: prefs[Keys.UI_DENSITY])
+            ),
             libraryBoxArt3d = prefs[Keys.LIBRARY_BOX_ART_3D] ?: false,
+            libraryShowTitles = prefs[Keys.LIBRARY_SHOW_TITLES] ?: false,
+            libraryDetailsPane = prefs[Keys.LIBRARY_DETAILS_PANE] ?: true,
             libraryDefaultSort = prefs[Keys.LIBRARY_DEFAULT_SORT] ?: "TITLE",
             libraryDefaultSortDescending = prefs[Keys.LIBRARY_DEFAULT_SORT_DESC],
             sortInstalledFirst = prefs[Keys.SORT_INSTALLED_FIRST] ?: false,
@@ -306,12 +325,13 @@ class DisplayPreferencesRepository @Inject constructor(
             libraryDefaultPlayers = com.nendo.argosy.domain.model.PlayerCountBucket.fromName(
                 prefs[Keys.LIBRARY_DEFAULT_PLAYERS]
             ),
-            uiScale = prefs[Keys.UI_SCALE] ?: 100,
+            uiScaleStep = UiScaleStep.fromString(prefs[Keys.UI_SCALE_STEP]),
             reduceAnimations = prefs[Keys.REDUCE_ANIMATIONS] ?: false,
             gripReserveMode = readGripReserveMode(prefs),
             gripReservePercent = (prefs[Keys.GRIP_RESERVE_PERCENT] ?: 35).coerceIn(10, 40),
             gripAutoControllers = readGripAutoControllers(prefs),
-            backgroundBlur = prefs[Keys.BACKGROUND_BLUR] ?: 40,
+            homeArtBlur = prefs[Keys.HOME_ART_BLUR] ?: prefs[Keys.LEGACY_BACKGROUND_BLUR]
+                ?: ComponentDefaults.Background.homeArtBlur,
             backgroundSaturation = prefs[Keys.BACKGROUND_SATURATION] ?: 100,
             backgroundOpacity = prefs[Keys.BACKGROUND_OPACITY] ?: 100,
             useGameBackground = prefs[Keys.USE_GAME_BACKGROUND] ?: true,
@@ -324,12 +344,14 @@ class DisplayPreferencesRepository @Inject constructor(
                 prefs[Keys.PRESENTATION_STYLE]
             ),
             presentationBackgroundBlur = prefs[Keys.PRESENTATION_BACKGROUND_BLUR] ?: 0,
-            useAccentColorFooter = prefs[Keys.USE_ACCENT_COLOR_FOOTER] ?: false,
-            compactFooter = prefs[Keys.COMPACT_FOOTER] ?: false,
             hideSystemNavigationBar = prefs[Keys.HIDE_SYSTEM_NAVIGATION_BAR] ?: true,
             hideSystemStatusBar = prefs[Keys.HIDE_SYSTEM_STATUS_BAR] ?: true,
             screenOrientation = ScreenOrientationMode.fromString(prefs[Keys.SCREEN_ORIENTATION]),
-            lockScreenArt = prefs[Keys.LOCK_SCREEN_ART] ?: true,
+            filePicker = FilePickerMode.fromString(prefs[Keys.FILE_PICKER]),
+            lockScreen = LockScreenSettings(
+                showsArt = prefs[Keys.LOCK_SCREEN_ART] ?: true,
+                style = LockScreenStyle.fromString(prefs[Keys.LOCK_SCREEN_STYLE])
+            ),
             homeAppAvailable = prefs[Keys.HOME_APP_AVAILABLE] ?: true,
             iconPack = prefs[Keys.ICON_PACK],
             boxArtShape = BoxArtShape.fromString(prefs[Keys.BOX_ART_SHAPE]),
@@ -357,6 +379,8 @@ class DisplayPreferencesRepository @Inject constructor(
             videoWallpaperEnabled = prefs[Keys.VIDEO_WALLPAPER_ENABLED] ?: false,
             videoWallpaperDelaySeconds = prefs[Keys.VIDEO_WALLPAPER_DELAY_SECONDS] ?: 3,
             videoWallpaperMuted = prefs[Keys.VIDEO_WALLPAPER_MUTED] ?: ComponentDefaults.Background.videoWallpaperMuted,
+            videoWallpaperStyle = VideoWallpaperStyle.fromString(prefs[Keys.VIDEO_WALLPAPER_STYLE]),
+            videoWallpaperDim = VideoWallpaperDim.fromString(prefs[Keys.VIDEO_WALLPAPER_DIM]),
             ambientLedEnabled = prefs[Keys.AMBIENT_LED_ENABLED] ?: false,
             ambientLedBrightness = prefs[Keys.AMBIENT_LED_BRIGHTNESS] ?: 100,
             ambientLedAudioBrightness = prefs[Keys.AMBIENT_LED_AUDIO_BRIGHTNESS] ?: true,
@@ -406,18 +430,13 @@ class DisplayPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.SHOW_STATUS_NETWORK] = show }
     }
 
-    suspend fun setCustomColors(primary: Int?, secondary: Int?, tertiary: Int?) {
-        dataStore.edit { prefs ->
-            if (primary != null) prefs[Keys.PRIMARY_COLOR] = primary else prefs.remove(Keys.PRIMARY_COLOR)
-            if (secondary != null) prefs[Keys.SECONDARY_COLOR] = secondary else prefs.remove(Keys.SECONDARY_COLOR)
-            if (tertiary != null) prefs[Keys.TERTIARY_COLOR] = tertiary else prefs.remove(Keys.TERTIARY_COLOR)
-        }
+    suspend fun setCompactStatusBar(compact: Boolean) {
+        dataStore.edit { it[Keys.COMPACT_STATUS_BAR] = compact }
     }
 
-    suspend fun setSecondaryColor(color: Int?) {
+    suspend fun setPrimaryColor(color: Int?) {
         dataStore.edit { prefs ->
-            if (color != null) prefs[Keys.SECONDARY_COLOR] = color
-            else prefs.remove(Keys.SECONDARY_COLOR)
+            if (color != null) prefs[Keys.PRIMARY_COLOR] = color else prefs.remove(Keys.PRIMARY_COLOR)
         }
     }
 
@@ -425,13 +444,34 @@ class DisplayPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.SURFACE_TINT_BLEED] = bleed.coerceIn(0, 100) }
     }
 
+    suspend fun setSurfaceMaterial(material: SurfaceMaterial) {
+        dataStore.edit { it[Keys.SURFACE_MATERIAL] = material.name }
+    }
+
+    suspend fun setSurfaceMaterialStrength(strength: Int) {
+        dataStore.edit { it[Keys.SURFACE_MATERIAL_STRENGTH] = clampSurfaceMaterialStrength(strength) }
+    }
+
+    private fun backdropUntouched(prefs: Preferences): Boolean =
+        Keys.BACKDROP_ENABLED !in prefs && Keys.BACKDROP_PRESET !in prefs
+
+    private fun backdropEnabledIn(prefs: Preferences): Boolean =
+        prefs[Keys.BACKDROP_ENABLED] ?: backdropUntouched(prefs)
+
+    private fun backdropPresetIn(prefs: Preferences): BackdropPreset =
+        if (backdropUntouched(prefs)) BackdropPreset.COVER_GLOW else BackdropPreset.fromString(prefs[Keys.BACKDROP_PRESET])
+
     suspend fun setBackdropEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.BACKDROP_ENABLED] = enabled }
+        dataStore.edit {
+            it[Keys.BACKDROP_PRESET] = backdropPresetIn(it).name
+            it[Keys.BACKDROP_ENABLED] = enabled
+        }
     }
 
     /** Applies a preset as a saved layer config: writes the preset plus its default edge and vertex layers. */
     suspend fun setBackdropPreset(preset: BackdropPreset, edgeStyle: BackdropEdgeStyle, vertexIcons: BackdropVertexIcon) {
         dataStore.edit {
+            it[Keys.BACKDROP_ENABLED] = backdropEnabledIn(it)
             it[Keys.BACKDROP_PRESET] = preset.name
             it[Keys.BACKDROP_EDGE_STYLE] = edgeStyle.name
             it[Keys.BACKDROP_VERTEX_ICONS] = vertexIcons.name
@@ -510,12 +550,24 @@ class DisplayPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.LIBRARY_LAYOUT] = layout.name }
     }
 
-    suspend fun setLibraryListStyle(style: LibraryListStyle) {
-        dataStore.edit { it[Keys.LIBRARY_LIST_STYLE] = style.name }
+    suspend fun setGameSetLayout(layout: LibraryLayout) {
+        dataStore.edit { it[Keys.GAME_SET_LAYOUT] = layout.name }
+    }
+
+    suspend fun setGameSetDensity(density: GridDensity) {
+        dataStore.edit { it[Keys.GAME_SET_DENSITY] = density.name }
     }
 
     suspend fun setLibraryBoxArt3d(enabled: Boolean) {
         dataStore.edit { it[Keys.LIBRARY_BOX_ART_3D] = enabled }
+    }
+
+    suspend fun setLibraryShowTitles(enabled: Boolean) {
+        dataStore.edit { it[Keys.LIBRARY_SHOW_TITLES] = enabled }
+    }
+
+    suspend fun setLibraryDetailsPane(enabled: Boolean) {
+        dataStore.edit { it[Keys.LIBRARY_DETAILS_PANE] = enabled }
     }
 
     suspend fun setLibraryDefaultSort(option: String, descending: Boolean) {
@@ -582,8 +634,8 @@ class DisplayPreferencesRepository @Inject constructor(
         }
     }
 
-    suspend fun setUiScale(scale: Int) {
-        dataStore.edit { it[Keys.UI_SCALE] = scale.coerceIn(50, 150) }
+    suspend fun setUiScaleStep(step: UiScaleStep) {
+        dataStore.edit { it[Keys.UI_SCALE_STEP] = step.token }
     }
 
     suspend fun setReduceAnimations(enabled: Boolean) {
@@ -598,8 +650,8 @@ class DisplayPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.GRIP_RESERVE_PERCENT] = percent.coerceIn(10, 40) }
     }
 
-    suspend fun setBackgroundBlur(blur: Int) {
-        dataStore.edit { it[Keys.BACKGROUND_BLUR] = blur.coerceIn(0, 100) }
+    suspend fun setHomeArtBlur(blur: Int) {
+        dataStore.edit { it[Keys.HOME_ART_BLUR] = blur.coerceIn(0, 100) }
     }
 
     suspend fun setBackgroundSaturation(saturation: Int) {
@@ -646,14 +698,6 @@ class DisplayPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.PRESENTATION_BACKGROUND_BLUR] = blur.coerceIn(0, 100) }
     }
 
-    suspend fun setUseAccentColorFooter(use: Boolean) {
-        dataStore.edit { it[Keys.USE_ACCENT_COLOR_FOOTER] = use }
-    }
-
-    suspend fun setCompactFooter(enabled: Boolean) {
-        dataStore.edit { it[Keys.COMPACT_FOOTER] = enabled }
-    }
-
     suspend fun setHideSystemNavigationBar(hide: Boolean) {
         dataStore.edit { it[Keys.HIDE_SYSTEM_NAVIGATION_BAR] = hide }
     }
@@ -666,8 +710,16 @@ class DisplayPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.SCREEN_ORIENTATION] = mode.name }
     }
 
+    suspend fun setFilePicker(mode: FilePickerMode) {
+        dataStore.edit { it[Keys.FILE_PICKER] = mode.name }
+    }
+
     suspend fun setLockScreenArt(enabled: Boolean) {
         dataStore.edit { it[Keys.LOCK_SCREEN_ART] = enabled }
+    }
+
+    suspend fun setLockScreenStyle(style: LockScreenStyle) {
+        dataStore.edit { it[Keys.LOCK_SCREEN_STYLE] = style.name }
     }
 
     suspend fun setIconPack(packageName: String?) {
@@ -793,6 +845,14 @@ class DisplayPreferencesRepository @Inject constructor(
 
     suspend fun setVideoWallpaperMuted(muted: Boolean) {
         dataStore.edit { it[Keys.VIDEO_WALLPAPER_MUTED] = muted }
+    }
+
+    suspend fun setVideoWallpaperStyle(style: VideoWallpaperStyle) {
+        dataStore.edit { it[Keys.VIDEO_WALLPAPER_STYLE] = style.name }
+    }
+
+    suspend fun setVideoWallpaperDim(dim: VideoWallpaperDim) {
+        dataStore.edit { it[Keys.VIDEO_WALLPAPER_DIM] = dim.name }
     }
 
     suspend fun setAmbientLedEnabled(enabled: Boolean) {

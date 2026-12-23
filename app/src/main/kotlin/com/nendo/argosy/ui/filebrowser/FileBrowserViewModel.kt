@@ -1,34 +1,47 @@
 package com.nendo.argosy.ui.filebrowser
 
 import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nendo.argosy.R
 import com.nendo.argosy.core.storage.StorageVolume
+import com.nendo.argosy.data.preferences.DisplayPreferencesRepository
+import com.nendo.argosy.data.preferences.FilePickerMode
 import com.nendo.argosy.data.storage.FileAccessLayer
 import com.nendo.argosy.data.storage.FileInfo
 import com.nendo.argosy.data.storage.StorageVolumeDetector
 import com.nendo.argosy.util.StorageAccess
+import com.nendo.argosy.util.isTelevision
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
+
+private const val PICKED_FILES_DIR = "picked"
 
 @HiltViewModel
 class FileBrowserViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val volumeDetector: StorageVolumeDetector,
-    private val fileAccessLayer: FileAccessLayer
+    private val fileAccessLayer: FileAccessLayer,
+    private val displayPreferencesRepository: DisplayPreferencesRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(FileBrowserState())
@@ -36,6 +49,20 @@ class FileBrowserViewModel @Inject constructor(
 
     private val _resultPath = MutableSharedFlow<String>()
     val resultPath: SharedFlow<String> = _resultPath.asSharedFlow()
+
+    private val _systemPickerRequests = MutableSharedFlow<Unit>()
+    val systemPickerRequests: SharedFlow<Unit> = _systemPickerRequests.asSharedFlow()
+
+    private val _closeRequests = MutableSharedFlow<Unit>()
+    val closeRequests: SharedFlow<Unit> = _closeRequests.asSharedFlow()
+
+    private val rememberedFocus = mutableMapOf<String, String>()
+
+    private var openRequested = false
+
+    private var startPath: String? = null
+
+    private var listingJob: Job? = null
 
     init {
         recheckPermission()
@@ -70,10 +97,97 @@ class FileBrowserViewModel @Inject constructor(
                 )
             }
 
-            if (volumes.isNotEmpty()) {
-                navigate(volumes.first().path)
+            if (openRequested) openStart()
+        }
+    }
+
+    /**
+     * Lists [initialPath] when it is a folder inside a storage volume, else the folder holding it
+     * with the cursor on it, else the folder this browser last showed, else the first volume's
+     * root, keeping only files [filter] matches. When the player's file picker is the system one,
+     * it opens that picker instead and shows nothing until the picker answers.
+     */
+    fun open(filter: FileFilter?, initialPath: String?) {
+        _state.update { it.copy(fileFilter = filter, systemPickerNoticeRes = null) }
+        openRequested = true
+        startPath = initialPath
+        if (_state.value.volumes.isNotEmpty()) openStart()
+        viewModelScope.launch {
+            val chosen = displayPreferencesRepository.preferences.first().filePicker
+            if (FilePickerMode.resolve(chosen, context.isTelevision()) == FilePickerMode.SYSTEM) {
+                _state.update { it.copy(systemPickerOnly = true) }
+                _systemPickerRequests.emit(Unit)
+            } else {
+                _state.update { it.copy(systemPickerOnly = false) }
             }
         }
+    }
+
+    fun requestSystemPicker() {
+        viewModelScope.launch { _systemPickerRequests.emit(Unit) }
+    }
+
+    fun onSystemPickerUnavailable() {
+        _state.update {
+            it.copy(systemPickerOnly = false, systemPickerNoticeRes = R.string.ui_file_browser_system_picker_unavailable)
+        }
+    }
+
+    fun onSystemPickerResult(uri: Uri?) {
+        if (uri == null) {
+            if (_state.value.systemPickerOnly) viewModelScope.launch { _closeRequests.emit(Unit) }
+            return
+        }
+        val folder = _state.value.mode == FileBrowserMode.FOLDER_SELECTION
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                if (folder) treePath(uri) else documentPath(uri) ?: copyIntoArgosy(uri)
+            }
+            if (path != null) {
+                _resultPath.emit(path)
+            } else {
+                val notice = if (folder) {
+                    R.string.ui_file_browser_system_folder_unsupported
+                } else {
+                    R.string.ui_file_browser_system_file_unreadable
+                }
+                _state.update { it.copy(systemPickerOnly = false, systemPickerNoticeRes = notice) }
+            }
+        }
+    }
+
+    private fun primaryRoot(): String = Environment.getExternalStorageDirectory().absolutePath
+
+    private fun treePath(uri: Uri): String? = runCatching {
+        storageDocumentPath(uri.authority, DocumentsContract.getTreeDocumentId(uri), primaryRoot())
+    }.getOrNull()
+
+    private fun documentPath(uri: Uri): String? = runCatching {
+        if (!DocumentsContract.isDocumentUri(context, uri)) return null
+        storageDocumentPath(uri.authority, DocumentsContract.getDocumentId(uri), primaryRoot())
+    }.getOrNull()
+
+    private fun copyIntoArgosy(uri: Uri): String? = runCatching {
+        val resolver = context.contentResolver
+        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }?.replace('/', '_')?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
+        val folder = File(context.filesDir, PICKED_FILES_DIR).apply { mkdirs() }
+        val target = File(folder, "${System.currentTimeMillis()}_$name")
+        val stream = resolver.openInputStream(uri) ?: return null
+        stream.use { input -> target.outputStream().use { input.copyTo(it) } }
+        target.absolutePath
+    }.getOrNull()
+
+    private fun openStart() {
+        val state = _state.value
+        list(
+            browserStartCandidates(
+                initialPath = startPath,
+                rememberedFolder = state.currentPath,
+                volumeRoots = state.volumes.map { it.path }
+            )
+        )
     }
 
     fun selectVolume(volume: StorageVolume) {
@@ -84,23 +198,32 @@ class FileBrowserViewModel @Inject constructor(
         navigate(volume.path)
     }
 
-    fun navigate(path: String) {
-        viewModelScope.launch {
+    /**
+     * Lists [path] with the cursor on [focusPath], else on the entry last focused there, else on
+     * its first entry. The entry focused in the folder being left is remembered for a later return.
+     */
+    fun navigate(path: String, focusPath: String? = null) = list(listOf(BrowserLocation(path, focusPath)))
+
+    private fun list(candidates: List<BrowserLocation>) {
+        if (candidates.isEmpty()) return
+        rememberFocus(_state.value)
+        listingJob?.cancel()
+        listingJob = viewModelScope.launch {
             _state.update { it.copy(isLoading = true, errorRes = null) }
 
-            val result = withContext(Dispatchers.IO) {
-                loadDirectory(path)
+            val (location, result) = withContext(Dispatchers.IO) {
+                firstListing(candidates)
             }
             when (result) {
                 is DirectoryListing.Success -> {
+                    val target = location.focusPath ?: rememberedFocus[location.folder.trimEnd('/')]
                     _state.update { state ->
-                        val listed = state.copy(
-                            currentPath = path,
+                        state.copy(
+                            currentPath = location.folder,
                             entries = result.entries,
                             focusedPane = FocusedPane.FILES,
                             isLoading = false
-                        )
-                        listed.copy(fileFocusIndex = listed.firstEntryIndex)
+                        ).withFocusOn(target)
                     }
                 }
                 is DirectoryListing.Error -> {
@@ -120,8 +243,14 @@ class FileBrowserViewModel @Inject constructor(
         data class Error(@StringRes val messageRes: Int) : DirectoryListing
     }
 
+    private fun firstListing(candidates: List<BrowserLocation>): Pair<BrowserLocation, DirectoryListing> =
+        candidates.asSequence()
+            .map { it to loadDirectory(it.folder) }
+            .firstOrNull { it.second is DirectoryListing.Success }
+            ?: (candidates.last() to DirectoryListing.Error(R.string.ui_file_browser_error_unreadable))
+
     private fun loadDirectory(path: String): DirectoryListing {
-        val isVolumeRoot = _state.value.volumes.any { it.path == path }
+        val isVolumeRoot = _state.value.volumes.any { samePath(it.path, path) }
         val fileFilter = _state.value.fileFilter
 
         val children = fileAccessLayer.listFiles(path)
@@ -130,7 +259,7 @@ class FileBrowserViewModel @Inject constructor(
         val entries = mutableListOf<FileEntry>()
 
         if (!isVolumeRoot) {
-            parentOf(path)?.let { parentPath ->
+            parentPathOf(path)?.let { parentPath ->
                 entries.add(
                     FileEntry(
                         name = "..",
@@ -168,25 +297,16 @@ class FileBrowserViewModel @Inject constructor(
         lastModified = lastModified
     )
 
-    private fun parentOf(path: String): String? {
-        val trimmed = path.trimEnd('/')
-        if (trimmed.isEmpty() || trimmed == "/") return null
-        val idx = trimmed.lastIndexOf('/')
-        if (idx <= 0) return null
-        return trimmed.substring(0, idx)
+    private fun rememberFocus(state: FileBrowserState) {
+        if (state.currentPath.isEmpty()) return
+        val entry = state.focusedEntry?.takeUnless { it.isParentLink } ?: return
+        rememberedFocus[state.currentPath.trimEnd('/')] = entry.path
     }
 
     fun goUp() {
-        val currentPath = _state.value.currentPath
-        val isVolumeRoot = _state.value.volumes.any { it.path == currentPath }
-
-        if (!isVolumeRoot) {
-            parentOf(currentPath)?.let { navigate(it) }
-        }
-    }
-
-    fun isAtVolumeRoot(): Boolean {
-        return _state.value.volumes.any { it.path == _state.value.currentPath }
+        val state = _state.value
+        if (state.isAtVolumeRoot) return
+        parentPathOf(state.currentPath)?.let { navigate(it, focusPath = state.currentPath) }
     }
 
     fun moveFocus(delta: Int): Boolean {
@@ -194,7 +314,7 @@ class FileBrowserViewModel @Inject constructor(
         _state.update { state ->
             when (state.focusedPane) {
                 FocusedPane.VOLUMES -> {
-                    val maxIndex = (state.volumes.size - 1).coerceAtLeast(0)
+                    val maxIndex = state.systemPickerRowIndex
                     val newIndex = (state.volumeFocusIndex + delta).coerceIn(0, maxIndex)
                     moved = newIndex != state.volumeFocusIndex
                     state.copy(volumeFocusIndex = newIndex)
@@ -225,8 +345,9 @@ class FileBrowserViewModel @Inject constructor(
         when (state.focusedPane) {
             FocusedPane.VOLUMES -> {
                 val volume = state.volumes.getOrNull(state.volumeFocusIndex)
-                if (volume != null) {
-                    selectVolume(volume)
+                when {
+                    volume != null -> selectVolume(volume)
+                    state.systemPickerFocused -> requestSystemPicker()
                 }
             }
             FocusedPane.FILES -> {
@@ -242,6 +363,7 @@ class FileBrowserViewModel @Inject constructor(
 
     fun openEntry(entry: FileEntry) {
         when {
+            entry.isParentLink -> goUp()
             entry.isDirectory -> navigate(entry.path)
             _state.value.mode != FileBrowserMode.FOLDER_SELECTION -> selectPath(entry.path)
         }
@@ -263,13 +385,6 @@ class FileBrowserViewModel @Inject constructor(
 
     fun setMode(mode: FileBrowserMode) {
         _state.update { it.copy(mode = mode) }
-    }
-
-    fun setFileFilter(filter: FileFilter?) {
-        _state.update { it.copy(fileFilter = filter) }
-        if (_state.value.currentPath.isNotEmpty()) {
-            navigate(_state.value.currentPath)
-        }
     }
 
     private fun showCreateFolderDialog() {
@@ -340,7 +455,7 @@ class FileBrowserViewModel @Inject constructor(
 
             if (success) {
                 dismissCreateFolderDialog()
-                navigate(state.currentPath)
+                navigate(state.currentPath, focusPath = newPath)
             }
         }
     }

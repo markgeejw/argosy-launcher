@@ -12,14 +12,31 @@ internal object SlotProtocol {
     const val CACHE_FOR_QUIT = 7
     const val END_SESSION = 8
     const val SHOW_RESUME = 9
+    const val DOCUMENTS = 10
+    const val DOCUMENT_FETCH = 11
+    const val DOCUMENT_PROGRESS = 12
+    const val DOCUMENT_PROGRESS_SAVE = 13
+    const val TUNING_CALL = 14
+    const val CONTENT_FPS = 15
+    const val MENU_PAUSE = 16
+    const val PAD_SESSION = 17
 
     const val SESSION_STATE = 101
     const val SAVE_WRITTEN_PUSH = 102
-    const val CACHE_DONE = 103
+    const val REPLY = 103
     const val SAVE_AND_CLOSE = 104
     const val GUIDE_KEY = 105
     const val NOTICE = 106
     const val RESUME_CLOSED = 107
+    const val TUNING_STATE = 108
+
+    const val TUNING_PICK = "pick"
+    const val TUNING_SET_LIMITS = "setLimits"
+    const val TUNING_SAVE_AS_NEW = "saveAsNew"
+    const val TUNING_UPDATE_ACTIVE = "updateActive"
+    const val TUNING_ASSIGN_ACTIVE = "assignActive"
+    const val TUNING_SET_AUTO = "setAuto"
+    const val TUNING_SET_AUTO_TARGET = "setAutoTarget"
 
     const val KEY_SLOT = "slot"
     const val KEY_PID = "pid"
@@ -39,8 +56,30 @@ internal object SlotProtocol {
     const val KEY_PRESSED = "pressed"
     const val KEY_DISPLAY_ID = "displayId"
     const val KEY_SHOWN = "shown"
+    const val KEY_DOCUMENTS = "documents"
+    const val KEY_DOCUMENT = "document"
+    const val KEY_ROM_ID = "romId"
+    const val KEY_FILE_ID = "fileId"
+    const val KEY_PROGRESS = "progress"
+    const val KEY_LAST_PAGE = "lastPage"
+    const val KEY_PATH = "path"
+    const val KEY_TUNING_OP = "tuningOp"
+    const val KEY_TUNING_PANEL = "tuningPanel"
+    const val KEY_TUNING_TARGETS = "tuningTargets"
+    const val KEY_PROFILE_ID = "profileId"
+    const val KEY_LIMITS = "limits"
+    const val KEY_NAME = "name"
+    const val KEY_TIER = "tier"
+    const val KEY_ENABLED = "enabled"
+    const val KEY_FPS = "fps"
+    const val KEY_OK = "ok"
+    const val KEY_IN_FRONT = "inFront"
+    const val KEY_SUSPENDED = "suspended"
+    const val KEY_MAPPINGS = "mappings"
+    const val KEY_HOTKEY_COMBOS = "hotkeyCombos"
 
     const val NONE = -1L
+    const val NO_FPS = -1
 
     fun Bundle.optionalLong(key: String): Long? = getLong(key, NONE).takeIf { it != NONE }
 }

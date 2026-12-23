@@ -10,6 +10,7 @@ import com.nendo.argosy.domain.model.HomeScrollAxis
 import com.nendo.argosy.domain.model.HomeTileTargetRef
 import com.nendo.argosy.domain.model.TileArtSlot
 import com.nendo.argosy.domain.model.TileImageSource
+import com.nendo.argosy.domain.model.TileLook
 import com.nendo.argosy.domain.model.TileRect
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -31,6 +32,7 @@ private const val TILE_ID = 7L
 private const val KEY_PICKED_GAME_ID = "pickedGameId"
 private const val KEY_COVER_SOURCE = "coverSource"
 private const val KEY_SHOW_NAME = "showName"
+private const val KEY_LOOK = "look"
 private const val KEY_PLATFORM_IDS = "platformIds"
 private const val PAGED = "PAGED"
 private const val SCROLL = "SCROLL"
@@ -158,6 +160,129 @@ class HomeTileRepositoryTest {
 
         assertFalse(JSONObject(row.featureConfig.orEmpty()).has(KEY_SHOW_NAME))
         assertTrue((read as HomeTileTargetRef.Collection).showName)
+    }
+
+    @Test
+    fun `a stacked collection keeps its look across a write and a read`() = runTest {
+        val target = HomeTileTargetRef.Collection(collectionId = 4L, look = TileLook.STACK)
+
+        val (row, read) = roundTrip(target)
+
+        assertEquals(TileLook.STACK.name, JSONObject(row.featureConfig.orEmpty()).getString(KEY_LOOK))
+        assertEquals(target, read)
+    }
+
+    @Test
+    fun `a library link in its cover look keeps the look and its picture across a write and a read`() = runTest {
+        val target = HomeTileTargetRef.Feature(
+            kind = FeatureTileKind.LIBRARY_LINK,
+            libraryLink = com.nendo.argosy.domain.model.LibraryLinkFilters(platformIds = setOf(3L)),
+            coverSource = TileImageSource.File("/p.png"),
+            look = TileLook.COVER
+        )
+
+        val (row, read) = roundTrip(target)
+
+        val config = JSONObject(row.featureConfig.orEmpty())
+        assertEquals(TileLook.COVER.name, config.getString(KEY_LOOK))
+        assertTrue(config.has(KEY_COVER_SOURCE))
+        assertEquals(target, read)
+    }
+
+    @Test
+    fun `a library link in its stack look stores no look key and reads back stacked`() = runTest {
+        val target = HomeTileTargetRef.Feature(
+            kind = FeatureTileKind.LIBRARY_LINK,
+            libraryLink = com.nendo.argosy.domain.model.LibraryLinkFilters()
+        )
+
+        val (row, read) = roundTrip(target)
+
+        assertFalse(JSONObject(row.featureConfig.orEmpty()).has(KEY_LOOK))
+        assertEquals(TileLook.STACK, (read as HomeTileTargetRef.Feature).look)
+    }
+
+    @Test
+    fun `a library link row written before the look setting reads back stacked`() = runTest {
+        every { dao.observeAllEpisodes() } returns flowOf(emptyList())
+        every { dao.observeTiles(OWNER, PAGED) } returns flowOf(
+            listOf(
+                HomeTileEntity(
+                    id = TILE_ID,
+                    ownerUserId = OWNER,
+                    pageIndex = 0,
+                    columnIndex = 0,
+                    rowIndex = 0,
+                    targetType = "FEATURE",
+                    featureKind = FeatureTileKind.LIBRARY_LINK.name,
+                    featureConfig = "{\"source\":\"ALL\"}"
+                )
+            )
+        )
+
+        val read = repository.observeTiles(OWNER, HomeGridKind.PAGED).first().single().target
+
+        assertEquals(TileLook.STACK, (read as HomeTileTargetRef.Feature).look)
+    }
+
+    @Test
+    fun `a folder rule never carries a look`() = runTest {
+        val target = HomeTileTargetRef.Folder(
+            name = "RPGs",
+            rule = com.nendo.argosy.domain.model.LibraryLinkFilters(genres = setOf("RPG"))
+        )
+
+        val (row, read) = roundTrip(target)
+
+        assertFalse(JSONObject(row.featureConfig.orEmpty()).getJSONObject("rule").has(KEY_LOOK))
+        assertEquals(target, read)
+    }
+
+    @Test
+    fun `a stacked collection keeps its look beside a hidden name and a cover picture`() = runTest {
+        val target = HomeTileTargetRef.Collection(
+            collectionId = 4L,
+            coverSource = TileImageSource.File("/p.png"),
+            showName = false,
+            look = TileLook.STACK
+        )
+
+        val (_, read) = roundTrip(target)
+
+        assertEquals(target, read)
+    }
+
+    @Test
+    fun `a collection in its cover look stores no look key`() = runTest {
+        val target = HomeTileTargetRef.Collection(collectionId = 4L, coverSource = TileImageSource.File("/p.png"))
+
+        val (row, read) = roundTrip(target)
+
+        assertFalse(JSONObject(row.featureConfig.orEmpty()).has(KEY_LOOK))
+        assertEquals(TileLook.COVER, (read as HomeTileTargetRef.Collection).look)
+    }
+
+    @Test
+    fun `a collection row with an unknown look reads back as its cover`() = runTest {
+        every { dao.observeAllEpisodes() } returns flowOf(emptyList())
+        every { dao.observeTiles(OWNER, PAGED) } returns flowOf(
+            listOf(
+                HomeTileEntity(
+                    id = TILE_ID,
+                    ownerUserId = OWNER,
+                    pageIndex = 0,
+                    columnIndex = 0,
+                    rowIndex = 0,
+                    targetType = "COLLECTION",
+                    collectionId = 4L,
+                    featureConfig = "{\"look\":\"SPIRAL\"}"
+                )
+            )
+        )
+
+        val read = repository.observeTiles(OWNER, HomeGridKind.PAGED).first().single().target
+
+        assertEquals(HomeTileTargetRef.Collection(4L), read)
     }
 
     @Test
@@ -558,6 +683,57 @@ class HomeTileRepositoryTest {
         repository.retarget(TILE_ID, HomeTileTargetRef.Game(4L), emptyList())
 
         assertEquals(SCROLL, written.captured.gridKind)
+    }
+
+    @Test
+    fun `retargeting keeps the stored fill row flag`() = runTest {
+        val written = slot<HomeTileEntity>()
+        coEvery { dao.getById(TILE_ID) } returns pageRow(TILE_ID, 0, 0).copy(fillRow = true)
+        coEvery { dao.update(capture(written)) } returns Unit
+
+        repository.retarget(TILE_ID, HomeTileTargetRef.Game(4L), emptyList())
+
+        assertTrue(written.captured.fillRow)
+    }
+
+    @Test
+    fun `a stored fill row flag reads back on the tile and an unset one reads back off`() = runTest {
+        every { dao.observeAllEpisodes() } returns flowOf(emptyList())
+        every { dao.observeTiles(OWNER, PAGED) } returns flowOf(
+            listOf(pageRow(5, 0, 0).copy(fillRow = true), pageRow(6, 0, 1))
+        )
+
+        val tiles = repository.observeTiles(OWNER, HomeGridKind.PAGED).first()
+
+        assertEquals(listOf(true, false), tiles.map { it.fillRow })
+    }
+
+    @Test
+    fun `setting fill row rewrites only the flag`() = runTest {
+        val stored = pageRow(TILE_ID, 1, 2, columnSpan = 3).copy(coverScale = "FIT", createdAt = 9L)
+        val written = slot<HomeTileEntity>()
+        coEvery { dao.getById(TILE_ID) } returns stored
+        coEvery { dao.update(capture(written)) } returns Unit
+
+        repository.setFillRow(TILE_ID, true)
+
+        assertEquals(stored.copy(fillRow = true), written.captured)
+    }
+
+    @Test
+    fun `a vertical scroll reflow writes a fill row tile at its measured width`() = runTest {
+        val fillTile = pageRow(1, 0, 0, columnSpan = 2, kind = SCROLL).copy(fillRow = true)
+        coEvery { dao.getPage(OWNER, SCROLL, 0) } returns listOf(fillTile)
+        val written = slot<List<HomeTileEntity>>()
+        coEvery { dao.updateAll(capture(written)) } returns Unit
+
+        repository.reflowScroll(
+            OWNER,
+            scrolling(lanes = 2, axis = HomeScrollAxis.VERTICAL),
+            scrolling(lanes = 5, axis = HomeScrollAxis.VERTICAL)
+        )
+
+        assertEquals(listOf(fillTile.copy(columnSpan = 5)), written.captured)
     }
 
     @Test

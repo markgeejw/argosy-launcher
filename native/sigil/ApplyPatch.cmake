@@ -5,20 +5,20 @@ function(argosy_patch_sigil)
     set(overlay "${CMAKE_CURRENT_BINARY_DIR}/argosy-sigil-patched")
     set(files save_profiles save_layout sync_profiles)
     set(hashes
-        420c20452249750e636ab764727e8d2f120940759ae2abcfe2051de633006c8c
-        49512c8b7aab139d0c8845821aa5ffe84c70905a7ed803f6a0a7806b548a66ad
-        4125a7ab09ff543cd0735a2e90b99426f2a60dafad1e549e7a21a46c4770d4ab)
+        613bb4fa6ed940ae07ed8654559505c720f97dce7aa66518c038f79a17d9fc68
+        cf0ea791dbb3c2a12091132fc65d5b4af417e94cbebd70c34c48be11938289a6
+        32cf8cda5c5a5db61740e16bdd74a1461ed1f98edd41533775dc086b77d81e34)
     set(patched_hashes
-        0d3e40b50daa3dc5b54aa86d9ba9df4959a7b4a112c391585d2c5bb35b7c309b
-        b9c529a3053588dbb06e94f194f0416a692ca05e53a171ae908de86b37a3ab9d
-        bdc8264899fe31133718075669a7c10df44e1b1cbf232a86d908f6ee6f2df2c5)
+        8b10fc6cc14fb3377bf7f1203b6bece75363e1d7b9124aa429b2d6ee5928f3e0
+        004d3e0bfc3291caa29e6dfe3274f0a4efa17ef246af319e8af10ce6c5c786dc
+        364dcc5561c34f912b152af8c72cf60aa731c8c5f99032e3c1f42c98ba663f29)
     file(MAKE_DIRECTORY "${overlay}/src")
     foreach(index RANGE 0 2)
         list(GET files ${index} name)
         list(GET hashes ${index} expected)
         file(SHA256 "${source_dir}/src/${name}.c" actual)
         if(NOT actual STREQUAL expected)
-            message(FATAL_ERROR "Sigil ${name}.c differs from pinned 42921b1c1f5637b02b849f512f37394e75844b05")
+            message(FATAL_ERROR "Sigil ${name}.c differs from pinned 7d2e26b17f49ccc02d1ed5b04f94135a4eb0a8e8")
         endif()
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source_dir}/src/${name}.c")
         configure_file("${source_dir}/src/${name}.c" "${overlay}/src/${name}.c" COPYONLY)

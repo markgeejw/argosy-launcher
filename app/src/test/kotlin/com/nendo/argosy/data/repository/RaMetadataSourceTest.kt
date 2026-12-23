@@ -1,7 +1,7 @@
 package com.nendo.argosy.data.repository
 
-import com.nendo.argosy.data.preferences.UserPreferences
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferences
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.remote.ra.RAWebAchievementProgress
 import com.nendo.argosy.data.remote.ra.RAWebAchievements
 import com.nendo.argosy.data.remote.ra.RAWebClient
@@ -43,11 +43,44 @@ class RaMetadataSourceTest {
     private val raRepository: RetroAchievementsRepository = mockk()
     private val keyHealth = RAWebKeyHealth()
 
-    private fun source(apiKey: String?): RaMetadataSource {
-        val prefs = mockk<UserPreferencesRepository> {
-            every { userPreferences } returns flowOf(UserPreferences(raUsername = "Player", raWebApiKey = apiKey))
+    private fun source(apiKey: String?, username: String? = "Player"): RaMetadataSource {
+        val prefs = mockk<SyncPreferencesRepository> {
+            every { preferences } returns flowOf(SyncPreferences(raUsername = username, raWebApiKey = apiKey))
         }
         return RaMetadataSource(webClient, achievementService, raRepository, prefs, keyHealth)
+    }
+
+    @Test
+    fun `game progress with a username reads the user's progress`() = runTest {
+        val progress = webProgress(RAWebAchievementProgress(9L, "00042", dateEarned = "2026-10-01 11:00:00"))
+        coEvery { webClient.gameProgress(credentials, 55L, end) } returns RAWebResult.Success(progress)
+
+        assertEquals(progress, source("key-1234").webGameProgress(55L, end))
+        coVerify(exactly = 0) { webClient.gameDefinitions(any(), any()) }
+    }
+
+    @Test
+    fun `game progress with a key and no username reads the definitions alone`() = runTest {
+        val definitions = webProgress(RAWebAchievementProgress(9L, "00042", title = "First", points = 5))
+        coEvery { webClient.gameDefinitions("key-1234", 55L) } returns RAWebResult.Success(definitions)
+
+        assertEquals(definitions, source("key-1234", username = null).webGameProgress(55L, end))
+        coVerify(exactly = 0) { webClient.gameProgress(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a key-only definitions call that is rejected marks the key rejected`() = runTest {
+        coEvery { webClient.gameDefinitions("key-1234", 55L) } returns RAWebResult.Rejected
+
+        assertEquals(null, source("key-1234", username = null).webGameProgress(55L, end))
+        assertEquals("key-1234", keyHealth.rejectedKey.value)
+    }
+
+    @Test
+    fun `game progress without a key asks the web nothing`() = runTest {
+        assertEquals(null, source(null).webGameProgress(55L, end))
+        coVerify(exactly = 0) { webClient.gameProgress(any(), any(), any()) }
+        coVerify(exactly = 0) { webClient.gameDefinitions(any(), any()) }
     }
 
     private fun webProgress(vararg achievements: RAWebAchievementProgress) =
@@ -402,8 +435,8 @@ class RaMetadataSourceTest {
 
     @Test
     fun `comments without an RA sign-in ask for one and never call RetroAchievements`() = runTest {
-        val prefs = mockk<UserPreferencesRepository> {
-            every { userPreferences } returns flowOf(UserPreferences(raUsername = null, raWebApiKey = "key-1234"))
+        val prefs = mockk<SyncPreferencesRepository> {
+            every { preferences } returns flowOf(SyncPreferences(raUsername = null, raWebApiKey = "key-1234"))
         }
         val source = RaMetadataSource(webClient, achievementService, raRepository, prefs, keyHealth)
 

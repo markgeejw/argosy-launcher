@@ -6,6 +6,7 @@ import com.nendo.argosy.data.emulator.StateNameKey
 import com.nendo.argosy.data.emulator.StatePathRegistry
 import com.nendo.argosy.data.emulator.StateSerialResolver
 import com.nendo.argosy.data.emulator.VersionValidationResult
+import com.nendo.argosy.data.emulator.packageForEmulator
 import com.nendo.argosy.data.local.dao.GameDao
 import com.nendo.argosy.data.local.dao.StateCacheDao
 import com.nendo.argosy.data.local.dao.StateOwnershipDao
@@ -49,7 +50,8 @@ class AccountSwitchStateService @Inject constructor(
     suspend fun tearDown(
         row: StateOwnershipEntity,
         fromUserId: Long,
-        toUserId: Long
+        toUserId: Long,
+        leavingRomM: Boolean
     ): TeardownResult = withContext(Dispatchers.IO) {
         val gameId = row.gameId
         if (gameId == null) {
@@ -63,6 +65,7 @@ class AccountSwitchStateService @Inject constructor(
             Logger.warn(TAG, "Game $gameId is gone; leaving its state bytes alone | path=${row.statePath}")
             return@withContext TeardownResult.NOTHING_TO_DO
         }
+        if (game.keepsSavesOnTeardown(leavingRomM)) return@withContext keepOnDevice(row)
 
         if (!File(row.statePath).exists()) {
             Logger.debug(TAG, "Nothing on disk for game $gameId slot ${row.slotNumber}; the slot is already free")
@@ -134,15 +137,19 @@ class AccountSwitchStateService @Inject constructor(
      */
     suspend fun resumeRemoval(
         row: StateOwnershipEntity,
-        fromUserId: Long
+        fromUserId: Long,
+        leavingRomM: Boolean
     ): TeardownResult = withContext(Dispatchers.IO) {
+        val game = row.gameId?.let { gameDao.getById(it) }
+        if (game != null && game.keepsSavesOnTeardown(leavingRomM)) return@withContext keepOnDevice(row)
         val archiveId = row.archivedCacheId
         if (archiveId == null || !stateCacheManager.verifyCachedState(archiveId, row.contentHash)) {
             Logger.warn(TAG, "Resumed state has no verified archive; re-archiving | game=${row.gameId}")
             return@withContext tearDown(
                 row.copy(transitionState = StateOwnershipEntity.STATE_RECLAIMING),
                 fromUserId,
-                row.pendingOwnerUserId ?: fromUserId
+                row.pendingOwnerUserId ?: fromUserId,
+                leavingRomM
             )
         }
         if (!removeVerified(row)) {
@@ -369,7 +376,7 @@ class AccountSwitchStateService @Inject constructor(
     }
 
     private suspend fun coreRejects(game: GameEntity, cache: StateCacheEntity): Boolean {
-        val currentCoreId = coreVersionExtractor.getCoreIdForEmulator(cache.emulatorId, game.platformSlug)
+        val currentCoreId = coreVersionExtractor.getCoreIdForEmulator(cache.emulatorId, game)
         val currentVersion = if (currentCoreId != null && cache.emulatorId.startsWith("retroarch")) {
             val emulatorPackage = emulatorResolver.getEmulatorPackageForGame(
                 game.id,
@@ -450,6 +457,12 @@ class AccountSwitchStateService @Inject constructor(
         val romPath = game.localPath ?: return null
         val config = StatePathRegistry.getConfig(cache.emulatorId) ?: return null
         val serials = stateSerialResolver.serialsFor(game.id, cache.emulatorId)
+        val emulatorPackage = emulatorResolver.packageForEmulator(
+            game.id,
+            game.platformId,
+            game.platformSlug,
+            cache.emulatorId
+        )
         return stateCacheManager.buildStateTargetPath(
             config = config,
             platformId = game.platformSlug,
@@ -460,7 +473,8 @@ class AccountSwitchStateService @Inject constructor(
             emulatorId = cache.emulatorId,
             coreName = cache.coreId,
             romPath = romPath,
-            gameId = game.id
+            gameId = game.id,
+            emulatorPackage = emulatorPackage
         )
     }
 
@@ -497,6 +511,19 @@ class AccountSwitchStateService @Inject constructor(
         }
         restoreStable(row, owner)
         Logger.info(TAG, "Returned abandoned state ownership row for ${row.statePath} to user $owner")
+    }
+
+    private suspend fun keepOnDevice(row: StateOwnershipEntity): TeardownResult {
+        persist(
+            row.copy(
+                ownerUserId = null,
+                transitionState = StateOwnershipEntity.STATE_STABLE,
+                pendingOwnerUserId = null,
+                needsSync = false
+            )
+        )
+        Logger.info(TAG, "Game ${row.gameId} keeps its state on the device | path=${row.statePath}")
+        return TeardownResult.NOTHING_TO_DO
     }
 
     private suspend fun restoreStable(row: StateOwnershipEntity, fromUserId: Long) {

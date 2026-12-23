@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -38,9 +37,11 @@ import com.nendo.argosy.ui.screens.settings.components.pairingCodeFilter
 import com.nendo.argosy.ui.screens.setup.components.SetupChoiceRow
 import com.nendo.argosy.ui.screens.setup.components.SetupErrorLine
 import com.nendo.argosy.ui.screens.setup.components.SetupFieldRow
+import com.nendo.argosy.ui.screens.setup.components.setupLabelStyle
+import com.nendo.argosy.ui.screens.setup.components.setupValueStyle
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
-import com.nendo.argosy.ui.theme.LocalUiScale
+import com.nendo.argosy.ui.theme.LocalArgosyType
 import com.nendo.argosy.ui.theme.Motion
 import com.nendo.argosy.ui.theme.reducedMotion
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
@@ -60,7 +61,7 @@ internal fun LibraryPage(state: SetupUiState, viewModel: SetupViewModel) {
     SetupPageBody(
         state = state,
         viewModel = viewModel,
-        context = if (view == LibraryView.CHOICE) ({ RommContext() }) else null,
+        context = if (view == LibraryView.CHOICE && state.libraryChoice == LibraryChoice.ROMM) ({ RommContext() }) else null,
     ) {
         val reduced = reducedMotion()
         val ms = if (reduced) MotionTokens.Tween.fastMs else Motion.durationContent
@@ -98,18 +99,17 @@ private fun ChoiceView(state: SetupUiState, viewModel: SetupViewModel) {
             icon = Icons.Default.CloudSync,
             title = stringResource(R.string.setup_library_romm_row_title),
             subtitle = stringResource(R.string.setup_library_romm_row_subtitle),
-            selected = true,
+            selected = state.libraryChoice == LibraryChoice.ROMM,
             focused = focus == SetupTarget.RommSource,
             onClick = { viewModel.tap(SetupTarget.RommSource) },
         )
         SetupChoiceRow(
             icon = Icons.Default.PhoneAndroid,
             title = stringResource(R.string.setup_library_local_row_title),
-            subtitle = stringResource(R.string.setup_library_local_row_unavailable),
-            selected = false,
-            focused = false,
-            enabled = false,
-            onClick = {},
+            subtitle = stringResource(R.string.setup_library_local_row_subtitle),
+            selected = state.libraryChoice == LibraryChoice.LOCAL,
+            focused = focus == SetupTarget.LocalSource,
+            onClick = { viewModel.tap(SetupTarget.LocalSource) },
         )
     }
 }
@@ -128,8 +128,8 @@ private fun AddressView(state: SetupUiState, viewModel: SetupViewModel) {
         setupErrorText(state.signIn.error)?.let { SetupErrorLine(it, Modifier.padding(horizontal = Dimens.spacingMd)) }
         Text(
             text = stringResource(R.string.setup_library_address_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = theme.textDim,
+            style = LocalArgosyType.current.caption,
+            color = theme.textSecondary,
             modifier = Modifier.padding(horizontal = Dimens.spacingMd, vertical = Dimens.spacingSm),
         )
     }
@@ -139,7 +139,7 @@ private fun AddressView(state: SetupUiState, viewModel: SetupViewModel) {
 private fun ApproveView(state: SetupUiState) {
     val theme = LocalArgosyTheme.current
     val signIn = state.signIn
-    val qrSize = (ComponentDefaults.Setup.qrSizeDp * LocalUiScale.current.scale).dp
+    val qrSize = ComponentDefaults.Setup.qrSizeDp.dp
     val qrDescription = stringResource(R.string.setup_library_approve_qr_desc)
     Row(
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingLg),
@@ -155,24 +155,24 @@ private fun ApproveView(state: SetupUiState) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)) {
             Text(
                 text = stringResource(R.string.setup_library_approve_code_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = theme.textDim,
+                style = setupLabelStyle(),
+                color = theme.textSecondary,
             )
             signIn.deviceUserCode?.let { code ->
                 Text(
                     text = code,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace),
+                    style = LocalArgosyType.current.sectionTitle.copy(fontFamily = FontFamily.Monospace),
                     color = theme.textPrimary,
                 )
             }
             signIn.deviceVerificationUrl?.let { url ->
-                Text(text = url, style = MaterialTheme.typography.bodySmall, color = theme.textDim)
+                Text(text = url, style = LocalArgosyType.current.caption, color = theme.textSecondary)
             }
             ArgosyIndeterminateProgressBar(modifier = Modifier.width(qrSize))
             Text(
                 text = stringResource(R.string.setup_library_approve_status),
-                style = MaterialTheme.typography.bodySmall,
-                color = theme.textDim,
+                style = LocalArgosyType.current.caption,
+                color = theme.textSecondary,
             )
         }
     }
@@ -193,8 +193,8 @@ private fun PairingView(state: SetupUiState, viewModel: SetupViewModel) {
         setupErrorText(state.signIn.error)?.let { SetupErrorLine(it) }
         Text(
             text = state.signIn.serverName,
-            style = MaterialTheme.typography.bodySmall,
-            color = LocalArgosyTheme.current.textDim,
+            style = LocalArgosyType.current.caption,
+            color = LocalArgosyTheme.current.textSecondary,
             modifier = Modifier.padding(top = Dimens.spacingSm),
         )
     }
@@ -207,7 +207,7 @@ private fun SignedInView(state: SetupUiState) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingSm)) {
         Text(
             text = stringResource(R.string.setup_library_signed_in_server, signIn.serverName),
-            style = MaterialTheme.typography.bodyLarge,
+            style = setupValueStyle(),
             color = theme.textPrimary,
         )
         val error = setupErrorText(signIn.error)
@@ -218,8 +218,8 @@ private fun SignedInView(state: SetupUiState) {
                     pluralStringResource(R.plurals.firstrun_romm_success_game_count, signIn.gameCount, signIn.gameCount),
                     pluralStringResource(R.plurals.firstrun_romm_success_platform_count, signIn.platformCount, signIn.platformCount)
                 ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = theme.textDim,
+                style = LocalArgosyType.current.body,
+                color = theme.textSecondary,
             )
             error == null -> ArgosyIndeterminateProgressBar(modifier = Modifier.fillMaxWidth())
         }
@@ -258,4 +258,16 @@ internal fun SetupKeyboards(state: SetupUiState, viewModel: SetupViewModel) {
         error = error,
         canSubmit = !signIn.isConnecting
     )
+    ProviderField.entries.forEach { field ->
+        ControllerKeyboardSession(
+            open = state.page == SetupPage.METADATA_PROVIDERS && state.openField == field.setupField,
+            label = stringResource(field.labelRes),
+            text = state.providers.valueOf(field),
+            onTextChange = { viewModel.setProviderValue(field, it) },
+            onSubmit = viewModel::closeField,
+            onClose = viewModel::closeField,
+            submitLabel = stringResource(R.string.setup_metadata_keyboard_submit),
+            fieldType = if (field.masked) KeyboardFieldType.PASSWORD else KeyboardFieldType.TEXT
+        )
+    }
 }

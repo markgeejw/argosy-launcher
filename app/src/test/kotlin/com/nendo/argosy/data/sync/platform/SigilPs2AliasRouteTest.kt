@@ -3,6 +3,7 @@ package com.nendo.argosy.data.sync.platform
 import android.content.Context
 import android.os.Environment
 import com.nendo.argosy.data.emulator.EmulatorResolver
+import com.nendo.argosy.data.emulator.definitions.BundledEmulatorDefinitions
 import com.nendo.argosy.data.local.dao.EmulatorConfigDao
 import com.nendo.argosy.data.local.dao.EmulatorSaveConfigDao
 import com.nendo.argosy.data.local.dao.GameDao
@@ -41,7 +42,7 @@ class SigilPs2AliasRouteTest {
         context = context,
         gameDao = gameDao,
         emulatorResolver = emulatorResolver,
-        emulatorSaveConfigRepository = EmulatorSaveConfigRepository(saveConfigDao),
+        emulatorSaveConfigRepository = EmulatorSaveConfigRepository(saveConfigDao, mockk { coEvery { saveRootFor(any(), any()) } returns null }),
         switchProfileParser = mockk(relaxed = true),
         titleDbRepository = mockk(relaxed = true),
         emulatorConfigDao = emulatorConfigDao,
@@ -53,16 +54,19 @@ class SigilPs2AliasRouteTest {
         sigilSyncStateDao = mockk(relaxed = true),
         syncPreferencesRepository = mockk(relaxed = true),
         cartFeatureScanner = mockk(relaxed = true),
-        saveLocator = saveLocator
+        saveLocator = saveLocator,
+        titleIdReader = mockk(relaxed = true)
     )
 
     @Before
     fun setUp() {
+        BundledEmulatorDefinitions.publish()
         mockkStatic(Environment::class)
         every { Environment.getExternalStorageDirectory() } returns File(STORAGE)
         every { context.filesDir } returns File("/data/user/0/com.nendo.argosy/files")
         every { fal.externalStorageRoots() } returns listOf(STORAGE)
         every { fal.isDirectory(any()) } returns true
+        coEvery { fal.prepareSaveAccess(*anyVararg()) } returns true
         every { connectionManager.snapshotsEnabled() } returns false
         every { saveLocator.locate(any(), any(), any()) } returns
             SigilSaveLocation(shared = listOf("memcards/Mcd001.ps2"), own = emptyList())

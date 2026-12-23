@@ -6,11 +6,17 @@ import com.nendo.argosy.R
 import com.nendo.argosy.data.preferences.ActiveControllerProfile
 import com.nendo.argosy.data.preferences.ActiveControllerProfiles
 import com.nendo.argosy.data.preferences.ControlsPreferences
+import com.nendo.argosy.data.preferences.ControlsPreferencesRepository
 import com.nendo.argosy.data.preferences.MenuWrapMode
+import com.nendo.argosy.data.model.GameButtonAction
+import com.nendo.argosy.data.model.GameButtonGesture
+import com.nendo.argosy.data.model.GameButtonSlot
+import com.nendo.argosy.data.model.GameButtonView
+import com.nendo.argosy.data.model.GameButtons
 import com.nendo.argosy.data.preferences.SelectSwapMode
 import com.nendo.argosy.data.preferences.UserPreferences
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.core.input.ConnectedControllerTracker
+import com.nendo.argosy.core.input.ControllerProfile
 import com.nendo.argosy.core.input.DetectedLayout
 import com.nendo.argosy.core.input.DetectionResult
 import com.nendo.argosy.hardware.SystemHotkeyAction
@@ -21,6 +27,7 @@ import com.nendo.argosy.ui.input.HapticFeedbackManager
 import com.nendo.argosy.ui.input.HapticPattern
 import com.nendo.argosy.ui.input.UiShortcut
 import com.nendo.argosy.ui.input.UiShortcutKeys
+import com.nendo.argosy.ui.navigation.NavAvailabilitySource
 import com.nendo.argosy.ui.navigation.NavRing
 import com.nendo.argosy.ui.screens.settings.ControlsState
 import com.nendo.argosy.ui.screens.settings.shortcutKey
@@ -35,11 +42,12 @@ import javax.inject.Inject
 
 class ControlsSettingsDelegate @Inject constructor(
     private val application: Application,
-    private val preferencesRepository: UserPreferencesRepository,
+    private val controlsPreferences: ControlsPreferencesRepository,
     private val hapticManager: HapticFeedbackManager,
     private val permissionHelper: PermissionHelper,
     private val controllerTracker: ConnectedControllerTracker,
-    private val activeControllerProfiles: ActiveControllerProfiles
+    private val activeControllerProfiles: ActiveControllerProfiles,
+    private val navAvailability: NavAvailabilitySource
 ) {
     private val _state = MutableStateFlow(ControlsState())
     val state: StateFlow<ControlsState> = _state.asStateFlow()
@@ -59,9 +67,33 @@ class ControlsSettingsDelegate @Inject constructor(
         }
     }
 
+    fun navRingHiddenNow(): Set<String> = NavRing.hiddenTokens(navAvailability.state.value)
+
+    fun observeNavAvailability(scope: CoroutineScope) {
+        scope.launch {
+            navAvailability.state.collect { availability ->
+                val hidden = NavRing.hiddenTokens(availability)
+                _state.update { state ->
+                    if (state.navRingHidden == hidden) {
+                        state
+                    } else {
+                        state.copy(
+                            navRingRoutes = state.navRingReorder?.backup
+                                ?.let { NavRing.merge(it, state.navRingRoutes, state.navRingHidden) }
+                                ?: state.navRingRoutes,
+                            navRingHidden = hidden,
+                            navRingReorder = null,
+                            navRingFocusIndex = 0
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     fun setHapticEnabled(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setHapticEnabled(enabled)
+            controlsPreferences.setHapticEnabled(enabled)
             _state.update { it.copy(hapticEnabled = enabled) }
         }
     }
@@ -69,7 +101,7 @@ class ControlsSettingsDelegate @Inject constructor(
     fun adjustVibrationStrength(scope: CoroutineScope, delta: Float) {
         scope.launch {
             val previous = _state.value.vibrationStrength
-            val strength = preferencesRepository.adjustHapticStrength(delta)
+            val strength = controlsPreferences.adjustHapticStrength(delta)
             hapticManager.setStrength(strength)
             _state.update { it.copy(vibrationStrength = strength) }
             if (strength != previous) {
@@ -88,6 +120,10 @@ class ControlsSettingsDelegate @Inject constructor(
 
     fun setControllerLayout(scope: CoroutineScope, layout: String) {
         scope.launch { activeControllerProfiles.setControllerLayout(layout) }
+    }
+
+    fun setButtonIcons(scope: CoroutineScope, icons: String) {
+        scope.launch { activeControllerProfiles.setButtonIcons(icons) }
     }
 
     fun forgetActiveController(scope: CoroutineScope) {
@@ -113,21 +149,21 @@ class ControlsSettingsDelegate @Inject constructor(
 
     fun setQuickNavigation(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setQuickNavigation(enabled)
+            controlsPreferences.setQuickNavigation(enabled)
             _state.update { it.copy(quickNavigation = enabled) }
         }
     }
 
     fun setIgnoreControllerTouchpad(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setIgnoreControllerTouchpad(enabled)
+            controlsPreferences.setIgnoreControllerTouchpad(enabled)
             _state.update { it.copy(ignoreControllerTouchpad = enabled) }
         }
     }
 
     fun setNavBarAutoHide(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setNavBarAutoHide(enabled)
+            controlsPreferences.setNavBarAutoHide(enabled)
             _state.update { it.copy(navBarAutoHide = enabled) }
         }
     }
@@ -138,14 +174,14 @@ class ControlsSettingsDelegate @Inject constructor(
 
     fun setSelectLCombo(scope: CoroutineScope, value: String) {
         scope.launch {
-            preferencesRepository.setSelectLCombo(value)
+            controlsPreferences.setSelectLCombo(value)
             _state.update { it.copy(selectLCombo = value) }
         }
     }
 
     fun setSelectRCombo(scope: CoroutineScope, value: String) {
         scope.launch {
-            preferencesRepository.setSelectRCombo(value)
+            controlsPreferences.setSelectRCombo(value)
             _state.update { it.copy(selectRCombo = value) }
         }
     }
@@ -155,11 +191,17 @@ class ControlsSettingsDelegate @Inject constructor(
         swapAB = active.profile.swapAB,
         swapXY = active.profile.swapXY,
         swapStartSelect = active.profile.swapStartSelect,
+        buttonIcons = active.profile.buttonIcons,
         controllerProfileSaved = active.saved
     )
 
     companion object {
         val LAYOUT_OPTIONS = listOf("auto", "xbox", "nintendo")
+        val ICON_OPTIONS = listOf(
+            ControllerProfile.ICONS_POSITION,
+            ControllerProfile.ICONS_LETTERS,
+            ControllerProfile.ICONS_SHAPES
+        )
         val COMBO_OPTIONS = listOf("quick_menu", "quick_settings", "none")
 
         @StringRes
@@ -175,20 +217,88 @@ class ControlsSettingsDelegate @Inject constructor(
             "xbox" -> R.string.settings_navigation_controller_layout_xbox
             else -> R.string.settings_navigation_controller_layout_auto
         }
+
+        @StringRes
+        fun iconsDisplayNameRes(value: String): Int = when (value) {
+            ControllerProfile.ICONS_LETTERS -> R.string.settings_navigation_button_icons_letters
+            ControllerProfile.ICONS_SHAPES -> R.string.settings_navigation_button_icons_shapes
+            else -> R.string.settings_navigation_button_icons_position
+        }
     }
 
     fun setMenuWrapMode(scope: CoroutineScope, mode: MenuWrapMode) {
         scope.launch {
-            preferencesRepository.setMenuWrapMode(mode)
+            controlsPreferences.setMenuWrapMode(mode)
             _state.update { it.copy(menuWrapMode = mode) }
         }
     }
 
     fun setSelectSwapMode(scope: CoroutineScope, mode: SelectSwapMode) {
         scope.launch {
-            preferencesRepository.setSelectSwapMode(mode)
+            controlsPreferences.setSelectSwapMode(mode)
             _state.update { it.copy(selectSwapMode = mode) }
         }
+    }
+
+    private fun setGameButtonAction(scope: CoroutineScope, slot: GameButtonSlot, action: GameButtonAction): Boolean {
+        var accepted: GameButtons? = null
+        _state.update { state ->
+            accepted = state.gameButtons.withGlobal(slot, action)
+            accepted?.let { state.copy(gameButtons = it) } ?: state
+        }
+        val buttons = accepted ?: return false
+        scope.launch { controlsPreferences.setGameButtons(buttons) }
+        return true
+    }
+
+    fun setGameButtonsGesture(gesture: GameButtonGesture) {
+        _state.update { it.copy(gameButtonsGesture = gesture) }
+    }
+
+    fun setControlsGuideView(view: GameButtonView) {
+        _state.update { it.copy(controlsGuideView = view) }
+    }
+
+    fun openGameButtonsPicker(slot: GameButtonSlot) {
+        _state.update { state ->
+            state.copy(
+                gameButtonsGesture = slot.gesture,
+                gameButtonsPicker = slot,
+                gameButtonsPickerFocus = GameButtonAction.entries.indexOf(state.gameButtons.globalAction(slot))
+            )
+        }
+    }
+
+    fun closeGameButtonsPicker() {
+        _state.update { it.copy(gameButtonsPicker = null) }
+    }
+
+    fun moveGameButtonsPickerFocus(delta: Int) {
+        _state.update { state ->
+            val slot = state.gameButtonsPicker ?: return@update state
+            val size = GameButtonAction.entries.size
+            val next = (1..size).asSequence()
+                .map { step -> (state.gameButtonsPickerFocus + delta * step).mod(size) }
+                .firstOrNull { state.gameButtons.withGlobal(slot, GameButtonAction.entries[it]) != null }
+                ?: state.gameButtonsPickerFocus
+            state.copy(gameButtonsPickerFocus = next)
+        }
+    }
+
+    /**
+     * Binds [action] to the slot the open picker edits and closes the picker. Returns false, with
+     * the picker left open, when no picker is open or the table refuses the binding.
+     */
+    fun pickGameButtonAction(scope: CoroutineScope, action: GameButtonAction): Boolean {
+        val slot = _state.value.gameButtonsPicker ?: return false
+        if (!setGameButtonAction(scope, slot, action)) return false
+        closeGameButtonsPicker()
+        return true
+    }
+
+    fun confirmGameButtonsPicker(scope: CoroutineScope): Boolean {
+        val action = GameButtonAction.entries.getOrNull(_state.value.gameButtonsPickerFocus) ?: return false
+        return pickGameButtonAction(scope, action)
     }
 
     fun setButtonCheckOpen(open: Boolean) {
@@ -208,7 +318,9 @@ class ControlsSettingsDelegate @Inject constructor(
     fun dismissNavRingModal() {
         _state.update { state ->
             state.copy(
-                navRingRoutes = state.navRingReorder?.backup ?: state.navRingRoutes,
+                navRingRoutes = state.navRingReorder?.backup
+                    ?.let { NavRing.merge(it, state.navRingRoutes, state.navRingHidden) }
+                    ?: state.navRingRoutes,
                 showNavRingModal = false,
                 navRingFocusIndex = 0,
                 navRingReorder = null
@@ -222,7 +334,7 @@ class ControlsSettingsDelegate @Inject constructor(
 
     fun focusNavRing(index: Int) {
         _state.update { state ->
-            if (state.navRingReorder != null || index !in NavRing.rows(state.navRingRoutes).indices) {
+            if (state.navRingReorder != null || index !in state.navRingRows.indices) {
                 state
             } else {
                 state.copy(navRingFocusIndex = index)
@@ -234,9 +346,9 @@ class ControlsSettingsDelegate @Inject constructor(
         _state.update { state ->
             val reorder = state.navRingReorder
             if (reorder != null) {
-                applyNavRingStep(state, reorder.moveBy(state.navRingRoutes, delta))
+                applyNavRingStep(state, reorder.moveBy(state.navRingVisible, delta))
             } else {
-                val rowCount = NavRing.rows(state.navRingRoutes).size
+                val rowCount = state.navRingRows.size
                 state.copy(navRingFocusIndex = (state.navRingFocusIndex + delta).mod(rowCount))
             }
         }
@@ -248,22 +360,22 @@ class ControlsSettingsDelegate @Inject constructor(
             dropNavRing(scope)
             return
         }
-        NavRing.rows(state.navRingRoutes).getOrNull(state.navRingFocusIndex)?.let { toggleNavRing(scope, it) }
+        state.navRingRows.getOrNull(state.navRingFocusIndex)?.let { toggleNavRing(scope, it) }
     }
 
     fun toggleNavRing(scope: CoroutineScope, token: String) {
         var committed: List<String>? = null
         _state.update { state ->
-            if (state.navRingReorder != null) return@update state
+            if (state.navRingReorder != null || token in state.navRingHidden) return@update state
             val updated = NavRing.toggle(state.navRingRoutes, token)
             if (updated == state.navRingRoutes) return@update state
             committed = updated
             state.copy(
                 navRingRoutes = updated,
-                navRingFocusIndex = NavRing.rows(updated).indexOf(token).coerceAtLeast(0)
+                navRingFocusIndex = NavRing.rows(updated, state.navRingHidden).indexOf(token).coerceAtLeast(0)
             )
         }
-        committed?.let { order -> scope.launch { preferencesRepository.setNavRingRoutes(order) } }
+        committed?.let { order -> scope.launch { controlsPreferences.setNavRingRoutes(order) } }
     }
 
     fun toggleNavRingLift(scope: CoroutineScope) {
@@ -273,7 +385,7 @@ class ControlsSettingsDelegate @Inject constructor(
     fun liftNavRing() {
         _state.update { state ->
             if (state.navRingReorder != null) return@update state
-            val reorder = ListReorder.lift(state.navRingRoutes, state.navRingFocusIndex)
+            val reorder = ListReorder.lift(state.navRingVisible, state.navRingFocusIndex)
                 ?: return@update state
             state.copy(navRingReorder = reorder)
         }
@@ -281,8 +393,8 @@ class ControlsSettingsDelegate @Inject constructor(
 
     fun liftNavRingAt(token: String) {
         _state.update { state ->
-            val index = state.navRingRoutes.indexOf(token)
-            val reorder = ListReorder.liftOrRegrab(state.navRingReorder, state.navRingRoutes, index)
+            val index = state.navRingVisible.indexOf(token)
+            val reorder = ListReorder.liftOrRegrab(state.navRingReorder, state.navRingVisible, index)
                 ?: return@update state
             state.copy(navRingReorder = reorder, navRingFocusIndex = reorder.heldIndex)
         }
@@ -294,7 +406,7 @@ class ControlsSettingsDelegate @Inject constructor(
             if (reorder == null || state.navRingHeld != token) {
                 state
             } else {
-                applyNavRingStep(state, reorder.moveTo(state.navRingRoutes, targetIndex))
+                applyNavRingStep(state, reorder.moveTo(state.navRingVisible, targetIndex))
             }
         }
     }
@@ -303,26 +415,71 @@ class ControlsSettingsDelegate @Inject constructor(
         var committed: List<String>? = null
         _state.update { state ->
             val reorder = state.navRingReorder
-            committed = reorder?.changedOrder(state.navRingRoutes)
+            committed = reorder?.changedOrder(state.navRingVisible)
+                ?.let { NavRing.merge(it, state.navRingRoutes, state.navRingHidden) }
             if (reorder == null) state else state.copy(navRingReorder = null)
         }
-        committed?.let { order -> scope.launch { preferencesRepository.setNavRingRoutes(order) } }
+        committed?.let { order -> scope.launch { controlsPreferences.setNavRingRoutes(order) } }
     }
 
     fun cancelNavRingHold() {
         _state.update { state ->
             val reorder = state.navRingReorder ?: return@update state
             state.copy(
-                navRingRoutes = reorder.backup,
+                navRingRoutes = NavRing.merge(reorder.backup, state.navRingRoutes, state.navRingHidden),
                 navRingReorder = null,
                 navRingFocusIndex = reorder.originIndex
             )
         }
     }
 
+    fun showDrawerPagesModal() {
+        _state.update { it.copy(showDrawerPagesModal = true, drawerPagesFocusIndex = 0) }
+    }
+
+    fun dismissDrawerPagesModal() {
+        _state.update { it.copy(showDrawerPagesModal = false, drawerPagesFocusIndex = 0) }
+    }
+
+    fun focusDrawerPage(index: Int) {
+        if (index !in NavRing.PAGES.indices) return
+        _state.update { it.copy(drawerPagesFocusIndex = index) }
+    }
+
+    fun moveDrawerPagesFocus(delta: Int) {
+        _state.update { state ->
+            state.copy(drawerPagesFocusIndex = (state.drawerPagesFocusIndex + delta).mod(NavRing.PAGES.size))
+        }
+    }
+
+    /**
+     * Shows or hides the focused page in the drawer. Returns whether the page is now listed, or
+     * null when the page can never be hidden and nothing changed.
+     */
+    fun confirmDrawerPage(scope: CoroutineScope): Boolean? {
+        val page = NavRing.PAGES.getOrNull(_state.value.drawerPagesFocusIndex) ?: return null
+        return toggleDrawerPage(scope, NavRing.token(page.route))
+    }
+
+    /**
+     * Shows or hides [pageToken] in the drawer. Returns whether the page is now listed, or null
+     * when the page can never be hidden and nothing changed.
+     */
+    fun toggleDrawerPage(scope: CoroutineScope, pageToken: String): Boolean? {
+        var committed: Set<String>? = null
+        _state.update { state ->
+            val updated = NavRing.toggleHidden(state.drawerHiddenPages, pageToken)
+            committed = updated.takeIf { it != state.drawerHiddenPages }
+            if (committed == null) state else state.copy(drawerHiddenPages = updated)
+        }
+        val hidden = committed ?: return null
+        scope.launch { controlsPreferences.setDrawerHiddenPages(hidden) }
+        return pageToken !in hidden
+    }
+
     private fun applyNavRingStep(state: ControlsState, step: ReorderStep<String>): ControlsState =
         state.copy(
-            navRingRoutes = step.items,
+            navRingRoutes = NavRing.merge(step.items, state.navRingRoutes, state.navRingHidden),
             navRingReorder = step.reorder,
             navRingFocusIndex = step.reorder.heldIndex
         )
@@ -357,11 +514,11 @@ class ControlsSettingsDelegate @Inject constructor(
     private suspend fun writeShortcutKey(shortcut: UiShortcut, keyCode: Int) {
         when (shortcut) {
             UiShortcut.OPEN_NAVIGATION -> {
-                preferencesRepository.setOpenNavigationKey(keyCode)
+                controlsPreferences.setOpenNavigationKey(keyCode)
                 _state.update { it.copy(openNavigationKey = keyCode) }
             }
             UiShortcut.OPEN_QUICK_PANEL -> {
-                preferencesRepository.setOpenQuickPanelKey(keyCode)
+                controlsPreferences.setOpenQuickPanelKey(keyCode)
                 _state.update { it.copy(openQuickPanelKey = keyCode) }
             }
         }
@@ -369,14 +526,14 @@ class ControlsSettingsDelegate @Inject constructor(
 
     fun setSystemHotkeysEnabled(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setSystemHotkeysEnabled(enabled)
+            controlsPreferences.setSystemHotkeysEnabled(enabled)
             _state.update { it.copy(systemHotkeysEnabled = enabled) }
         }
     }
 
     fun setHomeButtonInGames(scope: CoroutineScope, enabled: Boolean) {
         scope.launch {
-            preferencesRepository.setHomeButtonInGames(enabled)
+            controlsPreferences.setHomeButtonInGames(enabled)
             _state.update { it.copy(homeButtonInGames = enabled) }
         }
     }
@@ -402,12 +559,16 @@ class ControlsSettingsDelegate @Inject constructor(
     private suspend fun writeSystemCombo(action: SystemHotkeyAction, keyCodes: List<Int>?) {
         when (action) {
             SystemHotkeyAction.HOME -> {
-                preferencesRepository.setSystemHomeCombo(keyCodes)
+                controlsPreferences.setSystemHomeCombo(keyCodes)
                 _state.update { it.copy(systemHomeCombo = keyCodes) }
             }
             SystemHotkeyAction.BACK -> {
-                preferencesRepository.setSystemBackCombo(keyCodes)
+                controlsPreferences.setSystemBackCombo(keyCodes)
                 _state.update { it.copy(systemBackCombo = keyCodes) }
+            }
+            SystemHotkeyAction.SCREENSHOT -> {
+                controlsPreferences.setSystemScreenshotCombo(keyCodes)
+                _state.update { it.copy(systemScreenshotCombo = keyCodes) }
             }
         }
     }

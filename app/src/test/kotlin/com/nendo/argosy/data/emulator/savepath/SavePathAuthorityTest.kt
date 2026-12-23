@@ -1,7 +1,9 @@
 package com.nendo.argosy.data.emulator.savepath
 
+import com.nendo.argosy.data.emulator.CustomEmulatorOverlays
 import com.nendo.argosy.data.emulator.LibretroSavePathResolver
 import com.nendo.argosy.data.emulator.SavePathConfig
+import com.nendo.argosy.data.emulator.definitions.BundledEmulatorDefinitions
 import com.nendo.argosy.data.repository.EmulatorSaveConfigRepository
 import com.nendo.argosy.data.storage.FileAccessLayer
 import com.nendo.argosy.data.storage.FileInfo
@@ -10,11 +12,13 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 private const val DOLPHIN_PKG = "org.dolphinemu.dolphinemu"
@@ -27,6 +31,16 @@ private const val SD_STICK = "/storage/75D7-DC5F/PSP/SAVEDATA"
 private const val SD_STICK_INI = "/storage/75D7-DC5F/PSP/SYSTEM/ppsspp.ini"
 
 class SavePathAuthorityTest {
+
+    @Before
+    fun publishBundledDefinitions() {
+        BundledEmulatorDefinitions.publish()
+    }
+
+    @After
+    fun clearDefinitions() {
+        CustomEmulatorOverlays.clear()
+    }
 
     private val saveConfigRepo: EmulatorSaveConfigRepository = mockk(relaxed = true)
     private val fal: FileAccessLayer = mockk(relaxed = true)
@@ -299,6 +313,23 @@ class SavePathAuthorityTest {
 
         assertEquals(SavePathSource.REGISTRY_DEFAULT, resolution.source)
         assertEquals(SD_STICK, resolution.basePath)
+    }
+
+    @Test
+    fun `the folder the emulator reports beats the evaluated one and loses to the user's`() = runTest {
+        val auth = authority(pspCandidates)
+        nothingStored()
+        coEvery { saveConfigRepo.resolveEvaluatedSavePath("ppsspp", any()) } returns PPSSPP_SHARED
+        coEvery { saveConfigRepo.resolveConfigSavePath("ppsspp", any()) } returns SD_STICK
+
+        val reported = auth.resolve(psp)
+        assertEquals(SavePathSource.EMULATOR_CONFIG, reported.source)
+        assertEquals(SD_STICK, reported.basePath)
+
+        coEvery { saveConfigRepo.resolveUserSavePath("ppsspp", any(), any()) } returns PPSSPP_OWN
+        val chosen = auth.resolve(psp)
+        assertEquals(SavePathSource.USER_OVERRIDE, chosen.source)
+        assertEquals(PPSSPP_OWN, chosen.basePath)
     }
 
     @Test

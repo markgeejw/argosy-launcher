@@ -7,13 +7,33 @@ description: Menu system patterns for building settings screens, modals, and pre
 
 Standardized patterns for constructing menus across the Argosy launcher, covering preference item types, input behavior, visibility/disabled handling, footer hints, modals, and section navigation.
 
-> V2 NOTE: `design-handoff/CONTROL-FOUNDATIONS.md` is the design authority and the V2
-> components are SHIPPED: `CyclePreference` renders `EnumValueControl` and opens
-> `EnumPickerModal` on A, `SliderPreference` renders `StepperControl`, and the private
-> `InputButton.hidePriority()` in `FooterHint.kt` implements the V2 shed order. Non-negotiables from the spec:
-> A/Confirm means enter/commit/toggle, NEVER adjust; focus never moves an element
-> (fill/stripe/ring/halo only); inline affordances are always visible on every row;
-> menu rows are 40dp (52 two-line).
+> NOTE: the `ui-overhaul` skill is the design authority for rows and controls. Every row sits
+> on one frame (`ArgosyRow` / `rowFrameModifier`, `ui/primitives/RowFrame.kt`). An enum is a
+> sliding pill (`SegmentedControl`) when `enumForm` (`ui/primitives/EnumForm.kt`) says its
+> options fit the width budget, and a value with a down chevron that opens `EnumPickerModal`
+> when they do not. `SliderPreference` renders `StepperControl`, and the private
+> `InputButton.hidePriority()` in `FooterHint.kt` implements the shed order. Non-negotiables:
+> value rows use edit mode (DECIDED, owner, 2026-12-22: "if it works one way in the UI, it
+> should work that way throughout the whole UI"): A on a slider, stepper, sliding pill, hue
+> bar or switched slider enters edit mode, Left/Right change the value only inside it, and
+> B, A, Up and Down leave it keeping the value (Up/Down also move focus). A on a list enum
+> opens its list; A on a toggle flips it; A never changes a value by itself. Focus never
+> moves an element (fill/ring/halo/gapped border only); inline affordances are always
+> visible on every row; menu rows are 40dp (52 two-line).
+>
+> Edit mode is one shared mechanism, `ValueEditState` in `ui/primitives/ValueEdit.kt`. A
+> host keeps one per screen and provides it as `LocalValueEdit`. The shared controls
+> (`StepperControl`, `SegmentedControl`, `ArgosyTrackSlider`, `SwitchedTrackSlider`,
+> `HueSliderPreference`, and the list forms of `EnumPreferenceRow`, `QuickSegmentedRow`,
+> `QuickProfileRow`) claim the focused row through `ValueRowClaim`, so a host that renders
+> them needs no per-row table. The host's input handler calls `confirm()` on A, `back()` on
+> B, `leave()` on Up/Down and shoulders, and routes Left/Right by `horizontal()`: `Adjust`
+> sends the press to the value, `Navigate` treats the row as one with no horizontal
+> control, `Pass` keeps the host's own handling for a row that claimed nothing. A host
+> whose rows are not shared controls passes the kind to `confirm(kind)` and
+> `horizontal(kind)` itself (`InGameSettingsScreen`, the per-game settings modal, the
+> games view settings panel). The row keeps its normal focus fill in edit mode; only the
+> control changes.
 
 ---
 
@@ -26,29 +46,33 @@ not an M3 switch.
 | Input | Behavior |
 |-------|----------|
 | A / Tap | Toggle state |
-| LEFT / RIGHT | left=off, right=on (V2) |
+| LEFT / RIGHT | Nothing. The handler returns UNHANDLED so the press is free for navigation |
 
 **Examples:** Haptic feedback, sync toggles, screen dimmer
 
 ---
 
-### 2. Enum (CyclePreference)
-One control, two access paths (V2).
+### 2. Enum (CyclePreference, SegmentedPreference)
+One setting, one of two forms, chosen by width (`enumForm`): an option costs its character
+count plus 3 and never less than 7, and a pill's options total 40 or less in a wide host and
+30 or less in a narrow one (the quick panel, 4:3).
 
-| Input | Behavior |
-|-------|----------|
-| A / Tap value | OPEN full option list as a modal - A never adjusts |
-| LEFT / RIGHT / Tap triangle | Cycle one option (wrap behavior configurable per item) |
+| Form | Input | Behavior |
+|------|-------|----------|
+| Sliding pill | A, then LEFT / RIGHT; Tap segment | A enters edit mode; in it LEFT / RIGHT move the selection one option |
+| List | A / Tap | OPEN the full option list as a modal; the list is its edit state |
 
-**Visual (V2):** small FILLED triangles `< value >` that rhyme with the d-pad glyphs, never
-text chevrons. Tint accent on focus; pressed direction flashes.
+The cycling form with a triangle on either side of the value is dropped. Do not build it.
 
-**Wrap Configuration:** `CyclePreference` takes no wrap parameter. Wrap is decided by the
-section's own input handler when it cycles the value.
-
-**Shipped:** `CyclePreference` (`ui/components/PreferenceItem.kt`) renders
-`EnumValueControl` (`ui/primitives/Controls.kt`) inline and opens `EnumPickerModal`
-(`ui/components/EnumPickerModal.kt`) on A/Tap.
+**Shipped:** `CyclePreference` and `SegmentedPreference` (`ui/components/PreferenceItem.kt`)
+both render through `enumForm`: `SegmentedControl` (`ui/primitives/Controls.kt`) for the pill,
+`RowValue` with a down chevron plus `EnumPickerModal` (`ui/components/EnumPickerModal.kt`) for
+the list. A `pickerRequestToken` bump opens the list from the gamepad; the pill ignores it.
+A host also provides `LocalFocusedEnumPickerToken` (`ui/primitives/EnumForm.kt`) and bumps it
+on every Confirm: Settings does it in `routeConfirm`, the quick panel in its controller's
+`confirm`. The focused enum row in list form opens on that bump, so a `SegmentedPreference` or
+`QuickSegmentedRow` needs no per-row key. `CyclePreference` takes no `onPrev` or `isCustom`,
+and its `onClick` is only for a row with no `options`.
 
 **Examples:** Theme mode, controller layout, border style
 
@@ -67,14 +91,18 @@ Discrete stepped values; V2 silhouette is `- value +`.
 
 | Input | Behavior |
 |-------|----------|
-| A | No action - A never adjusts (V2) |
-| LEFT / RIGHT / Tap - or + | Adjust value, clamp at bounds with haptic feedback |
+| A | Enter edit mode, or leave it while editing |
+| LEFT / RIGHT (edit mode) | Adjust value, clamp at bounds with haptic feedback |
+| LEFT / RIGHT (outside edit mode) | Same as on any row (Settings: Left to the rail) |
+| B / UP / DOWN (edit mode) | Leave edit mode keeping the value; Up/Down also move focus |
+| Tap - or + | Adjust value |
 
 **Boundary Behavior:**
 - Clamp at min/max, trigger `HapticPattern.BOUNDARY_HIT`
 
 **Shipped:** `SliderPreference` (`ui/components/PreferenceItem.kt`) renders
-`StepperControl` (`ui/primitives/Controls.kt`); A does not adjust.
+`StepperControl` (`ui/primitives/Controls.kt`), which claims the row for edit mode and fills
+its value with the accent while editing.
 
 **Examples:** UI scale, blur amount, dim level
 
@@ -86,8 +114,10 @@ Draggable slider track for continuous or fine-grained values.
 | Input | Behavior |
 |-------|----------|
 | Drag | Adjust value continuously via touch |
-| LEFT / RIGHT | Adjust by step amount, clamp at bounds with haptic |
-| A / Tap | No action (use drag or D-pad) |
+| A | Enter edit mode, or leave it while editing |
+| LEFT / RIGHT (edit mode) | Adjust by step amount, clamp at bounds with haptic |
+| B / UP / DOWN (edit mode) | Leave edit mode keeping the value; Up/Down also move focus |
+| Tap | No action (use drag) |
 
 **Responsive Layout:**
 - Wide displays (ULTRA_WIDE, WIDE): Slider track takes right 50% of row
@@ -111,9 +141,14 @@ not a toggle row plus a slider row.
 
 | Input | Behavior |
 |-------|----------|
-| A / Tap chip | Toggle on/off; sound and haptic fire on the press |
-| LEFT / RIGHT | Adjust the level while on; boundary sound while off or at either end |
+| A | Enter edit mode, turning the setting on first if it is off; leave it while editing |
+| LEFT / RIGHT (edit mode) | Adjust the level. Left below the lowest level turns it off and keeps the level; Right while off turns it on. Boundary sound at the top |
+| B / UP / DOWN (edit mode) | Leave edit mode keeping the value; Up/Down also move focus |
+| Tap chip | Toggle on/off; sound and haptic fire on the press |
 | Drag | Adjust the level while on |
+
+The A, off-below-lowest and on-from-off rules are PROPOSED (2026-12-22); the accent hue is
+bounded at 0 and 360 under them and no longer wraps.
 
 - The leading icon is a square chip (`SwitchChip`, `ui/primitives/SwitchedSlider.kt`):
   accent-filled when on, neutral with the icon struck through when off.
@@ -132,9 +167,13 @@ options use `CyclePreference` instead.
 
 | Input | Behavior |
 |-------|----------|
-| LEFT / RIGHT | Move the selection one segment and apply it; boundary sound at either end |
-| A | Nothing, silently (`InputResult.handled(SoundType.SILENT)`) |
+| A | Enter edit mode, or leave it while editing |
+| LEFT / RIGHT (edit mode) | Move the selection one segment and apply it; boundary sound at either end |
+| B / UP / DOWN (edit mode) | Leave edit mode keeping the value; Up/Down also move focus |
 | Tap segment | Select and apply |
+
+Focus alone leaves the pill at rest. Edit mode turns the selected segment solid accent. No
+edge or ring.
 
 - Short enums sit inline on the label line (`segmentedInlineWidth`); longer labels put the
   control on line two at full width.
@@ -149,8 +188,8 @@ Discrete integer ranges (subset of stepper behavior).
 
 | Input | Behavior |
 |-------|----------|
-| A | No action - A never adjusts |
-| LEFT / RIGHT | Increment/decrement by 1, clamp with `HapticPattern.BOUNDARY_HIT` |
+| A | Enter edit mode, or leave it while editing |
+| LEFT / RIGHT (edit mode) | Increment/decrement by 1, clamp with `HapticPattern.BOUNDARY_HIT` |
 
 **Examples:** Ratings (1-10), concurrent downloads, enum-as-counter
 
@@ -201,8 +240,9 @@ Color selection.
 
 | Input | Behavior |
 |-------|----------|
-| A / Tap | Open picker or select preset |
-| LEFT / RIGHT | Adjust hue value |
+| Tap | Open picker or select preset |
+| A on a hue bar | Enter edit mode, or leave it while editing |
+| LEFT / RIGHT (edit mode) | Adjust hue value |
 
 **Examples:** Accent color, secondary color
 
@@ -280,6 +320,23 @@ rounded rect inset from the panel edges. Value text is `textDim` at rest and acc
 Rows a missing permission blocks render dimmed (`quickPanel.disabledContentAlpha`) and are
 left out of d-pad traversal; a notice row with an action button above them says why.
 
+The quick panel draws in `Overlay` with `OverlayTier.Drawer`, which stays a drawer at every
+width, and with `marksModalPresence = false`. Only LB and RB change pages from the gamepad
+(DECIDED, owner, 2026-12-22); the page rail is touch and display only.
+
+| Focus | Input | Behavior |
+|-------|-------|----------|
+| Value row | A | Enter edit mode, or leave it while editing |
+| Value row, edit mode | LEFT / RIGHT | Adjust the control |
+| Value row, edit mode | B / UP / DOWN | Leave edit mode keeping the value; Up/Down also move focus |
+| Row outside edit mode | LEFT / RIGHT | Nothing; never leaves the rows |
+| Any | LB / RB | Step pages, wrapping; leaves edit mode |
+| Any | B / R3 | Close the panel (B first leaves edit mode) |
+
+The controller holds the panel's `ValueEditState` (`QuickSettingsController.valueEdit`) and
+`QuickSettingsPanel` provides it to the rows page. `QuickSettingsController.railFocused` and
+`LocalQuickPanelRowsFocused` remain, but nothing on the gamepad path sets the rail focused.
+
 ## Construction Patterns
 
 ### Sealed Class Item Hierarchy
@@ -349,8 +406,12 @@ fun isFocused(item: SectionItem): Boolean =
 ### Input Handler Pattern
 
 `SettingsInputHandler.dispatch` runs every button in a fixed order: `ModalInputRouter.intercept`
-first, then the section handler, then a per-button fallback when the section returns UNHANDLED.
-A section handler owns LEFT/RIGHT adjust and section-specific buttons. It does not own A or Back:
+first, then the rail, then the edit-mode gate (`valueEditGate`, reading
+`SettingsViewModel.valueEdit`), then the section handler, then a per-button fallback when the
+section returns UNHANDLED. The gate takes A on a value row (enter or leave edit mode), sends
+LEFT/RIGHT to the section handler only in edit mode, sends them to rail movement outside it,
+and ends edit mode on every other button. A section handler owns LEFT/RIGHT adjust and
+section-specific buttons, and needs no edit-mode code of its own. It does not own A or Back:
 - A falls through to `viewModel.handleConfirm()`, which is `routeConfirm` in
   `SettingsConfirmRouter`. Wire a confirmable row there, never in the section handler.
 - Back never reaches a section handler. `SettingsInputHandler.onBack` asks
@@ -395,11 +456,8 @@ what is NOT obvious from the focused control.
   non-obvious bound buttons (X/Y, triggers).
 - A / B / d-pad / Back are LOW priority: alone they never justify a bar. If they are the only
   candidates, show no bar (it collapses by sliding below the edge, never blanks).
-- One app-root bottom bar (singleton). No modal or drawer owns its own footer.
-  **Exception:** a modal may render its hints inline when it sits above an overlay that
-  covers the root footer bar, because the root bar is not visible there. Pass
-  `inlineFooterHints = true` with `footerHints` to `Modal`. A modal the root bar is still
-  visible under keeps its hints in the root bar.
+- One app-root bottom bar (singleton). A modal draws the `footerHints` it is given inside its
+  own panel through `HintCluster`, with A, B and d-pad hints left out.
 
 ### Space-Constrained Filtering (Auto-Hide Order, V2)
 Shed the OBVIOUS guides first; never drop a non-obvious hint to keep an obvious one:
@@ -422,10 +480,10 @@ translation. Identical hint text on two screens gets two keys.
 ### Face Button Naming Convention
 
 Use **intended button names** (A/B/X/Y), not positions:
-- **A** = Primary action (confirm, select, toggle, activate) - NEVER adjust
+- **A** = Primary action (confirm, select, toggle, activate, enter edit mode) - never changes a value by itself
 - **B** = Back/cancel action
-- **X** = Secondary action (edit, filter, preview)
-- **Y** = Tertiary action (favorite, delete, clear)
+- **X** = Secondary action (edit, filter, preview), and Favorite on a game
+- **Y** = Tertiary action (delete, clear)
 
 The footer automatically shows the correct icon based on controller type and user swap preferences.
 
@@ -452,15 +510,13 @@ All footer hints MUST support tap via `onHintClick` callback.
 | Item Type | Hints |
 |-----------|-------|
 | Toggle | A="Toggle", B="Back" |
-| Enum | DPAD_HORIZONTAL="Adjust", A="Options" (opens picker), B="Back" |
-| Stepper | DPAD_HORIZONTAL="Adjust", B="Back" (A does nothing - never hint it) |
-| Track Slider | DPAD_HORIZONTAL="Adjust", B="Back" |
-| Counter | DPAD_HORIZONTAL="Adjust", B="Back" (A does nothing - never hint it) |
+| Enum (list) | A="Options" (opens picker), B="Back" |
+| Sliding pill, Stepper, Track Slider, Counter | none: A enters edit mode, and Left/Right on a control that shows its own axis never get a hint (`ui-overhaul/input.md`, "What never gets a hint") |
 | Action | A="Select", B="Back" |
 | Navigation | A="Open", B="Back" |
 
-A never adjusts a value. A hint on an adjustable item is only valid when A opens
-something (the enum picker modal); "A=Cycle" is always wrong.
+A never changes a value by itself. "A=Cycle" is always wrong, and so is a DPAD_HORIZONTAL
+"Adjust" hint on a value row, because Left/Right adjust only in edit mode.
 
 ### Section-Specific Hints
 `SettingsFooter` in `ui/screens/settings/SettingsScreen.kt` resolves every label up front and
@@ -484,13 +540,20 @@ val hints = buildList {
 
 ### Modal Types
 
-| Component | Purpose | Overlay Alpha |
-|-----------|---------|---------------|
-| `Modal` | Standard modal (supports `inlineFooterHints` + `footerHints`) | 0.7 dark / 0.5 light |
-| `CenteredModal` | Center-aligned content | 0.7 dark / 0.5 light |
-| `NestedModal` | Secondary modal on top | 0.5 dark / 0.35 light |
-| `ModalScaffold` (`ui/primitives/ModalScaffold.kt`) | V2 scrim + GlassPanel shell; pure visuals, captures no input | 0.55 black |
-| `ArgosyConfirmModalHost` (`ui/primitives/ConfirmModal.kt`) | V2 confirm modal host; pushes onto the modal input stack in the composition that opens it | - |
+| Component | Purpose |
+|-----------|---------|
+| `Overlay` (`ui/primitives/Overlay.kt`) | The one overlay container. `OverlayTier.List` is a centred modal, `Rich` a drawer on the end edge (full screen when it wants more than 40 percent of the width), `Takeover` full screen. Marks modal presence, captures no input |
+| `OverlayPanel` (same file) | The overlay surface alone (dark glass, container radius), for a card or a popup that animates itself |
+| `OverlayBackdrop` (same file) | The dim and tap-outside layer alone, for a popup that animates itself |
+| `Modal` (`ui/components/Modal.kt`) | The one modal chrome on `Overlay`: title, subtitle, content, action row, `footerHints`. `centered = true` centres the content and draws A and B hints as buttons |
+| `ArgosyConfirmModalHost` (`ui/primitives/ConfirmModal.kt`) | Confirm modal host on `Modal`; pushes onto the modal input stack in the composition that opens it |
+
+Every figure is in `components.overlay` in `tokens.json`. The panel is glass on every Material
+setting: `color.domain.overlayPanel` at `panelFillAlpha` over the blurred backdrop. It falls back
+to `panelUnblurredFillAlpha` where the device cannot blur or no backdrop is recorded, and paints
+opaque when it opens over another modal. The dim (`dimAlpha`) is drawn beside the panel and not
+under it. Row, focus, header and chrome fills still come from `Modifier.surfaceMaterial(role, shape)`
+or `materialColor(role)`; never write `background(colorScheme.surface)` for a new surface.
 
 ### Current Input-Routing Infrastructure (settings)
 
@@ -509,7 +572,7 @@ val hints = buildList {
   shared handler `SettingsInputHandler` installs for every section in its `lightHandler`
   loop. A section that only needs
   standard up/down/confirm needs NO new handler file - add it to that list instead.
-- `ModalScaffold` is visuals only; pair it with one of the capture mechanisms from the
+- `Overlay` and `Modal` are visuals only; pair them with one of the capture mechanisms from the
   code-quality skill (modal input capture rules).
 
 ### Modal State Pattern
@@ -551,7 +614,11 @@ private fun interceptMyModal(state: SettingsUiState, method: InputMethod): Input
 
 ### Modal Focus Management
 - Modal focus is independent from main menu focus
-- Reset modal focus to 0 when opening (exception: pickers showing current value may pre-select it)
+- Reset modal focus to 0 when opening, except a chooser with a current choice: it opens on that
+  choice (`initialChoiceIndex` in `ui/components/ChooserCursor.kt`)
+- Focus is the only fill. A current choice shows a trailing check and an accent label, never a
+  fill; a current page or route in a navigation list shows an accent label and no stripe
+  (`argosyFocusIndicators` draws nothing for an item that does not hold focus)
 - Preserve main menu focus while modal is open
 - Modal content must scroll when it can overflow. `Modal` caps its height at 85% of the
   screen and gives its content column `weight(1f, fill = false)`, so put a list in a
@@ -566,23 +633,25 @@ if (showOuterModal) {
     }
 }
 if (showNestedModal) {
-    NestedModal(title = stringResource(R.string.my_nested_title), onDismiss = { dismissNested() }) {
+    Modal(title = stringResource(R.string.my_nested_title), onDismiss = { dismissNested() }) {
         NestedContent()
     }
 }
 ```
+The second `Modal` detects the one beneath it, paints opaque and uses the lighter dim.
 
 ### Modal Input Summary
 
 | Input | Action |
 |-------|--------|
 | UP/DOWN | Navigate options |
-| A/Tap | Confirm the selection, toggle, or open. Never adjust a value. |
-| B/Back | Dismiss modal |
-| LEFT/RIGHT | Adjust values (steppers/enums) or move between buttons |
+| A/Tap | Confirm the selection, toggle, or open; on a value row, enter or leave edit mode |
+| B/Back | Leave edit mode, otherwise dismiss modal |
+| LEFT/RIGHT | Adjust a value row in edit mode, or move between buttons |
 
-The A-never-adjusts rule holds inside modals too. A cyclable row in a modal cycles on
-LEFT/RIGHT only, and A on that row either does nothing or opens its option list.
+Edit mode holds inside settings modals and panels too (the per-game settings modal, the games
+view settings panel). Modals whose whole purpose is one value, such as the rating picker or
+the grip settings modal, keep Left/Right adjust without edit mode.
 
 ---
 
@@ -759,11 +828,11 @@ press for it is wired in `SettingsConfirmRouter`.
 | `ui/components/ExpandablePreference.kt` | ExpandablePreference |
 | `ui/components/EnumPickerModal.kt` | Full-list picker opened by CyclePreference on A |
 | `ui/components/FooterHint.kt` | Footer hint system (InputButton, FooterBar, filterHintsByWidth) |
-| `ui/components/Modal.kt` | Modal, CenteredModal, NestedModal |
+| `ui/components/Modal.kt` | Modal (the one modal chrome) |
 | `ui/components/SectionScroll.kt` | FocusedScroll, SectionFocusedScroll |
 | `ui/primitives/Controls.kt` | EnumValueControl, StepperControl (V2 inline affordances) |
 | `ui/primitives/ConfirmModal.kt` | ArgosyConfirmModalHost |
-| `ui/primitives/ModalScaffold.kt` | V2 modal shell (visuals only) |
+| `ui/primitives/Overlay.kt` | Overlay, OverlayPanel, OverlayBackdrop (visuals only) |
 | `ui/primitives/Focus.kt` | FocusIndicators presets, argosyFocusIndicators |
 | `ui/screens/settings/menu/SettingsLayout.kt` | Layout manager |
 | `ui/screens/settings/components/SectionPaneLayout.kt` | Section render shell (split-pane / sticky-header list) |

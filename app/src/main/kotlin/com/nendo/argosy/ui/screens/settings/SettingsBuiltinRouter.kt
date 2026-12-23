@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.lifecycle.viewModelScope
 import com.nendo.argosy.data.local.entity.PlatformLibretroSettingsEntity
+import com.nendo.argosy.data.model.GameOverlayLayout
 import com.nendo.argosy.libretro.LibretroBuildbot
 import com.nendo.argosy.data.platform.PlatformWeightRegistry
 import com.nendo.argosy.libretro.ControllerTypeSelection
@@ -14,6 +15,7 @@ import com.nendo.argosy.ui.input.stepOption
 import com.nendo.argosy.libretro.shader.ShaderChainConfig
 import com.nendo.argosy.libretro.shader.ShaderChainManager
 import com.nendo.argosy.libretro.shader.ShaderPreviewRenderer
+import com.nendo.argosy.libretro.shader.ShaderSourceStore
 import com.nendo.argosy.core.notification.NotificationText
 import com.nendo.argosy.core.notification.NotificationType
 import com.nendo.argosy.core.notification.showError
@@ -97,39 +99,9 @@ internal fun routeSetIngameMenuTwoColumn(vm: SettingsViewModel, enabled: Boolean
     }
 }
 
-internal fun routeSetHudEnabled(vm: SettingsViewModel, enabled: Boolean) {
-    vm._uiState.update { it.copy(emulators = it.emulators.copy(hudEnabled = enabled)) }
-    vm.viewModelScope.launch { vm.libretroSettingsRepo.setHudEnabled(enabled) }
-}
-
-internal fun routeSetHudCorner(vm: SettingsViewModel, corner: String) {
-    vm._uiState.update { it.copy(emulators = it.emulators.copy(hudCorner = corner)) }
-    vm.viewModelScope.launch { vm.libretroSettingsRepo.setHudCorner(corner) }
-}
-
-internal fun routeSetHudShowBattery(vm: SettingsViewModel, enabled: Boolean) {
-    vm._uiState.update { it.copy(emulators = it.emulators.copy(hudShowBattery = enabled)) }
-    vm.viewModelScope.launch { vm.libretroSettingsRepo.setHudShowBattery(enabled) }
-}
-
-internal fun routeSetHudShowClock(vm: SettingsViewModel, enabled: Boolean) {
-    vm._uiState.update { it.copy(emulators = it.emulators.copy(hudShowClock = enabled)) }
-    vm.viewModelScope.launch { vm.libretroSettingsRepo.setHudShowClock(enabled) }
-}
-
-internal fun routeSetHudShowPlaytime(vm: SettingsViewModel, enabled: Boolean) {
-    vm._uiState.update { it.copy(emulators = it.emulators.copy(hudShowPlaytime = enabled)) }
-    vm.viewModelScope.launch { vm.libretroSettingsRepo.setHudShowPlaytime(enabled) }
-}
-
-internal fun routeSetHudShowFps(vm: SettingsViewModel, enabled: Boolean) {
-    vm._uiState.update { it.copy(emulators = it.emulators.copy(hudShowFps = enabled)) }
-    vm.viewModelScope.launch { vm.libretroSettingsRepo.setHudShowFps(enabled) }
-}
-
-internal fun routeSetHudShowLastSave(vm: SettingsViewModel, enabled: Boolean) {
-    vm._uiState.update { it.copy(emulators = it.emulators.copy(hudShowLastSave = enabled)) }
-    vm.viewModelScope.launch { vm.libretroSettingsRepo.setHudShowLastSave(enabled) }
+internal fun routeEditOverlay(vm: SettingsViewModel, transform: (GameOverlayLayout) -> GameOverlayLayout) {
+    vm._uiState.update { it.withOverlayLayout(transform(it.overlay.layout)) }
+    vm.viewModelScope.launch { vm.overlayLayoutRepository.editUniversal(transform) }
 }
 
 internal fun routeSetBuiltinFilter(vm: SettingsViewModel, value: String) {
@@ -620,6 +592,13 @@ internal fun routeSetBuiltinBlackFrameInsertion(vm: SettingsViewModel, enabled: 
     }
 }
 
+internal fun routeSetBuiltinBlurredFill(vm: SettingsViewModel, enabled: Boolean) {
+    vm._uiState.update { it.copy(builtinVideo = it.builtinVideo.copy(blurredFill = enabled)) }
+    vm.viewModelScope.launch {
+        vm.libretroSettingsRepo.setBuiltinBlurredFill(enabled)
+    }
+}
+
 internal fun routeCycleBuiltinShader(vm: SettingsViewModel, direction: Int) {
     val options = listOf("None", "Sharp", "CUT", "CUT2", "CUT3", "CRT", "LCD", "Custom")
     val current = vm._uiState.value.builtinVideo.shader
@@ -790,6 +769,7 @@ internal fun routeUpdatePlatformLibretroSetting(vm: SettingsViewModel, setting: 
                 }
                 current.copy(frame = value)
             }
+            LibretroSettingDef.BlurredFill -> current.copy(blurredFill = value?.toBooleanStrictOrNull())
             LibretroSettingDef.BlackFrameInsertion -> current.copy(blackFrameInsertion = value?.toBooleanStrictOrNull())
             LibretroSettingDef.FastForwardEnabled -> current.copy(fastForwardEnabled = value?.toBooleanStrictOrNull())
             LibretroSettingDef.FastForwardSpeed -> current.copy(fastForwardSpeed = routeParseFastForwardValue(value))
@@ -821,7 +801,8 @@ internal fun routeResetAllPlatformLibretroSettings(vm: SettingsViewModel) {
         val current = vm.libretroSettingsRepo.getByPlatformId(platformContext.platformId) ?: return@launch
         val updated = current.copy(
             shader = null, shaderChain = null, filter = null, aspectRatio = null, portraitPosition = null, rotation = null,
-            overscanCrop = null, frame = null, blackFrameInsertion = null, fastForwardEnabled = null, fastForwardSpeed = null,
+            overscanCrop = null, frame = null, blurredFill = null, blackFrameInsertion = null,
+            fastForwardEnabled = null, fastForwardSpeed = null,
             rewindEnabled = null, rewindSpeed = null, rewindBufferDuration = null,
             skipDuplicateFrames = null, lowLatencyAudio = null, audioVolume = null, audioLatencyMs = null, vsync = null,
             graphicsApi = null, gpuDriver = null
@@ -1024,11 +1005,7 @@ internal fun routeConfirmCustomFrameRemoval(vm: SettingsViewModel) {
     val id = vm._uiState.value.pendingCustomFrameRemovalId ?: return
     vm.viewModelScope.launch {
         val removed = withContext(Dispatchers.IO) { vm.frameRegistry.deleteCustomFrame(id) }
-        if (removed) {
-            vm.libretroSettingsRepo.observeAll().first()
-                .filter { it.frame == id }
-                .forEach { vm.libretroSettingsRepo.upsert(it.copy(frame = null)) }
-        }
+        if (removed) vm.libretroSettingsRepo.clearFrame(id)
         val maxIndex = com.nendo.argosy.ui.screens.settings.sections
             .framePickerMaxFocusIndex(vm.frameRegistry)
         vm._uiState.update {
@@ -1328,6 +1305,13 @@ internal fun routeInitShaderChainManager(vm: SettingsViewModel): ShaderChainMana
         previewRenderer = ShaderPreviewRenderer(),
         scope = vm.viewModelScope,
         previewInputProvider = { routeResolvePreviewBitmap(vm) },
-        onChainChanged = { config -> routePersistShaderChain(vm, config) }
+        sourceStore = ShaderSourceStore(
+            read = { vm.libretroSettingsRepo.getShaderSourcesJson().first() },
+            write = { json -> vm.libretroSettingsRepo.setShaderSourcesJson(json) }
+        ),
+        canImportFiles = true,
+        previewsGameFrame = false,
+        onChainChanged = { config -> routePersistShaderChain(vm, config) },
+        wrapMode = { vm._uiState.value.controls.menuWrapMode }
     )
 }

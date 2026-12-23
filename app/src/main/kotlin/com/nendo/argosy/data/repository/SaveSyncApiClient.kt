@@ -18,15 +18,15 @@ import com.nendo.argosy.data.remote.romm.RomMCapabilities
 import com.nendo.argosy.data.remote.romm.RomMDeleteSavesRequest
 import com.nendo.argosy.data.remote.romm.RomMSave
 import com.nendo.argosy.data.storage.FileAccessLayer
+import com.nendo.argosy.data.sync.SaveClearGuard
 import com.nendo.argosy.data.sync.SavePathResolver
 import com.nendo.argosy.data.sync.platform.FolderSaveHandler
 import com.nendo.argosy.data.sync.platform.GciSaveHandler
 import com.nendo.argosy.data.sync.platform.PlatformSaveHandler
 import com.nendo.argosy.data.sync.platform.PlatformSaveHandlerRegistry
 import com.nendo.argosy.data.sync.platform.SaveContext
-import com.nendo.argosy.data.sync.platform.SigilSaveHandler
 import com.nendo.argosy.data.sync.platform.SwitchSaveHandler
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.sync.steam.SteamSaveBackupUploader
 import com.nendo.argosy.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +50,6 @@ class SaveSyncApiClient @Inject constructor(
     private val builtinCoreResolver: BuiltinCoreResolver,
     private val gameDao: GameDao,
     private val savePathResolver: SavePathResolver,
-    private val userPreferencesRepository: UserPreferencesRepository,
     private val fal: FileAccessLayer,
     private val switchSaveHandler: SwitchSaveHandler,
     private val gciSaveHandler: GciSaveHandler,
@@ -403,10 +402,11 @@ class SaveSyncApiClient @Inject constructor(
 
     suspend fun flushPendingDeviceSync(gameId: Long) = saveDownloader.get().flushPendingDeviceSync(gameId)
 
-    suspend fun clearSaveAtPath(targetPath: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun clearSaveAtPath(targetPath: String, gameId: Long?, emulatorId: String?): Boolean = withContext(Dispatchers.IO) {
         if (!fal.exists(targetPath)) return@withContext true
-        if (SigilSaveHandler.isProtectedSavePath(targetPath)) {
-            Logger.warn(TAG, "clearSaveAtPath: leaving $targetPath in place; it holds other games' saves and Sigil writes this game's itself")
+        val sigilRoot = gameId?.let { saveHandlerRegistry.sigil.saveRootFor(it, emulatorId) }
+        if (SaveClearGuard.refuses(targetPath, sigilRoot, fal::isDirectory)) {
+            Logger.warn(TAG, "clearSaveAtPath: leaving $targetPath in place; it holds more than this game's save | game=$gameId, sigilRoot=$sigilRoot")
             return@withContext true
         }
         val deleted = if (fal.isDirectory(targetPath)) {
@@ -414,7 +414,8 @@ class SaveSyncApiClient @Inject constructor(
         } else {
             fal.delete(targetPath)
         }
-        if (!deleted || fal.exists(targetPath)) {
+        val carriedOut = fal.commitSaveAccess(targetPath)
+        if (!deleted || !carriedOut || fal.exists(targetPath)) {
             Logger.error(TAG, "clearSaveAtPath: Failed to delete $targetPath")
             return@withContext false
         }
@@ -429,8 +430,10 @@ class SaveSyncApiClient @Inject constructor(
     suspend fun clearSavesForTitle(
         targetPath: String,
         platformSlug: String,
-        titleId: String?
-    ): Boolean = clearMatchedSaves(targetPath, platformSlug, titleId) { { matches -> matches } }
+        titleId: String?,
+        gameId: Long?,
+        emulatorId: String?
+    ): Boolean = clearMatchedSaves(targetPath, platformSlug, titleId, gameId, emulatorId) { { matches -> matches } }
 
     /**
      * The clear that precedes a restore. Unlike [clearSavesForTitle] it removes only what the
@@ -442,8 +445,10 @@ class SaveSyncApiClient @Inject constructor(
         targetPath: String,
         platformSlug: String,
         titleId: String?,
-        archiveRoots: Set<String>?
-    ): Boolean = clearMatchedSaves(targetPath, platformSlug, titleId) { handler ->
+        archiveRoots: Set<String>?,
+        gameId: Long?,
+        emulatorId: String?
+    ): Boolean = clearMatchedSaves(targetPath, platformSlug, titleId, gameId, emulatorId) { handler ->
         { matches -> handler.pathsClearedBeforeRestore(matches, archiveRoots) }
     }
 
@@ -451,11 +456,13 @@ class SaveSyncApiClient @Inject constructor(
         targetPath: String,
         platformSlug: String,
         titleId: String?,
+        gameId: Long?,
+        emulatorId: String?,
         selectFor: (FolderSaveHandler) -> (List<String>) -> List<String>
     ): Boolean = withContext(Dispatchers.IO) {
         val handler = saveHandlerRegistry.getFolderHandler(platformSlug)
         if (handler == null) {
-            return@withContext clearSaveAtPath(targetPath)
+            return@withContext clearSaveAtPath(targetPath, gameId, emulatorId)
         }
         if (titleId.isNullOrBlank()) {
             Logger.warn(TAG, "clearSavesForTitle: refusing to clear $targetPath -- folder-based platform=$platformSlug requires a titleId to scope the delete")
@@ -484,7 +491,7 @@ class SaveSyncApiClient @Inject constructor(
             Logger.debug(TAG, "clearSavesForTitle: deleting ${selected.size} folder(s) | titleId=$titleId, parent=$parentPath")
             var allOk = true
             for (path in selected) {
-                if (!clearSaveAtPath(path)) allOk = false
+                if (!clearSaveAtPath(path, gameId, emulatorId)) allOk = false
             }
             allOk
         } catch (e: SaveAccessException) {
@@ -557,6 +564,31 @@ class SaveSyncApiClient @Inject constructor(
         emulatorPackage: String? = null
     ): String? = savePathResolver.constructFolderSavePathWithOverride(
         emulatorId, platformSlug, romPath, gameId, gameTitle, cachedSaveId, emulatorPackage
+    )
+
+    suspend fun switchWatchFolders(
+        savePath: String?,
+        emulatorId: String,
+        romPath: String?,
+        gameId: Long,
+        gameTitle: String,
+        cachedSaveId: String?,
+        emulatorPackage: String?
+    ): List<String> = savePathResolver.switchWatchFolders(
+        savePath, emulatorId, romPath, gameId, gameTitle, cachedSaveId, emulatorPackage
+    )
+
+    suspend fun folderWatchFolders(
+        savePath: String?,
+        emulatorId: String,
+        platformSlug: String,
+        romPath: String?,
+        gameId: Long,
+        gameTitle: String,
+        cachedSaveId: String?,
+        emulatorPackage: String?
+    ): List<String> = savePathResolver.folderWatchFolders(
+        savePath, emulatorId, platformSlug, romPath, gameId, gameTitle, cachedSaveId, emulatorPackage
     )
 
     internal suspend fun <T> withRetry(
@@ -694,9 +726,18 @@ class SaveSyncApiClient @Inject constructor(
          * slot the user never made. Every site that files a server save under a channel uses this.
          */
         internal fun resolveServerChannelName(save: RomMSave, romBaseName: String?): String? {
-            if (isLatestSlot(save, romBaseName)) return null
+            if (isLatestSlot(save, romBaseName) || isArchivedSave(save)) return null
             return save.slot ?: parseServerChannelNameForSync(save.fileName, romBaseName)
         }
+
+        internal fun isArchivedSave(save: RomMSave): Boolean {
+            if (save.slot != null || save.emulator == SteamSaveBackupUploader.STEAM_CLOUD_EMULATOR) return false
+            val stem = File(save.fileName).nameWithoutExtension
+            return isStampedName(stem) && !STATE_FILE_PATTERN.containsMatchIn(stem.substringBeforeLast(" ["))
+        }
+
+        internal fun isStampedName(name: String): Boolean =
+            " [" in name && ROMM_TIMESTAMP_TAG.matches("[" + name.substringAfterLast(" ["))
 
         internal fun selectLatestServerSave(
             serverSaves: List<RomMSave>,

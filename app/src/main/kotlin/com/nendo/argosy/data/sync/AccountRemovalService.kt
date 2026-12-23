@@ -10,6 +10,7 @@ import com.nendo.argosy.data.local.entity.StateOwnershipEntity
 import com.nendo.argosy.data.music.library.MusicDownloadOwnership
 import com.nendo.argosy.data.preferences.AccountPreferenceStoreRegistry
 import com.nendo.argosy.data.preferences.AccountSwitchMarkerStore
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.quaypass.QuayPassKeystore
 import com.nendo.argosy.data.repository.RomMAccountRepository
 import com.nendo.argosy.util.AppPaths
@@ -103,7 +104,9 @@ class AccountRemovalService @Inject constructor(
     private val rommAccountRepository: RomMAccountRepository,
     private val preferenceStores: AccountPreferenceStoreRegistry,
     private val quayPassKeystore: QuayPassKeystore,
-    private val downloadManager: dagger.Lazy<DownloadManager>
+    private val downloadManager: dagger.Lazy<DownloadManager>,
+    private val localHistoryRepair: LocalHistoryRepair,
+    private val syncPreferencesRepository: SyncPreferencesRepository
 ) {
 
     suspend fun pendingWork(accountId: Long): AccountPendingWork? = withContext(Dispatchers.IO) {
@@ -133,13 +136,15 @@ class AccountRemovalService @Inject constructor(
             return@withContext AccountRemovalResult.Refused(pending)
         }
 
+        localHistoryRepair.run()
+        val leavingRomM = rommAccountRepository.accounts().none { it.id != accountId }
         var reclaimed = 0
         var aborted = 0
         for (row in outstandingArtifacts(ownerUserId)) {
             val result = if (row.transitionState == SaveOwnershipEntity.STATE_RECLAIMED) {
-                artifactService.resumeRemoval(row, ownerUserId)
+                artifactService.resumeRemoval(row, ownerUserId, leavingRomM)
             } else {
-                artifactService.tearDown(row, ownerUserId, ownerUserId)
+                artifactService.tearDown(row, ownerUserId, ownerUserId, leavingRomM)
             }
             when (result) {
                 AccountSwitchArtifactService.TeardownResult.RECLAIMED -> reclaimed++
@@ -149,9 +154,9 @@ class AccountRemovalService @Inject constructor(
         }
         for (row in outstandingStates(ownerUserId)) {
             val result = if (row.transitionState == StateOwnershipEntity.STATE_RECLAIMED) {
-                stateService.resumeRemoval(row, ownerUserId)
+                stateService.resumeRemoval(row, ownerUserId, leavingRomM)
             } else {
-                stateService.tearDown(row, ownerUserId, ownerUserId)
+                stateService.tearDown(row, ownerUserId, ownerUserId, leavingRomM)
             }
             when (result) {
                 AccountSwitchStateService.TeardownResult.RECLAIMED -> reclaimed++
@@ -163,16 +168,31 @@ class AccountRemovalService @Inject constructor(
         downloadManager.get().discardForOwner(ownerUserId)
         val remainingAccounts = rommAccountRepository.accounts().filter { it.id != accountId }
         deleteRows(ownerUserId, remainingAccounts)
+        if (remainingAccounts.isEmpty()) {
+            val detached = database.collectionDao().detachRegularFromServer()
+            Logger.info(TAG, "Last account removed; $detached collections kept without a server link")
+        }
         deleteCacheDirectories(ownerUserId)
         preferenceStores.clearFor(ownerUserId)
         quayPassKeystore.clear(QuayPassKeystore.aliasFor(ownerUserId))
         rommAccountRepository.forget(accountId)
+        turnOffSaveSyncWithoutAccounts()
 
         Logger.info(
             TAG,
             "Removed user $ownerUserId | reclaimed=$reclaimed, aborted=$aborted, discarded=$pending"
         )
         AccountRemovalResult.Removed(reclaimed, aborted, pending)
+    }
+
+    /**
+     * Turns Save Sync off when no account remains. Returns true when it did.
+     */
+    suspend fun turnOffSaveSyncWithoutAccounts(): Boolean {
+        if (rommAccountRepository.accounts().isNotEmpty()) return false
+        syncPreferencesRepository.setSaveSyncEnabled(false)
+        Logger.info(TAG, "No account remains; save sync off")
+        return true
     }
 
     private suspend fun pendingWorkFor(ownerUserId: Long) = AccountPendingWork(
@@ -207,6 +227,7 @@ class AccountRemovalService @Inject constructor(
             database.achievementDao().deleteByOwner(ownerUserId)
             database.raPatchCacheDao().deleteByOwner(ownerUserId)
             database.rommMusicIndexDao().deleteByOwner(ownerUserId)
+            database.rommSteamGameDao().deleteByOwner(ownerUserId)
             database.musicListenDao().deleteByOwner(ownerUserId)
             database.musicGameContextDao().deleteByOwner(ownerUserId)
             database.musicPlaylistOrderDao().deleteByOwner(ownerUserId)
@@ -220,7 +241,14 @@ class AccountRemovalService @Inject constructor(
         }
     }
 
-    private fun deleteCacheDirectories(ownerUserId: Long) {
+    private suspend fun deleteCacheDirectories(ownerUserId: Long) {
+        val segment = AppPaths.ownerCacheSegment(ownerUserId)
+        val stillReferenced = database.saveCacheDao().countReferencingPathPrefix("$segment%") +
+            database.stateCacheDao().countReferencingPathPrefix("$segment%")
+        if (stillReferenced > 0) {
+            Logger.warn(TAG, "Keeping cache directories of user $ownerUserId: $stillReferenced remaining rows still point into them")
+            return
+        }
         listOfNotNull(
             AppPaths.ownerCacheDir(AppPaths.saveCacheDir(context.filesDir), ownerUserId),
             AppPaths.ownerCacheDir(AppPaths.stateCacheDir(context.filesDir), ownerUserId)

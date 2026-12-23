@@ -30,6 +30,7 @@ import com.nendo.argosy.domain.model.StickerOutlineWidth
 import com.nendo.argosy.domain.model.TileArtSlot
 import com.nendo.argosy.domain.model.TileCoverScale
 import com.nendo.argosy.domain.model.TileImageSource
+import com.nendo.argosy.domain.model.TileLook
 import com.nendo.argosy.domain.model.TileRect
 import com.nendo.argosy.domain.model.firstFreeScrollRect
 import com.nendo.argosy.domain.model.gridKindFor
@@ -128,6 +129,11 @@ class HomeTileRepository @Inject constructor(
         homeTileDao.update(row.copy(coverScale = scale.name))
     }
 
+    suspend fun setFillRow(tileId: Long, fillRow: Boolean) {
+        val row = homeTileDao.getById(tileId) ?: return
+        homeTileDao.update(row.copy(fillRow = fillRow))
+    }
+
     /**
      * Changes what a stored tile points at, reading its page, rectangle and cover scale from the
      * stored row. The span only grows when the new target's minimum demands it. The playlist is
@@ -149,7 +155,8 @@ class HomeTileRepository @Inject constructor(
                 artStyle = row.artStyle,
                 createdAt = row.createdAt,
                 parentTileId = row.parentTileId,
-                pageIndex = row.pageIndex
+                pageIndex = row.pageIndex,
+                fillRow = row.fillRow
             )
         )
         homeTileDao.replaceEpisodes(
@@ -211,6 +218,18 @@ class HomeTileRepository @Inject constructor(
     }
 
     /**
+     * Rewrites the order of [folderId]'s members to follow [memberIds]. Ids that are not members of
+     * that folder are ignored.
+     */
+    suspend fun reorderFolder(folderId: Long, memberIds: List<Long>) {
+        val rows = homeTileDao.getFolderMembers(folderId).associateBy { it.id }
+        val moved = memberIds.mapIndexedNotNull { index, id ->
+            rows[id]?.takeIf { it.columnIndex != index }?.copy(columnIndex = index)
+        }
+        if (moved.isNotEmpty()) homeTileDao.updateAll(moved)
+    }
+
+    /**
      * Takes a member out of its folder and onto the first free spot of the folder's page on the grid
      * [layout] describes, falling back to the last page and then a new one.
      */
@@ -260,8 +279,6 @@ class HomeTileRepository @Inject constructor(
         }
         return lastPage + 1 to TileRect(0, 0).atLeast(span)
     }
-
-    suspend fun pruneMissingGames() = homeTileDao.deleteTilesForMissingGames()
 
     /**
      * Places [target] on the grid [layout] describes. A paged grid takes the first free spot of its
@@ -406,6 +423,7 @@ private const val KEY_BACKDROP = "backdrop"
 private const val KEY_BACKDROP_SOURCE = "backdropSource"
 private const val KEY_ACCENT = "accent"
 private const val KEY_MEMBER_SIZE = "memberSize"
+private const val KEY_LOOK = "look"
 
 private fun encodeFolder(target: HomeTileTargetRef.Folder): String =
     JSONObject().apply {
@@ -517,10 +535,12 @@ private fun encodeCoverSource(source: TileImageSource): JSONObject =
     JSONObject().also { encodeImageSource(source, it) }
 
 private fun encodeCollectionConfig(target: HomeTileTargetRef.Collection): String? {
-    if (target.coverSource == null && target.showName) return null
+    val defaultLook = target.look == TileLook.COLLECTION_DEFAULT
+    if (target.coverSource == null && target.showName && defaultLook) return null
     return JSONObject().apply {
         target.coverSource?.let { put(KEY_COVER_SOURCE, encodeCoverSource(it)) }
         if (!target.showName) put(KEY_SHOW_NAME, false)
+        if (!defaultLook) put(KEY_LOOK, target.look.name)
     }.toString()
 }
 
@@ -530,7 +550,8 @@ private fun decodeCollection(collectionId: Long, focusGameId: Long?, config: Str
         collectionId = collectionId,
         focusGameId = focusGameId,
         coverSource = json?.let(::decodeCoverSource),
-        showName = json?.optBoolean(KEY_SHOW_NAME, true) ?: true
+        showName = json?.optBoolean(KEY_SHOW_NAME, true) ?: true,
+        look = TileLook.fromStored(json?.optString(KEY_LOOK), TileLook.COLLECTION_DEFAULT)
     )
 }
 
@@ -541,6 +562,7 @@ private fun encodeFeatureConfig(target: HomeTileTargetRef.Feature): String =
     if (target.kind == FeatureTileKind.LIBRARY_LINK) {
         val link = JSONObject(encodeLibraryLink(target.libraryLink ?: LibraryLinkFilters()))
         target.coverSource?.let { link.put(KEY_COVER_SOURCE, encodeCoverSource(it)) }
+        if (target.look != TileLook.LIBRARY_LINK_DEFAULT) link.put(KEY_LOOK, target.look.name)
         link.toString()
     } else {
         JSONObject().apply {
@@ -613,7 +635,8 @@ private fun decodeFeature(kind: FeatureTileKind, config: String?): HomeTileTarge
         return HomeTileTargetRef.Feature(
             kind,
             libraryLink = decodeLibraryLink(json),
-            coverSource = decodeCoverSource(json)
+            coverSource = decodeCoverSource(json),
+            look = TileLook.fromStored(json.optString(KEY_LOOK), TileLook.LIBRARY_LINK_DEFAULT)
         )
     }
     val platformIds = json.optJSONArray(KEY_PLATFORM_IDS)
@@ -657,7 +680,8 @@ private fun HomeTileEntity.toDomain(playlist: List<String>): HomeTile = HomeTile
     playlist = playlist,
     coverScale = TileCoverScale.fromString(coverScale),
     kind = gridKindOf(this),
-    parentTileId = parentTileId
+    parentTileId = parentTileId,
+    fillRow = fillRow
 )
 
 /**

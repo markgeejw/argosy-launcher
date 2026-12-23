@@ -25,6 +25,7 @@ class BuiltinEmulatorPreferencesRepository @Inject constructor(
     private object Keys {
         val BUILTIN_SHADER = stringPreferencesKey("builtin_shader")
         val BUILTIN_SHADER_CHAIN = stringPreferencesKey("builtin_shader_chain")
+        val BUILTIN_SHADER_SOURCES = stringPreferencesKey("builtin_shader_sources")
         val BUILTIN_FILTER = stringPreferencesKey("builtin_filter")
         val BUILTIN_LIBRETRO_ENABLED = booleanPreferencesKey("builtin_libretro_enabled")
         val BUILTIN_ASPECT_RATIO = stringPreferencesKey("builtin_aspect_ratio")
@@ -40,6 +41,7 @@ class BuiltinEmulatorPreferencesRepository @Inject constructor(
         val BUILTIN_GYRO_AIM_INVERT_Y = booleanPreferencesKey("builtin_gyro_aim_invert_y")
         val BUILTIN_GYRO_AIM_SENSITIVITY = intPreferencesKey("builtin_gyro_aim_sensitivity")
         val BUILTIN_BLACK_FRAME_INSERTION = booleanPreferencesKey("builtin_black_frame_insertion")
+        val BUILTIN_BLURRED_FILL = booleanPreferencesKey("builtin_blurred_fill")
         val BUILTIN_LIMIT_HOTKEYS_TO_PLAYER1 = booleanPreferencesKey("builtin_limit_hotkeys_to_player1")
         val BUILTIN_CONFIRM_RETURN_HOME = booleanPreferencesKey("builtin_confirm_return_home")
         val BUILTIN_ANALOG_AS_DPAD = booleanPreferencesKey("builtin_analog_as_dpad")
@@ -88,13 +90,6 @@ class BuiltinEmulatorPreferencesRepository @Inject constructor(
         val BUILTIN_SPEEDRUN_PANEL_SIDE = stringPreferencesKey("builtin_speedrun_panel_side")
         val BUILTIN_SPEEDRUN_PANEL_WIDTH = intPreferencesKey("builtin_speedrun_panel_width")
         val INGAME_MENU_TWO_COLUMN = booleanPreferencesKey("builtin_ingame_menu_two_column")
-        val HUD_ENABLED = booleanPreferencesKey("builtin_hud_enabled")
-        val HUD_CORNER = stringPreferencesKey("builtin_hud_corner")
-        val HUD_SHOW_BATTERY = booleanPreferencesKey("builtin_hud_show_battery")
-        val HUD_SHOW_CLOCK = booleanPreferencesKey("builtin_hud_show_clock")
-        val HUD_SHOW_PLAYTIME = booleanPreferencesKey("builtin_hud_show_playtime")
-        val HUD_SHOW_FPS = booleanPreferencesKey("builtin_hud_show_fps")
-        val HUD_SHOW_LAST_SAVE = booleanPreferencesKey("builtin_hud_show_last_save")
     }
 
     fun isBuiltinLibretroEnabled(): Flow<Boolean> = dataStore.data.map { prefs ->
@@ -118,6 +113,7 @@ class BuiltinEmulatorPreferencesRepository @Inject constructor(
             gyroAimSensitivity = prefs[Keys.BUILTIN_GYRO_AIM_SENSITIVITY] ?: GyroAimSensitivity.DEFAULT,
             blackFrameInsertion = prefs[Keys.BUILTIN_BLACK_FRAME_INSERTION] ?: false,
             framesEnabled = prefs[Keys.BUILTIN_FRAMES_ENABLED] ?: false,
+            blurredFill = prefs[Keys.BUILTIN_BLURRED_FILL] ?: false,
             limitHotkeysToPlayer1 = prefs[Keys.BUILTIN_LIMIT_HOTKEYS_TO_PLAYER1] ?: true,
             confirmReturnHome = prefs[Keys.BUILTIN_CONFIRM_RETURN_HOME] ?: true,
             analogAsDpad = prefs[Keys.BUILTIN_ANALOG_AS_DPAD] ?: false,
@@ -168,14 +164,7 @@ class BuiltinEmulatorPreferencesRepository @Inject constructor(
             speedrunStartOnReset = prefs[Keys.BUILTIN_SPEEDRUN_START_ON_RESET] ?: true,
             speedrunPanelSide = prefs[Keys.BUILTIN_SPEEDRUN_PANEL_SIDE] ?: "Right",
             speedrunPanelWidthPercent = prefs[Keys.BUILTIN_SPEEDRUN_PANEL_WIDTH] ?: 30,
-            ingameMenuTwoColumn = prefs[Keys.INGAME_MENU_TWO_COLUMN] ?: false,
-            hudEnabled = prefs[Keys.HUD_ENABLED] ?: false,
-            hudCorner = prefs[Keys.HUD_CORNER] ?: "TOP_LEFT",
-            hudShowBattery = prefs[Keys.HUD_SHOW_BATTERY] ?: true,
-            hudShowClock = prefs[Keys.HUD_SHOW_CLOCK] ?: true,
-            hudShowPlaytime = prefs[Keys.HUD_SHOW_PLAYTIME] ?: false,
-            hudShowFps = prefs[Keys.HUD_SHOW_FPS] ?: false,
-            hudShowLastSave = prefs[Keys.HUD_SHOW_LAST_SAVE] ?: false
+            ingameMenuTwoColumn = prefs[Keys.INGAME_MENU_TWO_COLUMN] ?: false
         )
     }.flowOn(Dispatchers.Default)
 
@@ -210,6 +199,14 @@ class BuiltinEmulatorPreferencesRepository @Inject constructor(
 
     suspend fun setBuiltinShaderChain(chainJson: String) {
         dataStore.edit { it[Keys.BUILTIN_SHADER_CHAIN] = chainJson }
+    }
+
+    fun getShaderSourcesJson(): Flow<String> = dataStore.data.map { prefs ->
+        prefs[Keys.BUILTIN_SHADER_SOURCES] ?: ""
+    }
+
+    suspend fun setShaderSourcesJson(json: String) {
+        dataStore.edit { it[Keys.BUILTIN_SHADER_SOURCES] = json }
     }
 
     suspend fun setBuiltinFilter(filter: String) {
@@ -262,6 +259,10 @@ class BuiltinEmulatorPreferencesRepository @Inject constructor(
 
     suspend fun setBuiltinBlackFrameInsertion(enabled: Boolean) {
         dataStore.edit { it[Keys.BUILTIN_BLACK_FRAME_INSERTION] = enabled }
+    }
+
+    suspend fun setBuiltinBlurredFill(enabled: Boolean) {
+        dataStore.edit { it[Keys.BUILTIN_BLURRED_FILL] = enabled }
     }
 
     suspend fun setBuiltinLimitHotkeysToPlayer1(enabled: Boolean) {
@@ -491,34 +492,6 @@ class BuiltinEmulatorPreferencesRepository @Inject constructor(
 
     suspend fun setIngameMenuTwoColumn(enabled: Boolean) {
         dataStore.edit { it[Keys.INGAME_MENU_TWO_COLUMN] = enabled }
-    }
-
-    suspend fun setHudEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.HUD_ENABLED] = enabled }
-    }
-
-    suspend fun setHudCorner(corner: String) {
-        dataStore.edit { it[Keys.HUD_CORNER] = corner }
-    }
-
-    suspend fun setHudShowBattery(enabled: Boolean) {
-        dataStore.edit { it[Keys.HUD_SHOW_BATTERY] = enabled }
-    }
-
-    suspend fun setHudShowClock(enabled: Boolean) {
-        dataStore.edit { it[Keys.HUD_SHOW_CLOCK] = enabled }
-    }
-
-    suspend fun setHudShowPlaytime(enabled: Boolean) {
-        dataStore.edit { it[Keys.HUD_SHOW_PLAYTIME] = enabled }
-    }
-
-    suspend fun setHudShowFps(enabled: Boolean) {
-        dataStore.edit { it[Keys.HUD_SHOW_FPS] = enabled }
-    }
-
-    suspend fun setHudShowLastSave(enabled: Boolean) {
-        dataStore.edit { it[Keys.HUD_SHOW_LAST_SAVE] = enabled }
     }
 
     suspend fun setBuiltinGpuDriver(token: String) {

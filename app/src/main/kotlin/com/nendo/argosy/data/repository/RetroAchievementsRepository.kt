@@ -6,15 +6,19 @@ import com.nendo.argosy.data.local.entity.AchievementEntity
 import com.nendo.argosy.data.local.entity.PendingSyncQueueEntity
 import com.nendo.argosy.data.local.entity.SyncPriority
 import com.nendo.argosy.data.local.entity.SyncType
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.model.EarnedTrophy
+import com.nendo.argosy.data.model.TrophyProgress
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.sync.AchievementPayload
 import com.nendo.argosy.data.sync.RAPatchBackfillWorker
+import com.nendo.argosy.data.remote.ra.RAAchievementPatch
 import com.nendo.argosy.data.remote.ra.RAApi
 import com.nendo.argosy.data.remote.ra.RAApiProvider
 import com.nendo.argosy.data.remote.ra.RAAwardResponse
 import com.nendo.argosy.data.remote.ra.RABaseResponse
 import com.nendo.argosy.data.remote.ra.RACredentials
 import com.nendo.argosy.data.remote.ra.RAPatchData
+import com.nendo.argosy.data.remote.ra.RAWebGameProgress
 import com.nendo.argosy.data.remote.romm.RomMAchievement
 import com.nendo.argosy.data.remote.romm.RomMEarnedAchievement
 import com.nendo.argosy.util.Logger
@@ -68,7 +72,7 @@ class RetroAchievementsRepository @Inject constructor(
     private val pendingSyncQueueDao: PendingSyncQueueDao,
     private val achievementDao: com.nendo.argosy.data.local.dao.AchievementDao,
     private val gameDao: com.nendo.argosy.data.local.dao.GameDao,
-    private val prefsRepository: UserPreferencesRepository,
+    private val syncPreferencesRepository: SyncPreferencesRepository,
     private val payloadCodec: com.nendo.argosy.data.sync.SyncPayloadCodec,
     private val retroArchConfigParser: com.nendo.argosy.data.emulator.RetroArchConfigParser,
     private val richPresenceCapture: com.nendo.argosy.data.emulator.RichPresenceCapture,
@@ -84,7 +88,7 @@ class RetroAchievementsRepository @Inject constructor(
      * [AchievementEntity.NO_OWNER] on a device with no paired account.
      */
     suspend fun activeOwnerUserId(): Long =
-        prefsRepository.userPreferences.first().rommUserId ?: AchievementEntity.NO_OWNER
+        syncPreferencesRepository.preferences.first().rommUserId ?: AchievementEntity.NO_OWNER
 
     /**
      * The achievement rows already on disk for [gameId] under the active account, points-first.
@@ -94,13 +98,32 @@ class RetroAchievementsRepository @Inject constructor(
     suspend fun getCachedAchievements(gameId: Long): List<AchievementEntity> =
         achievementDao.getByGameId(gameId, activeOwnerUserId())
 
+    suspend fun trophyProgress(gameId: Long): TrophyProgress? = TrophyProgress.of(getCachedAchievements(gameId))
+
+    /**
+     * The achievements of [gameId] on disk that the active account has earned and that are not in
+     * [alreadyEarned], newest first. Rows stamped in one batch, as unlocks read from the server
+     * are, do not count.
+     */
+    suspend fun newlyEarned(gameId: Long, alreadyEarned: Set<Long>): List<EarnedTrophy> =
+        getCachedAchievements(gameId)
+            .filter { it.raId !in alreadyEarned }
+            .mapNotNull { row ->
+                val earnedAt = listOfNotNull(row.unlockedAt, row.unlockedHardcoreAt).maxOrNull()
+                earnedAt?.let { EarnedTrophy(title = row.title, badgePath = row.cachedBadgeUrl, earnedAt = it) }
+            }
+            .groupBy { it.earnedAt }
+            .values
+            .mapNotNull { it.singleOrNull() }
+            .sortedByDescending { it.earnedAt }
+
     suspend fun isLoggedIn(): Boolean {
-        val prefs = prefsRepository.userPreferences.first()
+        val prefs = syncPreferencesRepository.preferences.first()
         return !prefs.raUsername.isNullOrBlank() && !prefs.raToken.isNullOrBlank()
     }
 
     suspend fun getCredentials(): RACredentials? {
-        val prefs = prefsRepository.userPreferences.first()
+        val prefs = syncPreferencesRepository.preferences.first()
         val username = prefs.raUsername ?: return null
         val token = prefs.raToken ?: return null
         return RACredentials(username, token)
@@ -182,7 +205,7 @@ class RetroAchievementsRepository @Inject constructor(
                 return RALoginResult.Error("No token received")
             }
 
-            prefsRepository.setRACredentials(username, token)
+            syncPreferencesRepository.setRACredentials(username, token)
             gameDao.clearAllAchievementsFetchedAt()
             Logger.info(TAG, "Login successful; cleared achievement-fetch timestamps")
             RAPatchBackfillWorker.schedule(context)
@@ -195,7 +218,7 @@ class RetroAchievementsRepository @Inject constructor(
 
     suspend fun logout() {
         Logger.info(TAG, "Logging out")
-        prefsRepository.clearRACredentials()
+        syncPreferencesRepository.clearRACredentials()
         gameDao.clearAllAchievementsFetchedAt()
         unlocksCache.clear()
     }
@@ -287,7 +310,7 @@ class RetroAchievementsRepository @Inject constructor(
             syncType = SyncType.ACHIEVEMENT,
             priority = SyncPriority.PROPERTY,
             payloadJson = payloadCodec.encode(payload),
-            ownerUserId = prefsRepository.preferences.first().rommUserId
+            ownerUserId = syncPreferencesRepository.preferences.first().rommUserId
         )
         pendingSyncQueueDao.insert(entity)
         Logger.info(TAG, "Achievement $achievementRaId queued for later submission")
@@ -506,27 +529,16 @@ class RetroAchievementsRepository @Inject constructor(
     )
 
     /**
-     * Build/persist achievement entities for [gameId] using [definitions] (the
-     * achievement list from RomM's `rom.raMetadata.achievements`) merged with
-     * unlock state from two complementary sources:
-     *
-     * 1. RA Connect `r=unlocks` (read-only, 5-min cooldown) when the user is
-     *    logged in to RA. Returns IDs only -- no timestamps; stamps `now` for
-     *    newly-known unlocks.
-     * 2. [rommEarnedById] (from RomM's progression cache, keyed by badge id).
-     *    Carries actual unlock timestamps.
-     *
-     * An achievement is unlocked if either source reports it. When both report
-     * the same achievement, the RomM timestamp is preferred (it's a real date,
-     * not `now`). [AchievementDao.replaceForGame] then merges with any existing
-     * local timestamp via [minOf], keeping the earliest known unlock time.
-     * Returns the post-merge counts read back from the DB.
+     * Stores [definitions] for [gameId] as unlocked wherever RA Connect `r=unlocks`, [rommEarnedById]
+     * or [earnedByRaId] reports them. Dates come from [earnedByRaId], then [rommEarnedById], then
+     * `now`, and [AchievementDao.replaceForGame] keeps the earliest. Returns the stored counts.
      */
     suspend fun syncAchievementsForGame(
         gameId: Long,
         gameRaId: Long?,
         definitions: List<AchievementDefinition>,
-        rommEarnedById: Map<String?, RommEarnedAchievement> = emptyMap()
+        rommEarnedById: Map<String?, RommEarnedAchievement> = emptyMap(),
+        earnedByRaId: Map<Long, RommEarnedAchievement> = emptyMap()
     ): AchievementCounts? {
         if (definitions.isEmpty()) return null
 
@@ -538,11 +550,11 @@ class RetroAchievementsRepository @Inject constructor(
             TAG,
             "syncAchievementsForGame gameId=$gameId raId=$gameRaId defs=${definitions.size} " +
                 "freshUnlocks=${freshUnlocks?.let { "casual=${it.unlockedIds.size},hc=${it.hardcoreUnlockedIds.size}" } ?: "null"} " +
-                "rommEarned=${rommEarnedById.size}"
+                "rommEarned=${rommEarnedById.size} webEarned=${earnedByRaId.size}"
         )
 
         val entities = definitions.map { def ->
-            val rommEarned = rommEarnedById[def.badgeId]
+            val rommEarned = earnedByRaId[def.raId] ?: rommEarnedById[def.badgeId]
             val raCasualUnlocked = freshUnlocks != null && def.raId in freshUnlocks.unlockedIds
             val raHardcoreUnlocked = freshUnlocks != null && def.raId in freshUnlocks.hardcoreUnlockedIds
 
@@ -615,6 +627,62 @@ class RetroAchievementsRepository @Inject constructor(
                     unlockedHardcoreAt = earned.dateHardcore?.let { parseTimestamp(it) }
                 )
             }
+
+        /**
+         * False for the warning entries RetroAchievements adds for an unrecognised client and for
+         * an entry with no trigger; neither is a real achievement of the set.
+         */
+        fun RAAchievementPatch.isArmable(): Boolean =
+            id != WARNING_UNLOCK_ID &&
+                !title.contains("Unknown Emulator", ignoreCase = true) &&
+                !title.contains("Emulator Warning", ignoreCase = true) &&
+                memAddr.isNotBlank()
+
+        fun RAAchievementPatch.toAchievementDefinition(): AchievementDefinition =
+            AchievementDefinition(
+                raId = id,
+                title = title,
+                description = description,
+                points = points,
+                type = type,
+                badgeId = badgeName,
+                badgeUrl = badgeName?.let { "$RA_BADGE_BASE_URL$it.png" },
+                badgeUrlLock = badgeName?.let { "$RA_BADGE_BASE_URL${it}_lock.png" }
+            )
+
+        fun RAPatchData.toAchievementDefinitions(): List<AchievementDefinition> =
+            achievements.orEmpty().filter { it.isArmable() }.map { it.toAchievementDefinition() }
+
+        /**
+         * The definitions of a web API progress answer. An entry without a title is left out.
+         */
+        fun RAWebGameProgress.toAchievementDefinitions(): List<AchievementDefinition> =
+            achievements.byId.values.mapNotNull { achievement ->
+                val title = achievement.title?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                if (achievement.id == WARNING_UNLOCK_ID) return@mapNotNull null
+                AchievementDefinition(
+                    raId = achievement.id,
+                    title = title,
+                    description = achievement.description,
+                    points = achievement.points ?: 0,
+                    type = achievement.type,
+                    badgeId = achievement.badgeName,
+                    badgeUrl = achievement.badgeName?.let { "$RA_BADGE_BASE_URL$it.png" },
+                    badgeUrlLock = achievement.badgeName?.let { "$RA_BADGE_BASE_URL${it}_lock.png" }
+                )
+            }
+
+        /**
+         * The dated unlocks of a web API progress answer keyed by achievement id. An achievement
+         * earned in neither mode, or whose dates do not parse, is left out.
+         */
+        fun RAWebGameProgress.toEarnedByRaId(): Map<Long, RommEarnedAchievement> =
+            achievements.byId.values.mapNotNull { achievement ->
+                val unlockedAt = achievement.dateEarned?.let { parseTimestamp(it) }
+                val unlockedHardcoreAt = achievement.dateEarnedHardcore?.let { parseTimestamp(it) }
+                if (unlockedAt == null && unlockedHardcoreAt == null) return@mapNotNull null
+                achievement.id to RommEarnedAchievement(unlockedAt, unlockedHardcoreAt)
+            }.toMap()
     }
 
     private val unlocksCache = java.util.concurrent.ConcurrentHashMap<Long, Pair<Long, GameUnlocks>>()

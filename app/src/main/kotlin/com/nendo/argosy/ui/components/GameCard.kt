@@ -74,12 +74,14 @@ import com.nendo.argosy.data.preferences.BoxArtInnerEffect
 import com.nendo.argosy.data.preferences.NewBadgePlacement
 import com.nendo.argosy.data.preferences.SystemIconPosition
 import com.nendo.argosy.ui.common.LocalRunningGames
+import com.nendo.argosy.ui.common.rememberBox3dImageModel
 import com.nendo.argosy.ui.common.rememberFileImageModel
+import com.nendo.argosy.ui.common.shownState
 import com.nendo.argosy.ui.screens.home.GameDownloadIndicator
 import com.nendo.argosy.ui.screens.home.HomeGameUi
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalBoxArtStyle
-import com.nendo.argosy.ui.theme.LocalLauncherTheme
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.theme.Motion
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 
@@ -142,9 +144,8 @@ fun GameCard(
         SolidColor(Color.Transparent)
     } else if (spineActiveForBackground) {
         val accent = boxArtStyle.accentColor
-        val secondary = boxArtStyle.secondaryColor
         val fallbackPrimary = accent ?: MaterialTheme.colorScheme.primary
-        val fallbackSecondary = secondary ?: fallbackPrimary
+        val fallbackSecondary = fallbackPrimary
         when (boxArtStyle.borderStyle) {
             BoxArtBorderStyle.GRADIENT -> {
                 val (a, b) = coverGradientColors ?: (fallbackPrimary to fallbackSecondary)
@@ -200,7 +201,7 @@ fun GameCard(
         val gradientColors = game.gradientColors
         val hasGradientColors = gradientColors != null
         val accentPair = (boxArtStyle.accentColor ?: borderColor).let { accent ->
-            accent to (boxArtStyle.secondaryColor ?: accent)
+            accent to accent
         }
         val borderGradient = gradientColors ?: accentPair
         val gradientBorderProgress = if (useGradientBorder) 1f else 0f
@@ -270,11 +271,11 @@ fun GameCard(
                 contentAlignment = Alignment.Center
             ) {
                 art()
-                if (downloadIndicator.isShown) {
-                    DownloadProgressBadge(
+                if (downloadIndicator.hasMark) {
+                    DownloadStateBadge(
+                        state = downloadIndicator.shownState(),
                         progress = downloadIndicator.progress,
-                        badgeSize = Dimens.iconLg,
-                        paused = downloadIndicator.isPaused
+                        badgeSize = Dimens.iconLg
                     )
                 }
             }
@@ -284,7 +285,7 @@ fun GameCard(
             when (route) {
                 BoxArtRoute.SPINE_RENDER, BoxArtRoute.BOX_3D_IMAGE -> box3dBody {
                     AsyncImage(
-                        model = rememberFileImageModel(box3dImagePath),
+                        model = rememberBox3dImageModel(box3dImagePath),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         colorFilter = saturationColorFilter,
@@ -441,12 +442,12 @@ private fun CoverContent(
 ) {
     val imageData = rememberFileImageModel(effectiveCoverPath)
 
-    if (downloadIndicator.isShown && imageData != null) {
+    if (downloadIndicator.hasMark && imageData != null) {
         DownloadProgressCover(
             imageData = imageData,
+            state = downloadIndicator.shownState(),
             progress = downloadIndicator.progress,
             badgeSize = Dimens.iconLg,
-            paused = downloadIndicator.isPaused,
             modifier = Modifier.fillMaxSize()
         )
     } else {
@@ -697,7 +698,7 @@ fun SourceBadge(
     isSynced: Boolean
 ) {
     val (text, color) = when {
-        isLocal && !isSynced -> "F" to LocalLauncherTheme.current.semanticColors.warning
+        isLocal && !isSynced -> "F" to LocalArgosyTheme.current.statusWarning
         isSynced -> "C" to MaterialTheme.colorScheme.primary
         else -> return
     }
@@ -706,7 +707,7 @@ fun SourceBadge(
         modifier = Modifier
             .background(
                 color = color,
-                shape = RoundedCornerShape(Dimens.radiusSm)
+                shape = RoundedCornerShape(Dimens.radiusSmall)
             )
             .padding(horizontal = Dimens.spacingSm - Dimens.borderMedium, vertical = Dimens.borderMedium)
     ) {

@@ -5,7 +5,9 @@ import com.nendo.argosy.domain.model.HomeLayoutKind
 import com.nendo.argosy.ui.components.AppContextMenuItem
 import com.nendo.argosy.ui.components.AppMenuRow
 import com.nendo.argosy.ui.components.CustomGridState
+import com.nendo.argosy.ui.components.GridEditorState
 import com.nendo.argosy.ui.components.TileEditMode
+import com.nendo.argosy.ui.home.grid.EditorPress
 import com.nendo.argosy.ui.screens.home.delegates.HomeInputActions
 import com.nendo.argosy.ui.screens.home.delegates.HomeInputHandler
 import io.mockk.every
@@ -48,23 +50,25 @@ class HomeDockInputTest {
         every { actions.toggleGameMenu() } answers { state.value = state.value.copy(showGameMenu = true) }
         every { actions.pressSelect(any()) } answers { firstArg<() -> Unit>().invoke() }
         var detailsId: Long? = null
-        var favoriteId: Long? = null
-        every { actions.toggleFavorite(any()) } answers { favoriteId = firstArg() }
         val handler = HomeInputHandler(actions, true, { detailsId = it }, {}, {})
 
         assertTrue(handler.onContextMenu().handled)
         assertTrue(handler.onSecondaryAction().handled)
         assertTrue(handler.onSelect().handled)
         assertNull(detailsId)
-        assertNull(favoriteId)
         assertFalse(state.value.showGameMenu)
+        verify(exactly = 0) { actions.activateGame(any()) }
 
         handler.onUp()
-        handler.onContextMenu()
-        handler.onSecondaryAction()
-        handler.onSelect()
+        assertTrue(handler.onContextMenu().handled)
+        verify(exactly = 1) { actions.toggleFavoriteGame(42L) }
+        assertNull(detailsId)
+        assertTrue(handler.onSecondaryAction().handled)
         assertEquals(42L, detailsId)
-        assertEquals(42L, favoriteId)
+        detailsId = null
+        handler.onLongConfirm()
+        assertEquals(42L, detailsId)
+        handler.onSelect()
         assertTrue(state.value.showGameMenu)
     }
 
@@ -103,11 +107,13 @@ class HomeDockInputTest {
 
     @Test
     fun `failed tile edit movement cannot enter dock`() {
-        for (mode in listOf(TileEditMode.MOVE, TileEditMode.RESIZE)) {
+        for (mode in listOf(TileEditMode.NONE, TileEditMode.MOVE, TileEditMode.RESIZE)) {
             val (handler, actions) = handler(HomeUiState(layoutKind = HomeLayoutKind.CUSTOM_GRID,
-                customGrid = CustomGridState(editMode = mode)))
+                customGrid = CustomGridState(editMode = mode, editor = GridEditorState())))
+            every { actions.editorMove(GridDirection2D.DOWN) } returns EditorPress.BOUNDARY
             handler.onDown()
             verify(exactly = 0) { actions.focusAppBar() }
+            verify(exactly = 1) { actions.editorMove(GridDirection2D.DOWN) }
         }
     }
 

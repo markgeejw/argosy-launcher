@@ -13,6 +13,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -65,7 +66,7 @@ class LibrarySiblingPickFocusTest {
         every { gameRepository.observeAllList() } returns games
         every { mediaRepository.isSignedIn } returns flowOf(false)
         every { mediaRepository.observeLibraries() } returns flowOf(emptyList())
-        every { platformRepository.observeVisiblePlatforms() } returns MutableStateFlow(emptyList())
+        every { platformRepository.observePlatformSystemsWithGames() } returns MutableStateFlow(emptyList())
         every { preferences.userPreferences } returns flowOf(UserPreferences())
         every { siblingChoice.openActiveVariant(any(), PICKED_FROM, capture(shownCallback)) } just runs
     }
@@ -162,6 +163,11 @@ class LibrarySiblingPickFocusTest {
         homeTileRepository = mockk(relaxed = true),
         customGridShapeStore = mockk(relaxed = true),
         syncPreferencesRepository = mockk(relaxed = true),
+        controlsPreferencesRepository = mockk(relaxed = true),
+        displayPreferencesRepository = mockk<com.nendo.argosy.data.preferences.DisplayPreferencesRepository>(relaxed = true).also { display ->
+            every { display.preferences } answers { preferences.userPreferences.map { it.display } }
+        },
+        appPreferencesRepository = mockk(relaxed = true),
         soundManager = mockk(relaxed = true),
         gameActions = mockk(relaxed = true),
         gameLaunchDelegate = gameLaunchDelegate,
@@ -190,6 +196,7 @@ class LibrarySiblingPickFocusTest {
         launchProgressTracker = mockk { io.mockk.every { launchLive } returns MutableStateFlow(false) },
         runningGameMenu = mockk(relaxed = true),
         streamLaunch = com.nendo.argosy.ui.screens.stream.noStreamLaunch(),
-        filterMemory = LibraryFilterMemory()
+        filterMemory = LibraryFilterMemory(),
+        focusLeds = mockk(relaxed = true)
     ).also { it.listDispatcher = dispatcher }
 }

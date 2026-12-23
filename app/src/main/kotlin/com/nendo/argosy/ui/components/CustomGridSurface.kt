@@ -62,8 +62,10 @@ fun CustomGridSurface(
     onHiddenTilesTap: () -> Unit,
     modifier: Modifier = Modifier,
     onTileLongPress: ((GridCell) -> Unit)? = null,
-    onBadgeTap: ((Int) -> Unit)? = null,
+    onBadgeTap: ((tileId: Long, index: Int) -> Unit)? = null,
     onBandTap: (() -> Unit)? = null,
+    onStackCardTap: ((Int) -> Unit)? = null,
+    onStackStep: ((Int) -> Unit)? = null,
     onSwipePage: ((Int) -> Unit)? = null,
     onTileDrag: ((GridCell) -> Unit)? = null,
     onTileResize: ((GridCell) -> Unit)? = null,
@@ -74,6 +76,7 @@ fun CustomGridSurface(
     onReleaseAudio: () -> Unit = {},
     showEmptySlots: Boolean = true,
     showCursor: Boolean = true,
+    highlightedSection: IntRange? = null,
     downloadIndicatorFor: (Long) -> GameDownloadIndicator = { GameDownloadIndicator.NONE },
     onCoverLoadFailed: ((Long, String) -> Unit)? = null,
     onCoverLoaded: ((Long, android.graphics.Bitmap) -> Unit)? = null,
@@ -92,6 +95,8 @@ fun CustomGridSurface(
                 onTileLongPress = onTileLongPress,
                 onBadgeTap = onBadgeTap,
                 onBandTap = onBandTap,
+                onStackCardTap = onStackCardTap,
+                onStackStep = onStackStep,
                 onTileDrag = onTileDrag,
                 onTileResize = onTileResize,
                 onToggleEditMode = onToggleEditMode,
@@ -101,6 +106,7 @@ fun CustomGridSurface(
                 onReleaseAudio = onReleaseAudio,
                 showEmptySlots = showEmptySlots,
                 showCursor = showCursor,
+                highlightedSection = highlightedSection,
                 downloadIndicatorFor = downloadIndicatorFor,
                 onCoverLoadFailed = onCoverLoadFailed,
                 onCoverLoaded = onCoverLoaded,
@@ -110,7 +116,12 @@ fun CustomGridSurface(
                     .fillMaxWidth()
                     .weight(1f)
             )
-            CustomGridFooterBand()
+            val hiddenCount = state.hiddenTiles.size
+            if (hiddenCount > 0 && !state.isEditing && state.activePicker == null) {
+                CustomGridFooterBand {
+                    CustomGridHiddenMarker(count = hiddenCount, onClick = onHiddenTilesTap)
+                }
+            }
         }
         return
     }
@@ -154,7 +165,7 @@ fun CustomGridSurface(
                 .weight(1f)
         ) { page ->
             if (page >= state.pageCount) {
-                CustomGridAddPage(isFocused = true, onClick = onAddPage)
+                CustomGridAddPage(isFocused = showCursor, onClick = onAddPage)
             } else {
                 HomeCustomGridPage(
                     tiles = state.tilesOnPage(page),
@@ -176,9 +187,10 @@ fun CustomGridSurface(
                     engagedTileId = state.engagedTileId,
                     engagedPaused = state.engagedPaused,
                     engagedSeekTicks = state.engagedSeekTicks,
-                    engagedIndex = state.engagedIndex,
                     onBadgeTap = onBadgeTap,
                     onBandTap = onBandTap,
+                    onStackCardTap = onStackCardTap,
+                    onStackStep = onStackStep,
                     playbackPositions = state.playbackPositions,
                     onPlaybackPosition = onPlaybackPosition,
                     onTakeAudio = onTakeAudio,
@@ -186,6 +198,7 @@ fun CustomGridSurface(
                     editModeLabel = state.editLabelRes?.let { stringResource(it) },
                     overlappedTileIds = state.overlappedTileIds,
                     editingTileId = state.editingTileId,
+                    dropTargetId = state.dropFolder?.id,
                     downloadIndicatorFor = downloadIndicatorFor,
                     onCoverLoadFailed = onCoverLoadFailed,
                     onCoverLoaded = onCoverLoaded,
@@ -197,6 +210,7 @@ fun CustomGridSurface(
             }
         }
         CustomGridFooterBand {
+            if (state.activePicker != null) return@CustomGridFooterBand
             CustomGridPageDots(pageCount = state.pageCount, currentPage = state.page)
             val hiddenCount = state.hiddenTiles.size
             if (hiddenCount > 0 && !state.isEditing) {
@@ -231,7 +245,7 @@ private fun CustomGridHiddenMarker(
     enabled: Boolean = true
 ) {
     val theme = LocalArgosyTheme.current
-    val shape = RoundedCornerShape(Dimens.radiusSm)
+    val shape = RoundedCornerShape(Dimens.radiusSmall)
     Row(
         modifier = modifier
             .clip(shape)
@@ -244,13 +258,13 @@ private fun CustomGridHiddenMarker(
         Icon(
             imageVector = Icons.Outlined.VisibilityOff,
             contentDescription = null,
-            tint = theme.textDim,
+            tint = theme.textSecondary,
             modifier = Modifier.size(Dimens.iconSm)
         )
         Text(
             text = pluralStringResource(R.plurals.ui_custom_grid_hidden_count, count, count),
             style = MaterialTheme.typography.labelSmall,
-            color = theme.textDim
+            color = theme.textSecondary
         )
     }
 }

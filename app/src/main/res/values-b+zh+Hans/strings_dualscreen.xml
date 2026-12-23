@@ -15,13 +15,18 @@
     <string name="dual_dashboard_rail_trophies">成就</string>
     <string name="dual_dashboard_rail_manual">说明书</string>
     <string name="dual_dashboard_rail_guide">攻略</string>
+    <string name="dual_dashboard_rail_device">Device</string>
+    <string name="dual_dashboard_device_screen">Screen %1$d</string>
+    <string name="dual_dashboard_device_brightness">Brightness</string>
+    <string name="dual_dashboard_device_volume">Volume</string>
     <string name="dual_dashboard_rail_cheats">金手指</string>
     <string name="dual_dashboard_rail_settings">设置</string>
     <string name="dual_dashboard_rail_quit">退出</string>
     <string name="dual_dashboard_exit_return">返回 Argosy</string>
     <string name="dual_dashboard_exit_title">离开游戏？</string>
     <string name="dual_dashboard_exit_message">返回 Argosy 后，游戏会在后台继续运行。关闭游戏会停止它，游戏中未保存的进度将会丢失。</string>
-    <string name="dual_dashboard_exit_message_return_only">你在 Argosy 中时，游戏会在后台继续运行。</string>
+    <string name="dual_dashboard_exit_message_return_only">返回 Argosy 会结束本次会话。请先在游戏中存档。</string>
+    <string name="dual_dashboard_return_failed">Argosy 找不到游戏的屏幕。请使用主页键返回。</string>
     <string name="dual_dashboard_exit_close">关闭游戏</string>
     <string name="dual_dashboard_rail_page">第 %1$d 页</string>
     <string name="dual_dashboard_rail_percent">%1$d%%</string>
@@ -116,22 +121,18 @@
     <string name="dual_home_hint_carousel_collections">合集</string>
     <string name="dual_home_hint_carousel_library">游戏库</string>
 
-    <string name="dual_detail_hint_game_section">分区</string>
     <string name="dual_detail_hint_game_open">打开</string>
     <string name="dual_detail_hint_game_back">返回</string>
 
-    <string name="dual_detail_hint_media_grid_library">媒体库</string>
     <string name="dual_detail_hint_media_grid_resume">继续观看</string>
     <string name="dual_detail_hint_media_grid_options">选项</string>
     <string name="dual_detail_hint_media_grid_play">播放</string>
     <string name="dual_detail_hint_media_grid_back">返回</string>
 
-    <string name="dual_detail_hint_media_info_title">上一部/下一部</string>
     <string name="dual_detail_hint_media_info_season">季</string>
     <string name="dual_detail_hint_media_info_watch">观看</string>
     <string name="dual_detail_hint_media_info_back">返回</string>
 
-    <string name="dual_detail_hint_default_section">分区</string>
     <string name="dual_detail_hint_default_favorite">收藏</string>
     <string name="dual_detail_hint_default_options">选项</string>
     <string name="dual_detail_hint_default_play">开始</string>
@@ -253,7 +254,6 @@
     <string name="dual_library_grid_header">%1$s（%2$d）</string>
     <string name="dual_library_grid_active_filters_label">筛选：</string>
     <string name="dual_library_grid_empty_title">还没有游戏</string>
-    <string name="dual_library_grid_empty_body">在设置中从Rom Manager同步你的游戏库</string>
     <string name="dual_library_grid_empty_filtered_body">筛选条件：%1$s</string>
     <string name="dual_library_grid_empty_filtered_hint">更改筛选</string>
     <plurals name="dual_library_grid_filter_count">
@@ -448,7 +448,5 @@
     <string name="dual_showcase_running_in">正在 %1$s 中运行</string>
     <string name="dual_showcase_saving">正在保存</string>
     <string name="dual_showcase_running_with_time">已运行 %1$s</string>
-    <string name="dual_showcase_journey_header">你的旅程</string>
-    <string name="dual_showcase_journey_main">主线 %1$s</string>
     <string name="dual_showcase_completionist">全收集 %1$s</string>
 </resources>

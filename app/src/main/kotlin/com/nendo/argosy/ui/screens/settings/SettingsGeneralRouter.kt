@@ -4,9 +4,11 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.nendo.argosy.data.cache.GradientExtractionConfig
 import com.nendo.argosy.data.cache.GradientPreset
+import com.nendo.argosy.data.model.GameButtonGesture
 import com.nendo.argosy.data.emulator.EmulatorRegistry
 import com.nendo.argosy.data.emulator.InstalledEmulator
 import com.nendo.argosy.data.emulator.SavePathRegistry
+import com.nendo.argosy.data.emulator.savepath.SaveTreeSnap
 import com.nendo.argosy.data.remote.romm.ConnectionState
 import com.nendo.argosy.ui.input.HapticPattern
 import com.nendo.argosy.ui.components.HomeLayoutSettingField
@@ -38,6 +40,7 @@ import com.nendo.argosy.ui.screens.settings.sections.steamItemAtFocusIndex
 import com.nendo.argosy.ui.screens.settings.sections.storageFocusIndexOf
 import com.nendo.argosy.ui.screens.settings.sections.storageMediaVisibleLive
 import com.nendo.argosy.ui.screens.settings.sections.storageSteamVisibleLive
+import com.nendo.argosy.ui.screens.settings.sections.performanceProfilesFocusIndexOfProfile
 import kotlinx.coroutines.flow.update
 import com.nendo.argosy.data.local.entity.PlatformLibretroSettingsEntity
 import com.nendo.argosy.util.AppPaths
@@ -61,8 +64,21 @@ internal fun routePushSection(vm: SettingsViewModel, section: SettingsSection, e
  * opened.
  */
 internal fun routeStartAtSection(vm: SettingsViewModel, section: SettingsSection) {
+    val parent = settingsRailParentOf(section)
+    if (parent != null) {
+        routeStartAtSection(vm, parent.section)
+        routeNavigateToSection(vm, section)
+        return
+    }
     vm._uiState.update {
-        it.copy(backStack = emptyList(), currentSection = section, focusedIndex = 0)
+        it.copy(
+            backStack = emptyList(),
+            currentSection = section,
+            focusedIndex = 0,
+            railEntry = settingsRailEntryFor(section) ?: it.railEntry,
+            railFocused = false,
+            openedAtSection = true
+        )
     }
     routeApplySectionEntry(vm, section)
 }
@@ -105,6 +121,11 @@ private fun routeReresolveParentFocus(
                 createStorageGamesLayoutInfo(state)
             ).coerceAtLeast(0)
         }
+    state.currentSection == SettingsSection.PERFORMANCE_PROFILE_EDITOR &&
+        parent.section == SettingsSection.PERFORMANCE_PROFILES ->
+        state.performanceProfiles.editor?.let {
+            performanceProfilesFocusIndexOfProfile(it.profileId, state.performanceProfiles)
+        }
     else -> null
 }
 
@@ -112,7 +133,7 @@ private fun routeReresolveParentFocus(
  * Work a section needs done when it is left, as opposed to when its parent is re-entered.
  * Pops only -- re-entering the parent from somewhere else must not run any of it.
  */
-private fun routeApplySectionExit(vm: SettingsViewModel, section: SettingsSection) {
+internal fun routeApplySectionExit(vm: SettingsViewModel, section: SettingsSection) {
     when (section) {
         SettingsSection.SHADER_STACK -> routeFlushShaderChain(vm)
         SettingsSection.STEAM_SETTINGS -> vm.cancelSteamQrAuth()
@@ -123,6 +144,7 @@ private fun routeApplySectionExit(vm: SettingsViewModel, section: SettingsSectio
         }
         SettingsSection.LAUNCH_TARGETS -> routeLeaveLaunchTargets(vm)
         SettingsSection.EMULATOR_OPTIONS -> vm.emulatorOptionsDelegate.close()
+        SettingsSection.PERFORMANCE_PROFILE_EDITOR -> vm.performanceProfilesDelegate.closeEditor(vm.viewModelScope)
         else -> {}
     }
 }
@@ -132,7 +154,7 @@ internal fun routeNavigateToSection(vm: SettingsViewModel, section: SettingsSect
     routeApplySectionEntry(vm, section)
 }
 
-private fun routeApplySectionEntry(vm: SettingsViewModel, section: SettingsSection) {
+internal fun routeApplySectionEntry(vm: SettingsViewModel, section: SettingsSection) {
     when (section) {
         SettingsSection.ACCOUNTS -> {
             vm.accountsDelegate.resetRowActionFocus()
@@ -167,6 +189,7 @@ private fun routeApplySectionEntry(vm: SettingsViewModel, section: SettingsSecti
             vm.refreshJellyfinConnection()
         }
         SettingsSection.NAVIDROME -> vm.checkNavidromeConnection()
+        SettingsSection.METADATA_PROVIDERS -> vm.verifyIgdbCredentials()
         SettingsSection.PERMISSIONS -> vm.permissionsDelegate.refreshPermissions()
         SettingsSection.SHADER_STACK -> vm.shaderChainManager.loadChain(
             routeResolveShaderChainSettingsScope(vm._uiState.value).chainJson
@@ -179,6 +202,7 @@ private fun routeApplySectionEntry(vm: SettingsViewModel, section: SettingsSecti
         }
         SettingsSection.LAUNCH_TARGETS -> routeEnterLaunchTargets(vm)
         SettingsSection.MANAGED_INSTALLERS -> vm.openManagedInstallers()
+        SettingsSection.CUSTOM_EMULATORS -> vm.reloadCustomEmulators()
         else -> {}
     }
 }
@@ -190,6 +214,15 @@ internal fun routeNavigateToBoxArt(vm: SettingsViewModel) {
 
 internal fun routeNavigateToControllerGrip(vm: SettingsViewModel) {
     routePushSection(vm, SettingsSection.CONTROLLER_GRIP)
+}
+
+internal fun routeNavigateToGameButtons(vm: SettingsViewModel) {
+    vm.controlsDelegate.setGameButtonsGesture(GameButtonGesture.PRESS)
+    routePushSection(vm, SettingsSection.GAME_BUTTONS)
+}
+
+internal fun routeNavigateToControls(vm: SettingsViewModel) {
+    routePushSection(vm, SettingsSection.CONTROLS)
 }
 
 internal fun routeNavigateToHomeScreen(vm: SettingsViewModel) {
@@ -353,9 +386,25 @@ internal fun routeForceCheckEmulatorUpdates(vm: SettingsViewModel) {
     vm.emulatorDelegate.forceCheckEmulatorUpdates()
 }
 
+internal fun routeUpdateEmulatorList(vm: SettingsViewModel) {
+    if (vm._uiState.value.emulators.emulatorListCheck == EmulatorListCheck.CHECKING) return
+    fun show(check: EmulatorListCheck) = vm._uiState.update { it.copy(emulators = it.emulators.copy(emulatorListCheck = check)) }
+    show(EmulatorListCheck.CHECKING)
+    vm.viewModelScope.launch {
+        val check = when (vm.trustedDefinitionUpdater.refresh()) {
+            com.nendo.argosy.data.emulator.definitions.TrustedDefinitionRefresh.UPDATED -> EmulatorListCheck.UPDATED
+            com.nendo.argosy.data.emulator.definitions.TrustedDefinitionRefresh.UNCHANGED -> EmulatorListCheck.UNCHANGED
+            com.nendo.argosy.data.emulator.definitions.TrustedDefinitionRefresh.FAILED -> EmulatorListCheck.FAILED
+            com.nendo.argosy.data.emulator.definitions.TrustedDefinitionRefresh.NEEDS_NEWER_APP -> EmulatorListCheck.NEEDS_NEWER_APP
+        }
+        show(check)
+        if (check == EmulatorListCheck.UPDATED) vm.refreshEmulators()
+    }
+}
+
 internal fun routeSetCloseEmulatorOnSessionEnd(vm: SettingsViewModel, enabled: Boolean) {
     vm._uiState.update { it.copy(emulators = it.emulators.copy(closeEmulatorOnSessionEnd = enabled)) }
-    vm.viewModelScope.launch { vm.preferencesRepository.setCloseEmulatorOnSessionEnd(enabled) }
+    vm.viewModelScope.launch { vm.appPreferences.setCloseEmulatorOnSessionEnd(enabled) }
 }
 
 internal fun routeSetPlatformEmulator(vm: SettingsViewModel, platformId: Long, platformSlug: String, emulator: InstalledEmulator?) {
@@ -367,15 +416,6 @@ internal fun routeSetPlatformEmulator(vm: SettingsViewModel, platformId: Long, p
 
 // --- Display & Theme ---
 
-internal fun routeAdjustUiScale(vm: SettingsViewModel, delta: Int) {
-    val current = vm.uiState.value.display.uiScale
-    val wouldBe = (current + delta).coerceIn(50, 150)
-    if (wouldBe == current && delta != 0) {
-        vm.hapticManager.vibrate(HapticPattern.BOUNDARY_HIT)
-    }
-    vm.displayDelegate.adjustUiScale(vm.viewModelScope, delta)
-}
-
 internal fun routeAdjustGripReservePercent(vm: SettingsViewModel, delta: Int) {
     val current = vm.uiState.value.display.gripReservePercent
     val wouldBe = (current + delta).coerceIn(GRIP_RESERVE_MIN_PERCENT, GRIP_RESERVE_MAX_PERCENT)
@@ -385,13 +425,13 @@ internal fun routeAdjustGripReservePercent(vm: SettingsViewModel, delta: Int) {
     vm.displayDelegate.adjustGripReservePercent(vm.viewModelScope, delta)
 }
 
-internal fun routeAdjustBackgroundBlur(vm: SettingsViewModel, delta: Int) {
-    val current = vm.uiState.value.display.backgroundBlur
+internal fun routeAdjustHomeArtBlur(vm: SettingsViewModel, delta: Int) {
+    val current = vm.uiState.value.display.homeArtBlur
     val wouldBe = (current + delta).coerceIn(0, 100)
     if (wouldBe == current && delta != 0) {
         vm.hapticManager.vibrate(HapticPattern.BOUNDARY_HIT)
     }
-    vm.displayDelegate.adjustBackgroundBlur(vm.viewModelScope, delta)
+    vm.displayDelegate.adjustHomeArtBlur(vm.viewModelScope, delta)
 }
 
 internal fun routeAdjustPresentationBackgroundBlur(vm: SettingsViewModel, delta: Int) {
@@ -426,13 +466,7 @@ internal fun routeAdjustHomeLayoutField(vm: SettingsViewModel, field: HomeLayout
     if (isHomeLayoutFieldAtBound(settings, field, direction)) {
         vm.hapticManager.vibrate(HapticPattern.BOUNDARY_HIT)
     }
-    vm.setHomeLayout(adjustHomeLayoutField(settings, field, direction, vm.customGridShape()))
-}
-
-internal fun routeCycleBackgroundBlur(vm: SettingsViewModel) {
-    val current = vm._uiState.value.display.backgroundBlur
-    val next = if (current >= 100) 0 else current + 10
-    vm.displayDelegate.adjustBackgroundBlur(vm.viewModelScope, next - current)
+    vm.setHomeLayout(adjustHomeLayoutField(settings, field, direction))
 }
 
 internal fun routeCycleBackgroundSaturation(vm: SettingsViewModel) {
@@ -467,7 +501,7 @@ internal fun routeSetDualScreenEnabled(vm: SettingsViewModel, enabled: Boolean) 
     vm.viewModelScope.launch {
         com.nendo.argosy.util.applyDualScreenEnabled(
             vm.context,
-            vm.preferencesRepository,
+            vm.displayPreferences,
             vm.displayAffinityHelper,
             enabled
         )
@@ -494,15 +528,15 @@ internal fun routeSetDisplayRoleOverride(
     next: com.nendo.argosy.data.preferences.DisplayRoleOverride
 ) {
     vm.viewModelScope.launch {
-        vm.displayDelegate.updateState(vm._uiState.value.display.copy(displayRoleOverride = next))
         val dsm = com.nendo.argosy.DualScreenManagerHolder.instance
         if (dsm != null) {
-            dsm.applyDisplayRoleOverride(next)
+            if (!dsm.applyDisplayRoleOverride(next)) return@launch
         } else {
-            vm.preferencesRepository.setDisplayRoleOverride(next)
+            vm.displayPreferences.setDisplayRoleOverride(next)
             com.nendo.argosy.data.preferences.SessionStateStore(vm.context)
                 .setDisplayRoleOverride(next.name)
         }
+        vm.displayDelegate.updateState(vm._uiState.value.display.copy(displayRoleOverride = next))
         routeRefreshLaunchTargets(vm)
     }
 }
@@ -749,9 +783,7 @@ internal fun routeSetPlatformSavePath(vm: SettingsViewModel, platformId: Long, b
     val emulatorConfig = vm.emulatorDelegate.state.value.platforms.find { it.platform.id == platformId }
     if (emulatorId == EmulatorRegistry.BUILTIN_ID) {
         vm.viewModelScope.launch {
-            val current = vm.libretroSettingsRepo.getByPlatformId(platformId)
-                ?: PlatformLibretroSettingsEntity(platformId = platformId)
-            vm.libretroSettingsRepo.upsert(current.copy(savePath = basePath))
+            routeWriteBuiltinPlatformSavePath(vm, platformId, storageConfig.platformSlug, basePath)
             val evaluatedPath = routeComputeEvaluatedSavePath(vm, platformId, null)
             vm.storageDelegate.updatePlatformSavePath(platformId, evaluatedPath?.path, true)
             vm.emulatorDelegate.setModalSavePath(emulatorId, evaluatedPath?.path, isUserOverride = true)
@@ -777,11 +809,7 @@ internal fun routeResetPlatformSavePath(vm: SettingsViewModel, platformId: Long)
     val emulatorConfig = vm.emulatorDelegate.state.value.platforms.find { it.platform.id == platformId }
     if (emulatorId == EmulatorRegistry.BUILTIN_ID) {
         vm.viewModelScope.launch {
-            vm.libretroSettingsRepo.getByPlatformId(platformId)?.let { current ->
-                val updated = current.copy(savePath = null)
-                if (updated.hasAnyOverrides()) vm.libretroSettingsRepo.upsert(updated)
-                else vm.libretroSettingsRepo.deleteByPlatformId(platformId)
-            }
+            routeClearBuiltinPlatformSavePath(vm, platformId)
             val defaultPath = routeComputeEvaluatedSavePath(vm, platformId, null)
             val stillOverridden = defaultPath != null &&
                 vm.libretroSettingsRepo.getBuiltinEmulatorSettings().first().customSavePath != null
@@ -805,6 +833,63 @@ internal fun routeResetPlatformSavePath(vm: SettingsViewModel, platformId: Long)
             isEvaluatedDefault = defaultPath?.isEvaluatedDefault == true,
             isFallbackDefault = defaultPath?.isFallbackDefault == true
         )
+    }
+}
+
+internal fun routeSetEmulatorTargetSavePath(vm: SettingsViewModel, target: EmulatorSavePathTarget, basePath: String) {
+    val entry = target.entry
+    if (entry.saveConfigId == EmulatorRegistry.BUILTIN_ID) {
+        vm.viewModelScope.launch {
+            routeWriteBuiltinPlatformSavePath(vm, target.platformId, target.platformSlug, basePath)
+            vm.loadSettings()
+        }
+        return
+    }
+    vm.emulatorDelegate.setEmulatorSavePath(
+        scope = vm.viewModelScope,
+        emulatorId = entry.emulatorId,
+        path = basePath,
+        platformSlug = target.platformSlug,
+        emulatorPackage = entry.emulatorPackage
+    ) { vm.loadSettings() }
+}
+
+internal fun routeResetEmulatorTargetSavePath(vm: SettingsViewModel, target: EmulatorSavePathTarget) {
+    val entry = target.entry
+    if (entry.saveConfigId == EmulatorRegistry.BUILTIN_ID) {
+        vm.viewModelScope.launch {
+            routeClearBuiltinPlatformSavePath(vm, target.platformId)
+            vm.loadSettings()
+        }
+        return
+    }
+    vm.emulatorDelegate.resetEmulatorSavePath(
+        scope = vm.viewModelScope,
+        emulatorId = entry.emulatorId,
+        platformSlug = target.platformSlug,
+        emulatorPackage = entry.emulatorPackage
+    ) { vm.loadSettings() }
+}
+
+private suspend fun routeWriteBuiltinPlatformSavePath(
+    vm: SettingsViewModel,
+    platformId: Long,
+    platformSlug: String,
+    basePath: String
+) {
+    val current = vm.libretroSettingsRepo.getByPlatformId(platformId)
+        ?: PlatformLibretroSettingsEntity(platformId = platformId)
+    val chains = SavePathRegistry.getConfigForPlatform(EmulatorRegistry.BUILTIN_ID, platformSlug)
+        ?.let { SaveTreeSnap.chainsFor(it) }
+        .orEmpty()
+    vm.libretroSettingsRepo.upsert(current.copy(savePath = SaveTreeSnap.baseAbove(basePath, chains)))
+}
+
+private suspend fun routeClearBuiltinPlatformSavePath(vm: SettingsViewModel, platformId: Long) {
+    vm.libretroSettingsRepo.getByPlatformId(platformId)?.let { current ->
+        val updated = current.copy(savePath = null)
+        if (updated.hasAnyOverrides()) vm.libretroSettingsRepo.upsert(updated)
+        else vm.libretroSettingsRepo.deleteByPlatformId(platformId)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.nendo.argosy.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -34,7 +35,11 @@ import com.nendo.argosy.domain.model.ResolvedGridShape
 import com.nendo.argosy.domain.model.SCROLL_AXIS_BOUND
 import com.nendo.argosy.ui.screens.home.GameDownloadIndicator
 import com.nendo.argosy.ui.theme.Dimens
+import com.nendo.argosy.ui.theme.LocalArgosyTheme
+import com.nendo.argosy.ui.theme.LocalSurfaceMaterials
+import com.nendo.argosy.ui.theme.SurfaceRole
 import com.nendo.argosy.ui.theme.reducedMotion
+import com.nendo.argosy.ui.theme.surfacePaint
 
 /**
  * A scrolling custom grid: one canvas along [CustomGridState.scrollAxis], drawn as a lazy list of
@@ -51,8 +56,10 @@ fun CustomGridScrollCanvas(
     onShapeResolved: (ResolvedGridShape) -> Unit,
     modifier: Modifier = Modifier,
     onTileLongPress: ((GridCell) -> Unit)? = null,
-    onBadgeTap: ((Int) -> Unit)? = null,
+    onBadgeTap: ((tileId: Long, index: Int) -> Unit)? = null,
     onBandTap: (() -> Unit)? = null,
+    onStackCardTap: ((Int) -> Unit)? = null,
+    onStackStep: ((Int) -> Unit)? = null,
     onTileDrag: ((GridCell) -> Unit)? = null,
     onTileResize: ((GridCell) -> Unit)? = null,
     onToggleEditMode: (() -> Unit)? = null,
@@ -62,6 +69,7 @@ fun CustomGridScrollCanvas(
     onReleaseAudio: () -> Unit = {},
     showEmptySlots: Boolean = true,
     showCursor: Boolean = true,
+    highlightedSection: IntRange? = null,
     downloadIndicatorFor: (Long) -> GameDownloadIndicator = { GameDownloadIndicator.NONE },
     onCoverLoadFailed: ((Long, String) -> Unit)? = null,
     onCoverLoaded: ((Long, android.graphics.Bitmap) -> Unit)? = null,
@@ -69,6 +77,11 @@ fun CustomGridScrollCanvas(
     useBoxArt: Boolean = false
 ) {
     val axis = state.scrollAxis ?: return
+    val sectionTint = surfacePaint(
+        SurfaceRole.FOCUS,
+        LocalSurfaceMaterials.current,
+        LocalArgosyTheme.current.accent
+    ).fill
     val vertical = axis == HomeScrollAxis.VERTICAL
     val density = LocalDensity.current
     var measured by remember { mutableStateOf(IntSize.Zero) }
@@ -129,6 +142,13 @@ fun CustomGridScrollCanvas(
                             Modifier.fillMaxHeight().width(length)
                         }
                     )
+                    .then(
+                        if (highlightedSection != null && lines.first in highlightedSection) {
+                            Modifier.background(sectionTint)
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 CustomGridCells(
                     tiles = bandTiles,
@@ -158,14 +178,16 @@ fun CustomGridScrollCanvas(
                     engagedTileId = state.engagedTileId,
                     engagedPaused = state.engagedPaused,
                     engagedSeekTicks = state.engagedSeekTicks,
-                    engagedIndex = state.engagedIndex,
                     onBadgeTap = onBadgeTap,
                     onBandTap = onBandTap,
                     playbackPositions = state.playbackPositions,
                     onPlaybackPosition = onPlaybackPosition,
                     onTakeAudio = onTakeAudio,
                     onReleaseAudio = onReleaseAudio,
-                    decorInteractive = state.decorFocusable
+                    decorInteractive = state.decorFocusable,
+                    onStackCardTap = onStackCardTap,
+                    onStackStep = onStackStep,
+                    dropTargetId = state.dropFolder?.id
                 )
             }
         }

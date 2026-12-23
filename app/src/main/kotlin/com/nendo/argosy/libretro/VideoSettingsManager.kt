@@ -9,14 +9,16 @@ import com.nendo.argosy.data.local.dao.PlatformLibretroSettingsDao
 import com.nendo.argosy.data.local.entity.PlatformLibretroSettingsEntity
 import com.nendo.argosy.data.preferences.BuiltinEmulatorSettings
 import com.nendo.argosy.data.preferences.EffectiveLibretroSettingsResolver
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
 import com.nendo.argosy.libretro.frame.FrameRegistry
+import com.nendo.argosy.libretro.shader.CustomShaderLoader
+import com.nendo.argosy.libretro.shader.ShaderChainConfig
 import com.nendo.argosy.libretro.shader.ShaderRegistry
 import com.nendo.argosy.core.emulator.AudioLatencySteps
 import com.nendo.argosy.core.emulator.LibretroSettingDef
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.ShaderConfig
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class VideoSettingsManager(
@@ -25,7 +27,6 @@ class VideoSettingsManager(
     private val globalSettings: BuiltinEmulatorSettings,
     private val platformLibretroSettingsDao: PlatformLibretroSettingsDao,
     private val effectiveLibretroSettingsResolver: EffectiveLibretroSettingsResolver,
-    private val preferencesRepository: UserPreferencesRepository,
     private val frameRegistry: FrameRegistry,
     private val scope: CoroutineScope,
     private val shaderRegistryProvider: () -> ShaderRegistry,
@@ -34,12 +35,25 @@ class VideoSettingsManager(
 ) {
     var currentShader by mutableStateOf("None")
     var resolvedCustomShader: ShaderConfig = ShaderConfig.Default
+    private var requestedCustomChain: ShaderChainConfig? = null
+    private val customShaderLoader = CustomShaderLoader(
+        scope = scope,
+        ioDispatcher = Dispatchers.IO,
+        resolve = { chain -> shaderRegistryProvider().resolveCompiledChain(chain) },
+        onReady = { config ->
+            resolvedCustomShader = config
+            if (currentShader == "Custom") {
+                runCatching { getRetroView() }.getOrNull()?.shader = config
+            }
+        }
+    )
     var currentFilter by mutableStateOf("Auto")
     var currentAspectRatio by mutableStateOf("Core Provided")
     var currentPortraitPosition by mutableStateOf("Auto")
     var currentRotation by mutableStateOf("Auto")
     var currentOverscanCrop by mutableStateOf("Off")
     var currentBFI by mutableStateOf(false)
+    var currentBlurredFill by mutableStateOf(false)
     var currentFastForwardEnabled by mutableStateOf(true)
     var currentFastForwardSpeed by mutableStateOf("4x")
     var currentRewindEnabled by mutableStateOf(true)
@@ -93,6 +107,7 @@ class VideoSettingsManager(
         currentRotation = settings.rotationDisplay
         currentOverscanCrop = settings.overscanCropDisplay
         currentBFI = settings.blackFrameInsertion
+        currentBlurredFill = settings.blurredFill
         currentFastForwardEnabled = settings.fastForwardEnabled
         currentFastForwardSpeed = settings.fastForwardSpeedDisplay
         currentRewindEnabled = settings.rewindEnabled
@@ -116,10 +131,24 @@ class VideoSettingsManager(
         }
     }
 
+    /**
+     * Starts the launch chain resolving on I/O: the game opens on the default shader and the chain
+     * swaps in when it is ready, which for a cached chain is a frame or two.
+     */
     fun resolveCustomShader(settings: BuiltinEmulatorSettings) {
-        if (settings.shader == "Custom") {
-            resolvedCustomShader = shaderRegistryProvider().resolveChain(settings.shaderChainConfig)
-        }
+        if (settings.shader != "Custom") return
+        resolvedCustomShader = ShaderConfig.Default
+        applyCustomChain(settings.shaderChainConfig)
+    }
+
+    /**
+     * Resolves and compiles [chain] on I/O and swaps it in when ready; the running shader stays
+     * until then. A chain equal to the last one asked for is ignored.
+     */
+    fun applyCustomChain(chain: ShaderChainConfig) {
+        if (chain == requestedCustomChain) return
+        requestedCustomChain = chain
+        customShaderLoader.request { chain }
     }
 
     fun setScreenSize(width: Int, height: Int) {
@@ -137,6 +166,7 @@ class VideoSettingsManager(
         LibretroSettingDef.Frame -> currentFrame?.let {
             frameRegistry.findById(it)?.displayName
         } ?: "None"
+        LibretroSettingDef.BlurredFill -> currentBlurredFill.toString()
         LibretroSettingDef.BlackFrameInsertion -> currentBFI.toString()
         LibretroSettingDef.FastForwardEnabled -> currentFastForwardEnabled.toString()
         LibretroSettingDef.FastForwardSpeed -> currentFastForwardSpeed
@@ -164,6 +194,7 @@ class VideoSettingsManager(
         LibretroSettingDef.Frame -> getGlobalFrameForPlatform()?.let {
             frameRegistry.findById(it)?.displayName
         } ?: "None"
+        LibretroSettingDef.BlurredFill -> globalSettings.blurredFill.toString()
         LibretroSettingDef.BlackFrameInsertion -> globalSettings.blackFrameInsertion.toString()
         LibretroSettingDef.FastForwardEnabled -> globalSettings.fastForwardEnabled.toString()
         LibretroSettingDef.FastForwardSpeed -> globalSettings.fastForwardSpeedDisplay
@@ -296,6 +327,10 @@ class VideoSettingsManager(
                 currentBFI = globalSettings.blackFrameInsertion
                 applyVideoSettingChange(setting, currentBFI.toString())
             }
+            LibretroSettingDef.BlurredFill -> {
+                currentBlurredFill = globalSettings.blurredFill
+                applyVideoSettingChange(setting, currentBlurredFill.toString())
+            }
             LibretroSettingDef.RewindEnabled -> {
                 currentRewindEnabled = globalSettings.rewindEnabled
                 applyVideoSettingChange(setting, currentRewindEnabled.toString())
@@ -335,6 +370,7 @@ class VideoSettingsManager(
                 LibretroSettingDef.Rotation -> current.copy(rotation = null)
                 LibretroSettingDef.OverscanCrop -> current.copy(overscanCrop = null)
                 LibretroSettingDef.Frame -> current.copy(frame = null)
+                LibretroSettingDef.BlurredFill -> current.copy(blurredFill = null)
                 LibretroSettingDef.BlackFrameInsertion -> current.copy(blackFrameInsertion = null)
                 LibretroSettingDef.FastForwardEnabled -> current.copy(fastForwardEnabled = null)
                 LibretroSettingDef.FastForwardSpeed -> current.copy(fastForwardSpeed = null)
@@ -390,6 +426,10 @@ class VideoSettingsManager(
                 currentBFI = !currentBFI
                 applyVideoSettingChange(setting, currentBFI.toString())
             }
+            LibretroSettingDef.BlurredFill -> {
+                currentBlurredFill = !currentBlurredFill
+                applyVideoSettingChange(setting, currentBlurredFill.toString())
+            }
             LibretroSettingDef.RewindEnabled -> {
                 currentRewindEnabled = !currentRewindEnabled
                 applyVideoSettingChange(setting, currentRewindEnabled.toString())
@@ -426,10 +466,11 @@ class VideoSettingsManager(
                     "CUT3" -> ShaderConfig.CUT3()
                     "Custom" -> {
                         if (resolvedCustomShader is ShaderConfig.Default) {
-                            val settings = kotlinx.coroutines.runBlocking {
-                                effectiveLibretroSettingsResolver.getEffectiveSettings(platformId, platformSlug)
+                            requestedCustomChain = null
+                            customShaderLoader.request {
+                                effectiveLibretroSettingsResolver.getEffectiveSettings(platformId, platformSlug).shaderChainConfig
                             }
-                            resolvedCustomShader = shaderRegistryProvider().resolveChain(settings.shaderChainConfig)
+                            return
                         }
                         resolvedCustomShader
                     }
@@ -488,6 +529,9 @@ class VideoSettingsManager(
             }
             LibretroSettingDef.AudioLatency -> {
                 AudioLatencySteps.latencyMsFor(value)?.let { retroView.setAudioLatency(it) }
+            }
+            LibretroSettingDef.BlurredFill -> {
+                retroView.immersiveModeEnabled = value.toBooleanStrictOrNull() ?: false
             }
             LibretroSettingDef.SkipDuplicateFrames,
             LibretroSettingDef.LowLatencyAudio,
@@ -572,6 +616,7 @@ class VideoSettingsManager(
                 LibretroSettingDef.OverscanCrop -> current.copy(overscanCrop = parseOverscan(value))
                 LibretroSettingDef.Frame ->
                     current.copy(frame = if (value == "None") FrameRegistry.NO_FRAME_ID else currentFrame)
+                LibretroSettingDef.BlurredFill -> current.copy(blurredFill = value.toBooleanStrictOrNull())
                 LibretroSettingDef.BlackFrameInsertion -> current.copy(blackFrameInsertion = value.toBooleanStrictOrNull())
                 LibretroSettingDef.FastForwardEnabled -> current.copy(fastForwardEnabled = value.toBooleanStrictOrNull())
                 LibretroSettingDef.FastForwardSpeed -> current.copy(fastForwardSpeed = value.removeSuffix("x").toIntOrNull())

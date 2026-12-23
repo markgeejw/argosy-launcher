@@ -29,7 +29,7 @@ static void init(game *g, mem_root *root, const char *id, const char *layout) {
     g->identity.platform = SIGIL_PLATFORM_3DS;
     snprintf(g->identity.title_id, sizeof(g->identity.title_id), "%s", id);
     snprintf(g->identity.save_id, sizeof(g->identity.save_id), "%s", id);
-    g->request.struct_version = SIGIL_SYNC_REQUEST_V1;
+    g->request.struct_version = SIGIL_SYNC_REQUEST_V5;
     g->request.save.struct_version = SIGIL_SAVE_REQUEST_V1;
     g->request.save.layout = layout;
     g->request.save.platform = "3ds";

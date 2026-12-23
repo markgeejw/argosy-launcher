@@ -2,8 +2,7 @@ package com.nendo.argosy.ui.components
 
 import com.nendo.argosy.ui.util.clickableNoFocus
 import com.nendo.argosy.ui.util.focusBackground
-import androidx.compose.ui.graphics.compositeOver
-import com.nendo.argosy.ui.theme.LocalArgosyTheme
+import com.nendo.argosy.ui.theme.SurfaceRole
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,7 +33,7 @@ fun ExpandablePreference(
     isFocused: Boolean,
     onToggle: () -> Unit
 ) {
-    val preferenceShape = RoundedCornerShape(Dimens.radiusLg)
+    val preferenceShape = RoundedCornerShape(Dimens.radiusContainer)
     val contentColor = if (isFocused) {
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
@@ -51,7 +50,7 @@ fun ExpandablePreference(
             .fillMaxWidth()
             .heightIn(min = Dimens.settingsItemMinHeight)
             .clip(preferenceShape)
-            .focusBackground(isFocused, LocalArgosyTheme.current.focusAccent.copy(alpha = 0.15f).compositeOver(MaterialTheme.colorScheme.surface), MaterialTheme.colorScheme.surface, preferenceShape)
+            .focusBackground(isFocused, materialColor(SurfaceRole.FOCUS), materialColor(SurfaceRole.PANEL), preferenceShape)
             .clickableNoFocus(onClick = onToggle)
             .padding(Dimens.spacingMd),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -89,7 +88,7 @@ fun ExpandedChildItem(
     isFocused: Boolean,
     onClick: () -> Unit
 ) {
-    val preferenceShape = RoundedCornerShape(Dimens.radiusLg)
+    val preferenceShape = RoundedCornerShape(Dimens.radiusContainer)
     val contentColor = if (isFocused) {
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
@@ -107,7 +106,12 @@ fun ExpandedChildItem(
             .padding(start = Dimens.spacingLg)
             .heightIn(min = Dimens.settingsItemMinHeight)
             .clip(preferenceShape)
-            .focusBackground(isFocused, LocalArgosyTheme.current.focusAccent.copy(alpha = 0.15f).compositeOver(MaterialTheme.colorScheme.surface), MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), preferenceShape)
+            .focusBackground(
+                isFocused,
+                materialColor(SurfaceRole.FOCUS),
+                materialColor(SurfaceRole.PANEL, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                preferenceShape
+            )
             .clickableNoFocus(onClick = onClick)
             .padding(Dimens.spacingMd),
         horizontalArrangement = Arrangement.SpaceBetween,

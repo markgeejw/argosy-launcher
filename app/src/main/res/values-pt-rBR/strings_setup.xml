@@ -12,7 +12,7 @@
     <string name="setup_library_romm_row_title">Entrar no RomM</string>
     <string name="setup_library_romm_row_subtitle">Sua biblioteca, saves e tempo de jogo, sincronizados</string>
     <string name="setup_library_local_row_title">Usar jogos deste dispositivo</string>
-    <string name="setup_library_local_row_unavailable">Indisponível</string>
+    <string name="setup_library_local_row_subtitle">Escanear uma pasta e preencher detalhes e capas dos jogos</string>
     <string name="setup_library_context_downloads">Baixa jogos da sua biblioteca</string>
     <string name="setup_library_context_saves">Sincroniza os saves antes e depois de jogar</string>
     <string name="setup_library_context_play_time">Mantém o tempo de jogo entre dispositivos</string>
@@ -140,6 +140,10 @@
     <string name="setup_diagram_position_bottom_desc">Botão de baixo, %1$s</string>
     <string name="setup_diagram_position_menu_left_desc">Botão de menu esquerdo, %1$s</string>
     <string name="setup_diagram_position_menu_right_desc">Botão de menu direito, %1$s</string>
+    <string name="setup_diagram_shape_cross">Xis</string>
+    <string name="setup_diagram_shape_circle">Círculo</string>
+    <string name="setup_diagram_shape_square">Quadrado</string>
+    <string name="setup_diagram_shape_triangle">Triângulo</string>
 
     <string name="ui_permission_row_chip_allowed">Permitido</string>
     <string name="ui_permission_row_chip_not_allowed">Não permitido</string>
@@ -148,4 +152,5 @@
     <string name="ui_permission_tier_required">Obrigatórias</string>
     <string name="ui_permission_tier_recommended">Recomendadas</string>
     <string name="ui_permission_tier_other">Outras</string>
+    <string name="setup_text_size_desc">Tamanho do texto</string>
 </resources>

@@ -81,7 +81,7 @@ fun filterLibraryGames(
     ids: LibraryFilterIds
 ): List<GameListItem> {
     val normalizedQuery = SearchNormalizer.normalize(filters.searchQuery)
-    val platformIds = filters.platforms.map { it.id }.toSet()
+    val platformIds = filters.platforms.flatMapTo(HashSet()) { it.memberIds }
     return games.filter { game ->
         val matchesSearch = filters.searchQuery.isEmpty() ||
             SearchNormalizer.normalize(game.title).contains(normalizedQuery)
@@ -102,8 +102,11 @@ fun SourceFilter.admitsSource(game: GameListItem): Boolean = when (this) {
     SourceFilter.ALL -> !game.isHidden
     SourceFilter.HIDDEN -> game.isHidden
     SourceFilter.FAVORITES -> !game.isHidden && game.isFavorite
-    SourceFilter.PLAYABLE -> !game.isHidden && game.source in PLAYABLE_SOURCES &&
-        (game.source != GameSource.STEAM || game.localPath != null || game.isExternallyManaged)
+    SourceFilter.PLAYABLE -> !game.isHidden && (
+        game.playableInPeanuts ||
+            (game.source in PLAYABLE_SOURCES &&
+                (game.source != GameSource.STEAM || game.localPath != null || game.isExternallyManaged))
+        )
 }
 
 suspend fun buildLibraryListing(

@@ -4,12 +4,14 @@ import androidx.annotation.StringRes
 import com.nendo.argosy.R
 import com.nendo.argosy.data.installer.GitHubRepoUrl
 import com.nendo.argosy.data.installer.InstallerFailure
+import com.nendo.argosy.data.installer.InstallerUpdateRule
 import com.nendo.argosy.data.installer.InstallerJobState
 import com.nendo.argosy.data.installer.ManagedInstallerManager
 import com.nendo.argosy.data.installer.ManagedInstallerRepository
 import com.nendo.argosy.data.installer.SeededInstallers
 import com.nendo.argosy.data.local.entity.ManagedInstallerEntity
 import com.nendo.argosy.data.remote.github.GitHubAsset
+import com.nendo.argosy.ime.SystemKeyboards
 import com.nendo.argosy.ui.components.TEXT_ENTRY_CANCEL_BUTTON
 import com.nendo.argosy.ui.components.TEXT_ENTRY_CONFIRM_BUTTON
 import com.nendo.argosy.ui.components.TextEntryFocus
@@ -21,6 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -28,7 +32,8 @@ import javax.inject.Inject
 
 class ManagedInstallerSettingsDelegate @Inject constructor(
     private val repository: ManagedInstallerRepository,
-    private val manager: ManagedInstallerManager
+    private val manager: ManagedInstallerManager,
+    private val systemKeyboards: SystemKeyboards
 ) {
     private val _state = MutableStateFlow(ManagedInstallersState())
     val state: StateFlow<ManagedInstallersState> = _state.asStateFlow()
@@ -37,6 +42,12 @@ class ManagedInstallerSettingsDelegate @Inject constructor(
     private var pendingVariantRowId: Long? = null
 
     fun observeJobs(scope: CoroutineScope) {
+        scope.launch {
+            repository.observeAll()
+                .map { rows -> rows.map(::toRow) }
+                .flowOn(Dispatchers.IO)
+                .collect { rows -> _state.update { it.copy(rows = rows) } }
+        }
         scope.launch {
             manager.job.collect { job ->
                 if (job == null) {
@@ -232,9 +243,9 @@ class ManagedInstallerSettingsDelegate @Inject constructor(
 
     fun reconcilePendingInstall() = manager.reconcilePendingInstall()
 
-    fun openImeSettings() = manager.openImeSettings()
+    fun openImeSettings() = systemKeyboards.openSettings()
 
-    fun showImePicker() = manager.showImePicker()
+    fun showImePicker() = systemKeyboards.showPicker()
 
     private fun applyJobState(rowId: Long, jobState: InstallerJobState) {
         when (jobState) {
@@ -307,15 +318,16 @@ class ManagedInstallerSettingsDelegate @Inject constructor(
             packageName = packageName,
             installed = installed,
             locked = entity.locked,
-            updateAvailable = installed &&
-                entity.tagAtInstall != null &&
-                entity.latestSeenTag != null &&
-                entity.latestSeenTag != entity.tagAtInstall,
+            updateAvailable = installed && InstallerUpdateRule.isUpdateAvailable(
+                latestTag = entity.latestSeenTag,
+                tagAtInstall = entity.tagAtInstall,
+                installedVersionName = manager.installedVersionName(packageName)
+            ),
             tagAtInstall = entity.tagAtInstall,
             latestSeenTag = entity.latestSeenTag,
             includePrereleases = entity.includePrereleases,
-            imeEnabled = isKeyboard && packageName != null && manager.isImeEnabled(packageName),
-            imeActive = isKeyboard && packageName != null && manager.isImeActive(packageName)
+            imeEnabled = isKeyboard && packageName != null && systemKeyboards.isEnabled(packageName),
+            imeActive = isKeyboard && packageName != null && systemKeyboards.isActive(packageName)
         )
     }
 

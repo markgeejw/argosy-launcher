@@ -1,11 +1,23 @@
 package com.nendo.argosy.ui.screens.settings.components
 
+import android.graphics.Bitmap
 import android.hardware.BatteryState
 import android.os.Build
 import android.view.InputDevice
 import android.view.KeyEvent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.graphicsLayer
+import com.nendo.argosy.ui.common.PadArt
+import com.nendo.argosy.ui.theme.generated.ColorTokens
+import com.nendo.argosy.ui.theme.generated.MotionTokens
+import com.nendo.argosy.ui.theme.loopingFloat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +32,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -31,15 +42,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -50,76 +65,215 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.em
 import com.nendo.argosy.DualScreenManagerHolder
 import com.nendo.argosy.R
-import com.nendo.argosy.core.input.ControllerDetector
 import com.nendo.argosy.core.input.isPhysicalGamepad
+import com.nendo.argosy.ui.common.BlurredBackdrop
 import com.nendo.argosy.ui.common.ControllerArt
 import com.nendo.argosy.ui.components.BatteryIcon
-import com.nendo.argosy.ui.components.FooterBarWithState
 import com.nendo.argosy.ui.components.FooterHintItem
 import com.nendo.argosy.ui.components.FooterHintsWithState
-import com.nendo.argosy.ui.components.FooterSpacer
+import com.nendo.argosy.ui.components.HintClusterRowWithState
+import com.nendo.argosy.ui.components.NavBarClearanceSpacer
 import com.nendo.argosy.ui.components.InputButton
 import com.nendo.argosy.ui.input.GamepadEvent
 import com.nendo.argosy.ui.input.InputResult
 import com.nendo.argosy.ui.input.LocalGamepadInputHandler
 import com.nendo.argosy.ui.input.ModalPresenceEffect
+import com.nendo.argosy.ui.components.Scrim
+import com.nendo.argosy.ui.components.rememberOverlayDepth
+import com.nendo.argosy.ui.primitives.FocusIndicators
 import com.nendo.argosy.ui.primitives.InputGlyph
+import com.nendo.argosy.ui.primitives.argosyFocusIndicators
+import com.nendo.argosy.ui.theme.generated.ComponentDefaults
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
+import com.nendo.argosy.ui.theme.LocalArgosyType
 import com.nendo.argosy.ui.util.clickableNoFocus
 
 private const val PLAYER_DOT_COUNT = 4
 
 /**
- * Full-screen controller seating. [drawsOwnFooter] is for hosts without the app's root guide bar,
- * such as the game screen; everywhere else the hints go to that bar.
+ * Full-screen controller seating. [onDismiss] runs when a player finishes; [onCancel] runs when B
+ * comes from a pad without a seat. [drawsOwnFooter] is for hosts without the app's root guide bar,
+ * such as the game screen; everywhere else the hints go to that bar. [overGame] draws the seats
+ * over a blur of [gameFrame], or over a shade of the game when no frame comes. While
+ * [awaitingFrame], nothing draws for a moment so the blur can lead; then the backdrop fades in and
+ * the seats pop in. Once [closing], the seats pop out, the backdrop fades and [onClosed] runs.
  */
 @Composable
 fun ControllerOrderModal(
     controller: ControllerSeatController,
     onDismiss: () -> Unit,
-    drawsOwnFooter: Boolean = false
+    onCancel: () -> Unit = onDismiss,
+    drawsOwnFooter: Boolean = false,
+    overGame: Boolean = false,
+    gameFrame: Bitmap? = null,
+    awaitingFrame: Boolean = false,
+    closing: Boolean = false,
+    onClosed: () -> Unit = {}
 ) {
     ModalPresenceEffect()
     val state by controller.state.collectAsState()
     val gamepadInputHandler = LocalGamepadInputHandler.current
     val currentOnDismiss = rememberUpdatedState(onDismiss)
+    val currentOnCancel = rememberUpdatedState(onCancel)
+
+    DisposableEffect(controller) {
+        onDispose { controller.close() }
+    }
 
     DisposableEffect(gamepadInputHandler, controller) {
         val listener: (KeyEvent) -> Boolean = listener@{ event ->
             val isDown = event.action == KeyEvent.ACTION_DOWN
             if (isDown && event.repeatCount > 0) return@listener true
             if (!isDown && event.action != KeyEvent.ACTION_UP) return@listener true
-            val pad = event.device?.takeIf { it.isPhysicalGamepad() }
+            val pad = event.device?.takeIf {
+                it.isPhysicalGamepad() || com.nendo.argosy.core.input.VirtualPads.physicalBehind(it) != null
+            }
             val outcome = controller.onPadKey(gamepadInputHandler?.mapKeyToEvent(event.keyCode, event.deviceId), isDown, pad)
             playFeedback(outcome)
-            if (outcome == SeatKeyOutcome.READY || outcome == SeatKeyOutcome.CLOSE) currentOnDismiss.value()
+            when (outcome) {
+                SeatKeyOutcome.READY -> currentOnDismiss.value()
+                SeatKeyOutcome.CLOSE -> currentOnCancel.value()
+                else -> Unit
+            }
             true
         }
         gamepadInputHandler?.setRawKeyEventListener(listener)
         onDispose { gamepadInputHandler?.setRawKeyEventListener(null) }
     }
 
+    val theme = LocalArgosyTheme.current
+    if (overGame) {
+        val entrance = remember { SeatEntrance(state.seats.size) }
+        OverGameStage(gameFrame, awaitingFrame, closing, onClosed, entrance) {
+            SeatScreen(controller, state, onDismiss, drawsOwnFooter, Modifier.fillMaxSize(), entrance)
+        }
+    } else {
+        SeatScreen(controller, state, onDismiss, drawsOwnFooter, Modifier.fillMaxSize().background(theme.surfaceBase))
+    }
+}
+
+private class SeatEntrance(slotCount: Int) {
+    val text = Animatable(0f)
+    val slots = List(slotCount) { Animatable(0f) }
+    val drops = List(slotCount) { Animatable(0f) }
+
+    suspend fun enter() = coroutineScope {
+        launch { text.animateTo(1f, tween(MotionTokens.Tween.contentMs)) }
+        slots.forEachIndexed { port, slot ->
+            launch {
+                delay(port * ComponentDefaults.SeatScreen.slotStaggerMs.toLong())
+                slot.animateTo(1f, MotionTokens.Spring.focus)
+            }
+        }
+    }
+
+    suspend fun leave() = coroutineScope {
+        launch { text.animateTo(0f, tween(MotionTokens.Tween.contentMs)) }
+        drops.forEachIndexed { port, drop ->
+            launch {
+                delay(port * ComponentDefaults.SeatScreen.slotStaggerMs.toLong() / 2)
+                drop.animateTo(1f, tween(MotionTokens.Tween.contentMs))
+            }
+        }
+    }
+}
+
+private fun Modifier.enteringText(entrance: SeatEntrance?): Modifier =
+    if (entrance == null) this else graphicsLayer { alpha = entrance.text.value }
+
+private fun Modifier.enteringSlot(entrance: SeatEntrance?, port: Int): Modifier {
+    if (entrance == null) return this
+    val slot = entrance.slots.getOrNull(port) ?: return this
+    val drop = entrance.drops.getOrNull(port) ?: return this
+    return graphicsLayer {
+        val shown = slot.value
+        val scale = ComponentDefaults.SeatScreen.popFromScale + (1f - ComponentDefaults.SeatScreen.popFromScale) * shown
+        scaleX = scale
+        scaleY = scale
+        translationY = drop.value * Dimens.spacingLg.toPx()
+        alpha = shown.coerceIn(0f, 1f) * (1f - drop.value)
+    }
+}
+
+@Composable
+private fun OverGameStage(
+    gameFrame: Bitmap?,
+    awaitingFrame: Boolean,
+    closing: Boolean,
+    onClosed: () -> Unit,
+    entrance: SeatEntrance,
+    content: @Composable () -> Unit
+) {
+    val theme = LocalArgosyTheme.current
+    val depth = rememberOverlayDepth()
+    val backdrop = remember { Animatable(0f) }
+    val frame = remember { Animatable(0f) }
+    val currentOnClosed = rememberUpdatedState(onClosed)
+    val currentAwaitingFrame = rememberUpdatedState(awaitingFrame)
+    LaunchedEffect(closing) {
+        if (closing) {
+            entrance.leave()
+            backdrop.animateTo(0f, tween(MotionTokens.Tween.pageMs))
+            currentOnClosed.value()
+        } else {
+            withTimeoutOrNull(ComponentDefaults.SeatScreen.frameWaitMs.toLong()) {
+                snapshotFlow { currentAwaitingFrame.value }.first { !it }
+            }
+            backdrop.animateTo(1f, tween(MotionTokens.Tween.pageMs))
+            entrance.enter()
+        }
+    }
+    LaunchedEffect(gameFrame) {
+        if (gameFrame == null) return@LaunchedEffect
+        if (backdrop.value == 0f) frame.snapTo(1f) else frame.animateTo(1f, tween(MotionTokens.Tween.pageMs))
+    }
+    val frameShown = frame.value
+    val shade = (if (theme.isDark) Color.Black else Color.White)
+        .copy(alpha = ComponentDefaults.SeatScreen.overGameDimAlpha * (1f - frameShown) * backdrop.value)
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (gameFrame != null) {
+            BlurredBackdrop(
+                model = gameFrame,
+                modifier = Modifier.graphicsLayer { alpha = frameShown * backdrop.value }
+            )
+        }
+        Scrim(color = shade, modifier = Modifier.fillMaxSize(), depth = depth) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SeatScreen(
+    controller: ControllerSeatController,
+    state: ControllerSeatState,
+    onDismiss: () -> Unit,
+    drawsOwnFooter: Boolean,
+    modifier: Modifier,
+    entrance: SeatEntrance? = null
+) {
+    val theme = LocalArgosyTheme.current
+    val type = LocalArgosyType.current
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .clickableNoFocus {},
+        modifier = modifier.clickableNoFocus {},
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = stringResource(R.string.settings_controller_order_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = LocalArgosyTheme.current.textDim,
+            style = type.sectionTitle,
+            color = theme.textSecondary,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(Dimens.spacingLg)
+                .enteringText(entrance)
         )
         Spacer(modifier = Modifier.weight(1f))
         GlyphSentence(
             template = stringResource(R.string.settings_controller_order_prompt, GLYPH_1, GLYPH_2, GLYPH_3),
             glyphs = listOf(InputButton.LB, InputButton.RB, InputButton.A),
-            style = MaterialTheme.typography.titleLarge
+            style = type.screenTitle,
+            modifier = Modifier.enteringText(entrance)
         )
         Spacer(modifier = Modifier.height(Dimens.spacingXl))
         Row(
@@ -132,12 +286,15 @@ fun ControllerOrderModal(
                 SeatCard(
                     port = port,
                     holder = holder,
+                    focused = state.focus == port,
+                    unplugged = holder != null && holder.controllerId in state.unplugged,
                     onRelease = { controller.releaseSeat(port) },
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .widthIn(max = Dimens.seatCardMaxWidth)
                         .fillMaxWidth()
                         .height(Dimens.seatCardHeight)
+                        .enteringSlot(entrance, port)
                 )
             }
         }
@@ -145,8 +302,13 @@ fun ControllerOrderModal(
         GlyphSentence(
             template = stringResource(R.string.settings_controller_order_ready, GLYPH_1),
             glyphs = listOf(InputButton.A),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.clickableNoFocus { onDismiss() }
+            style = type.row,
+            modifier = Modifier
+                .enteringText(entrance)
+                .clip(RoundedCornerShape(Dimens.radiusControl))
+                .argosyFocusIndicators(state.focus == READY_FOCUS, FocusIndicators.Ring, shape = RoundedCornerShape(Dimens.radiusControl))
+                .clickableNoFocus { onDismiss() }
+                .padding(Dimens.spacingSm)
         )
         Spacer(modifier = Modifier.weight(1f))
         val hints = listOf(
@@ -154,10 +316,12 @@ fun ControllerOrderModal(
         )
         val onHintClick: (InputButton) -> Unit = { button -> if (button == InputButton.Y) controller.clearAll() }
         if (drawsOwnFooter) {
-            FooterBarWithState(hints = hints, onHintClick = onHintClick, forceVisible = true)
+            Box(modifier = Modifier.enteringText(entrance)) {
+                HintClusterRowWithState(hints = hints, onHintClick = onHintClick)
+            }
         } else {
             FooterHintsWithState(hints = hints, onHintClick = onHintClick)
-            FooterSpacer()
+            NavBarClearanceSpacer()
         }
     }
 }
@@ -167,6 +331,7 @@ private fun playFeedback(outcome: SeatKeyOutcome) {
         SeatKeyOutcome.CLAIMED, SeatKeyOutcome.READY -> GamepadEvent.Confirm
         SeatKeyOutcome.CLOSE, SeatKeyOutcome.RELEASED -> GamepadEvent.Back
         SeatKeyOutcome.CLEARED -> GamepadEvent.SecondaryAction
+        SeatKeyOutcome.MOVED -> GamepadEvent.Right
         SeatKeyOutcome.NONE -> return
     }
     DualScreenManagerHolder.instance?.inputFeedback?.play(event, InputResult.HANDLED)
@@ -176,67 +341,91 @@ private fun playFeedback(outcome: SeatKeyOutcome) {
 private fun SeatCard(
     port: Int,
     holder: SeatHolder?,
+    focused: Boolean,
+    unplugged: Boolean,
     onRelease: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val theme = LocalArgosyTheme.current
-    val shape = RoundedCornerShape(Dimens.radiusLg)
-    val ink = MaterialTheme.colorScheme.onSurface
-    val base = modifier.clip(shape)
+    val type = LocalArgosyType.current
+    val shape = RoundedCornerShape(Dimens.radiusContainer)
+    val ink = theme.textPrimary
+    val base = modifier.clip(shape).argosyFocusIndicators(focused, FocusIndicators.Ring, shape = shape)
     val card = if (holder != null) {
-        base.background(MaterialTheme.colorScheme.surfaceVariant).clickableNoFocus(onClick = onRelease)
+        base.background(theme.surfaceRaised.copy(alpha = ComponentDefaults.SeatScreen.seatCardAlpha))
+            .clickableNoFocus(onClick = onRelease)
     } else {
-        base.border(Dimens.borderThin, MaterialTheme.colorScheme.outlineVariant, shape)
+        base.border(Dimens.borderThin, theme.hairlineHigh, shape)
     }
     Box(modifier = card.padding(Dimens.spacingMd), contentAlignment = Alignment.Center) {
         if (holder == null) {
             Text(
                 text = (port + 1).toString(),
-                style = MaterialTheme.typography.displayMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = type.hero,
+                color = theme.textSecondary
             )
             return@Box
         }
         val context = LocalContext.current
-        val device = remember(holder.deviceId) { holder.deviceId?.let { InputDevice.getDevice(it) } }
+        val device = remember(holder.deviceId) {
+            holder.deviceId?.let { InputDevice.getDevice(it) }?.let { com.nendo.argosy.core.input.heldDeviceOf(it) }
+        }
         val kind = remember(device) { ControllerArt.kindOf(context, device) }
-        val builtIn = device != null && ControllerDetector.isBuiltInPad(device)
-        val name = if (builtIn) Build.MODEL else holder.name ?: stringResource(R.string.settings_controller_order_default_name)
+        val name = if (holder.builtIn) Build.MODEL else holder.name ?: stringResource(R.string.settings_controller_order_default_name)
+        val flash = if (unplugged) unpluggedFlash() else 1f
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             PlayerDots(port = port)
-            Icon(
-                painter = painterResource(kind.iconRes),
-                contentDescription = null,
-                tint = ink,
-                modifier = Modifier.size(Dimens.seatArtSize)
+            PadArt(
+                iconRes = kind.iconRes,
+                ink = ink,
+                disconnected = unplugged,
+                slashInk = theme.statusWarning,
+                modifier = Modifier
+                    .size(Dimens.seatArtSize)
+                    .graphicsLayer { alpha = flash }
             )
             Text(
-                text = name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = ink,
+                text = if (unplugged) stringResource(R.string.settings_controller_order_unplugged) else name,
+                style = type.body,
+                color = if (unplugged) theme.statusWarning else ink,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
-            PadBattery(device = device, tint = theme.textDim)
+            if (!unplugged) PadBattery(device = device, tint = theme.textSecondary)
         }
     }
 }
 
 @Composable
+private fun unpluggedFlash(): Float {
+    val transition = rememberInfiniteTransition(label = "seatUnplugged")
+    val alpha by transition.loopingFloat(
+        initialValue = ColorTokens.Text.primaryAlpha,
+        targetValue = ColorTokens.Text.disabledAlpha,
+        animationSpec = infiniteRepeatable(
+            animation = tween(MotionTokens.Tween.pulseMs, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "seatUnpluggedAlpha"
+    )
+    return alpha
+}
+
+@Composable
 private fun PlayerDots(port: Int) {
-    val accent = LocalArgosyTheme.current.focusAccent
-    val unlit = MaterialTheme.colorScheme.outlineVariant
+    val accent = LocalArgosyTheme.current.accent
+    val unlit = LocalArgosyTheme.current.hairlineHigh
     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
         repeat(PLAYER_DOT_COUNT) { index ->
             Box(
                 modifier = Modifier
                     .size(Dimens.spacingSm)
-                    .background(if (index == port) accent else unlit, RoundedCornerShape(Dimens.radiusSm))
+                    .background(if (index == port) accent else unlit, RoundedCornerShape(Dimens.radiusSmall))
             )
         }
     }
@@ -245,21 +434,21 @@ private fun PlayerDots(port: Int) {
 private data class PadBatteryReading(val level: Int, val isCharging: Boolean)
 
 @Composable
-private fun PadBattery(device: InputDevice?, tint: Color) {
+internal fun PadBattery(device: InputDevice?, tint: Color) {
     var reading by remember(device) { mutableStateOf<PadBatteryReading?>(null) }
     LaunchedEffect(device) {
         reading = withContext(Dispatchers.IO) { device?.let(::readPadBattery) }
     }
     val battery = reading
     if (battery == null) {
-        Spacer(modifier = Modifier.size(width = Dimens.iconMd, height = Dimens.radiusLg))
+        Spacer(modifier = Modifier.size(width = Dimens.iconMd, height = Dimens.radiusContainer))
         return
     }
     BatteryIcon(
         level = battery.level,
         isCharging = battery.isCharging,
         color = tint,
-        modifier = Modifier.size(width = Dimens.iconMd, height = Dimens.radiusLg)
+        modifier = Modifier.size(width = Dimens.iconMd, height = Dimens.radiusContainer)
     )
 }
 
@@ -285,7 +474,7 @@ private fun GlyphSentence(
     style: TextStyle,
     modifier: Modifier = Modifier
 ) {
-    val color = MaterialTheme.colorScheme.onSurface
+    val color = LocalArgosyTheme.current.textPrimary
     val text = buildAnnotatedString {
         var rest = template
         while (rest.isNotEmpty()) {

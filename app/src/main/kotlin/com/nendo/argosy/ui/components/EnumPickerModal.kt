@@ -7,25 +7,22 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,24 +33,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.nendo.argosy.core.input.SoundType
 import com.nendo.argosy.ui.input.InputHandler
 import com.nendo.argosy.ui.input.InputResult
 import com.nendo.argosy.ui.input.ModalInputEffect
-import com.nendo.argosy.ui.primitives.FocusIndicators
-import com.nendo.argosy.ui.primitives.GlassPanel
-import com.nendo.argosy.ui.primitives.argosyFocusIndicators
+import com.nendo.argosy.ui.primitives.OptionItem
+import com.nendo.argosy.ui.primitives.OverlayBackdrop
+import com.nendo.argosy.ui.primitives.OverlayPanel
 import com.nendo.argosy.ui.theme.Dimens
-import com.nendo.argosy.ui.theme.LocalArgosyTheme
 import com.nendo.argosy.ui.theme.Motion
-import com.nendo.argosy.ui.theme.gripReserveBottomInset
 import com.nendo.argosy.ui.theme.motionEnter
 import com.nendo.argosy.ui.theme.motionExit
 import com.nendo.argosy.ui.util.clickableNoFocus
-import com.nendo.argosy.ui.util.verticalEdgeFade
+import com.nendo.argosy.ui.util.scrollEdgeFade
 
 /** V2 enum option picker: self-contained full-list modal, current value pre-focused + marked. */
 @Composable
@@ -65,6 +57,7 @@ fun EnumPickerModal(
     onDismiss: () -> Unit,
     visible: Boolean,
     modifier: Modifier = Modifier,
+    optionLeading: (@Composable (Int) -> Unit)? = null,
 ) {
     val visibleState = remember { MutableTransitionState(false) }
     visibleState.targetState = visible
@@ -119,8 +112,7 @@ fun EnumPickerModal(
 
     ModalInputEffect(active = visible, handler = inputHandler)
 
-    Popup(properties = PopupProperties(focusable = false)) {
-        val theme = LocalArgosyTheme.current
+    InFullWindowLayer { layerPadding ->
         val duration = Motion.durationDrawer / 2
         AnimatedVisibility(
             visibleState = visibleState,
@@ -133,13 +125,10 @@ fun EnumPickerModal(
                     scaleOut(targetScale = 0.96f, animationSpec = tween(duration, easing = Motion.argosyEase))
             ),
         ) {
-            BoxWithConstraints(
-                modifier = modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(bottom = gripReserveBottomInset())
-                    .clickableNoFocus { onDismiss() },
-                contentAlignment = Alignment.Center,
+            OverlayBackdrop(
+                onDismiss = onDismiss,
+                modifier = modifier,
+                contentPadding = layerPadding,
             ) {
                 val maxPanelHeight = maxHeight * 0.85f
                 Box(
@@ -148,26 +137,22 @@ fun EnumPickerModal(
                         .heightIn(max = maxPanelHeight)
                         .clickableNoFocus { },
                 ) {
-                    GlassPanel {
-                        Column(modifier = Modifier.padding(Dimens.spacingLg)) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = theme.textPrimary,
-                            )
-                            Spacer(Modifier.height(Dimens.spacingMd))
+                    OverlayPanel {
+                        Column(modifier = Modifier.modalChromePadding()) {
+                            ModalHeading(title = title)
                             val listState = rememberLazyListState()
                             FocusedScroll(listState = listState, focusedIndex = focusedIndex)
                             LazyColumn(
                                 state = listState,
-                                modifier = Modifier.weight(1f, fill = false).verticalEdgeFade(listState, fadeHeight = Dimens.spacingMd),
+                                modifier = Modifier.weight(1f, fill = false).scrollEdgeFade(listState, length =Dimens.spacingMd),
                                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
                             ) {
                                 itemsIndexed(options, key = { index, _ -> index }) { index, option ->
-                                    EnumPickerRow(
+                                    OptionItem(
                                         label = option,
-                                        focused = index == focusedIndex,
-                                        selected = index == selectedIndex,
+                                        isFocused = index == focusedIndex,
+                                        isSelected = index == selectedIndex,
+                                        leading = optionLeading?.let { draw -> { draw(index) } },
                                         onClick = { onSelect(index) },
                                     )
                                 }
@@ -177,36 +162,5 @@ fun EnumPickerModal(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun EnumPickerRow(
-    label: String,
-    focused: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val theme = LocalArgosyTheme.current
-    val shape = RoundedCornerShape(Dimens.radiusControl)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = Dimens.settingsItemMinHeight)
-            .argosyFocusIndicators(
-                focused = focused,
-                indicators = FocusIndicators.ListRow,
-                selected = selected,
-                shape = shape,
-            )
-            .clickableNoFocus(onClick = onClick)
-            .padding(horizontal = Dimens.spacingMd),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (focused) lerp(theme.focusAccent, Color.White, 0.45f) else theme.textPrimary,
-        )
     }
 }

@@ -18,9 +18,9 @@ import com.nendo.argosy.ui.components.ActionPreference
 import com.nendo.argosy.ui.components.CyclePreference
 import com.nendo.argosy.ui.components.SwitchPreference
 import com.nendo.argosy.ui.components.TextEntryModal
+import com.nendo.argosy.ui.primitives.GroupHeader
 import com.nendo.argosy.ui.screens.settings.SettingsUiState
 import com.nendo.argosy.ui.screens.settings.SettingsViewModel
-import com.nendo.argosy.ui.screens.settings.components.SectionHeader
 import com.nendo.argosy.ui.screens.settings.components.SectionPaneLayout
 import com.nendo.argosy.ui.screens.settings.menu.SettingsLayout
 import com.nendo.argosy.ui.theme.Dimens
@@ -97,7 +97,7 @@ fun StreamingSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
         when (item) {
             is StreamingItem.Header -> {
                 if (item.key != "connectionHeader") Spacer(modifier = Modifier.height(Dimens.spacingSm))
-                SectionHeader(stringResource(item.titleRes))
+                GroupHeader(stringResource(item.titleRes))
             }
             StreamingItem.Host -> ActionPreference(
                 title = stringResource(R.string.kaegr_settings_streaming_host_title),
@@ -114,9 +114,6 @@ fun StreamingSection(uiState: SettingsUiState, viewModel: SettingsViewModel) {
                     title = stringResource(R.string.kaegr_settings_streaming_client_title),
                     value = stringResource(streamingClientNameRes(state.settings.moonlightPackage)),
                     isFocused = isFocused(item),
-                    onClick = { focus(item); viewModel.requestEnumPicker(item.key) },
-                    onPrev = { viewModel.cycleStreamClient(-1) },
-                    onNext = { viewModel.cycleStreamClient(1) },
                     options = clientOptions,
                     onSelect = { index -> streamingClientPackageAt(index)?.let(viewModel::setStreamClient) },
                     pickerRequestToken = if (uiState.enumPickerKey == item.key) uiState.enumPickerToken else 0

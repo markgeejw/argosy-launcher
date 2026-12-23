@@ -148,6 +148,35 @@ sealed class StateSlotPattern {
             File(stateFile.parentFile, "${stateFile.nameWithoutExtension}.$SCREENSHOT_EXTENSION")
     }
 
+    /**
+     * Generic serial/title-id keyed flat state file: `<serial><separator><slot>.<extension>`.
+     */
+    data class SerialAndSlot(
+        val separator: String,
+        override val extension: String,
+        val slotMinDigits: Int = 1
+    ) : SerialKeyed() {
+        private val pattern = Regex(
+            """^(.+)${Regex.escape(separator)}(\d+)\.${Regex.escape(extension)}$""",
+            RegexOption.IGNORE_CASE
+        )
+
+        override fun serialOf(fileName: String): String? =
+            pattern.matchEntire(fileName)?.groupValues?.get(1)
+
+        override fun slotOf(fileName: String): Int? =
+            pattern.matchEntire(fileName)?.groupValues?.get(2)?.toIntOrNull()
+
+        override fun withSlot(fileName: String, slotNumber: Int): String? =
+            serialOf(fileName)?.let { fromSerial(it, slotNumber) }
+
+        override fun fromSerial(serial: String, slotNumber: Int): String? {
+            if (slotNumber < 0) return null
+            val formattedSlot = slotNumber.toString().padStart(slotMinDigits, '0')
+            return "$serial$separator$formattedSlot.$extension"
+        }
+    }
+
     data class SuffixNumber(
         override val extension: String,
         val autoSlotSuffix: String? = null
@@ -274,196 +303,40 @@ object StatePathRegistry {
             ),
             usesCore = true,
             maxSlots = 10
-        ),
-
-        "ppsspp" to StatePathConfig(
-            emulatorId = "ppsspp",
-            defaultPaths = listOf(
-                "{extStorage}/PSP/PPSSPP_STATE",
-                "{extStorage}/Android/data/org.ppsspp.ppsspp/files/PSP/PPSSPP_STATE"
-            ),
-            slotPattern = StateSlotPattern.PpssppSerial,
-            maxSlots = 5
-        ),
-        "ppsspp_gold" to StatePathConfig(
-            emulatorId = "ppsspp_gold",
-            defaultPaths = listOf(
-                "{extStorage}/PSP/PPSSPP_STATE",
-                "{extStorage}/Android/data/org.ppsspp.ppssppgold/files/PSP/PPSSPP_STATE"
-            ),
-            slotPattern = StateSlotPattern.PpssppSerial,
-            maxSlots = 5
-        ),
-        "ppsspp_legacy" to StatePathConfig(
-            emulatorId = "ppsspp_legacy",
-            defaultPaths = listOf(
-                "{extStorage}/PSP/PPSSPP_STATE",
-                "{extStorage}/Android/data/org.ppsspp.ppsspplegacy/files/PSP/PPSSPP_STATE"
-            ),
-            slotPattern = StateSlotPattern.PpssppSerial,
-            maxSlots = 5
-        ),
-
-        "drastic" to StatePathConfig(
-            emulatorId = "drastic",
-            defaultPaths = listOf(
-                "{extStorage}/DraStic/savestates",
-                "{extStorage}/Android/data/com.dsemu.drastic/files/savestates"
-            ),
-            slotPattern = StateSlotPattern.NameAndSlot(
-                separator = "_",
-                extension = "dss"
-            ),
-            maxSlots = -1
-        ),
-
-        "melonds" to StatePathConfig(
-            emulatorId = "melonds",
-            defaultPaths = listOf(
-                "{extStorage}/melonDS/states",
-                "{extStorage}/Android/data/me.magnum.melonds/files/states"
-            ),
-            slotPattern = StateSlotPattern.NameAndSlot(
-                separator = ".",
-                extension = "mln"
-            ),
-            maxSlots = 8
-        ),
-        "melondualds" to StatePathConfig(
-            emulatorId = "melondualds",
-            defaultPaths = listOf(
-                "{extStorage}/melonDS/states",
-                "{extStorage}/Android/data/me.magnum.melondualds/files/states"
-            ),
-            slotPattern = StateSlotPattern.NameAndSlot(
-                separator = ".",
-                extension = "mln"
-            ),
-            maxSlots = 8
-        ),
-
-        "duckstation" to StatePathConfig(
-            emulatorId = "duckstation",
-            defaultPaths = listOf(
-                "{extStorage}/duckstation/savestates",
-                "{extStorage}/Android/data/com.github.stenzek.duckstation/files/savestates"
-            ),
-            slotPattern = StateSlotPattern.DuckStationSerial,
-            maxSlots = 10
-        ),
-
-        "dolphin" to StatePathConfig(
-            emulatorId = "dolphin",
-            defaultPaths = listOf(
-                "{extStorage}/Android/data/org.dolphinemu.dolphinemu/files/StateSaves",
-                "{extStorage}/Android/data/com.joeyos.dolphinemu/files/StateSaves",
-                "{extStorage}/dolphin-emu/StateSaves"
-            ),
-            slotPattern = StateSlotPattern.NameAndSlot(
-                separator = ".s",
-                extension = ""
-            ),
-            maxSlots = 10,
-            supported = false
-        ),
-
-        "mupen64plus_fz" to StatePathConfig(
-            emulatorId = "mupen64plus_fz",
-            defaultPaths = listOf(
-                "{extStorage}/Android/data/org.mupen64plusae.v3.fzurita/files/GameData"
-            ),
-            slotPattern = StateSlotPattern.SuffixNumber(extension = "st"),
-            maxSlots = 10,
-            supported = false
-        ),
-        "mupen64plus_fz_pro" to StatePathConfig(
-            emulatorId = "mupen64plus_fz_pro",
-            defaultPaths = listOf(
-                "{extStorage}/Android/data/org.mupen64plusae.v3.fzurita.pro/files/GameData"
-            ),
-            slotPattern = StateSlotPattern.SuffixNumber(extension = "st"),
-            maxSlots = 10,
-            supported = false
-        ),
-        "m64pro_fzx_plus" to StatePathConfig(
-            emulatorId = "m64pro_fzx_plus",
-            defaultPaths = listOf(
-                "{extStorage}/Android/data/com.m64.fx.plus.emulate/files/GameData"
-            ),
-            slotPattern = StateSlotPattern.SuffixNumber(extension = "st"),
-            maxSlots = 10,
-            supported = false
-        ),
-
-        "pizza_boy_gba" to StatePathConfig(
-            emulatorId = "pizza_boy_gba",
-            defaultPaths = listOf(
-                "{extStorage}/PizzaBoyGBA/states",
-                "{extStorage}/Android/data/it.dbtecno.pizzaboygba/files/states"
-            ),
-            slotPattern = StateSlotPattern.NameAndSlot(
-                separator = "_",
-                extension = "state"
-            ),
-            maxSlots = 10
-        ),
-        "pizza_boy_gb" to StatePathConfig(
-            emulatorId = "pizza_boy_gb",
-            defaultPaths = listOf(
-                "{extStorage}/PizzaBoy/states",
-                "{extStorage}/Android/data/it.dbtecno.pizzaboy/files/states"
-            ),
-            slotPattern = StateSlotPattern.NameAndSlot(
-                separator = "_",
-                extension = "state"
-            ),
-            maxSlots = 10
-        ),
-        "pizza_boy_gba_pro" to StatePathConfig(
-            emulatorId = "pizza_boy_gba_pro",
-            defaultPaths = listOf(
-                "{extStorage}/PizzaBoyGBA/states",
-                "{extStorage}/Android/data/it.dbtecno.pizzaboygbapro/files/states"
-            ),
-            slotPattern = StateSlotPattern.NameAndSlot(
-                separator = "_",
-                extension = "state"
-            ),
-            maxSlots = 10
-        ),
-        "pizza_boy_gb_pro" to StatePathConfig(
-            emulatorId = "pizza_boy_gb_pro",
-            defaultPaths = listOf(
-                "{extStorage}/PizzaBoy/states",
-                "{extStorage}/Android/data/it.dbtecno.pizzaboypro/files/states"
-            ),
-            slotPattern = StateSlotPattern.NameAndSlot(
-                separator = "_",
-                extension = "state"
-            ),
-            maxSlots = 10
         )
     )
 
+    fun isBuiltinConfigKey(key: String, trusted: EmulatorDefinitionLayer? = CustomEmulatorOverlays.trusted): Boolean =
+        configs.containsKey(key) || trusted?.stateConfigs?.containsKey(key) == true
+
+    private fun lookupConfig(emulatorId: String, current: CustomEmulatorOverlay?): StatePathConfig? =
+        current?.trusted?.stateConfigs?.get(emulatorId) ?: configs[emulatorId] ?: current?.user?.stateConfigs?.get(emulatorId)
+
     fun getConfig(emulatorId: String): StatePathConfig? {
-        val config = configs[emulatorId] ?: familyFallbackConfig(emulatorId) ?: return null
+        val current = CustomEmulatorOverlays.current
+        val config = lookupConfig(emulatorId, current) ?: familyFallbackConfig(emulatorId, current) ?: return null
         return if (config.supported) config else null
     }
 
-    fun getConfigIncludingUnsupported(emulatorId: String): StatePathConfig? =
-        configs[emulatorId] ?: familyFallbackConfig(emulatorId)
+    fun getConfigIncludingUnsupported(emulatorId: String): StatePathConfig? {
+        val current = CustomEmulatorOverlays.current
+        return lookupConfig(emulatorId, current) ?: familyFallbackConfig(emulatorId, current)
+    }
 
-    /**
-     * Family-variant ids are `<baseId>_<package>` (EmulatorRegistry.createDefFromFamily);
-     * recover the base config so fork installs resolve state paths.
-     */
-    private fun familyFallbackConfig(emulatorId: String): StatePathConfig? =
-        EmulatorRegistry.getEmulatorFamilies()
+    private fun familyBaseIdFor(emulatorId: String, current: CustomEmulatorOverlay?): String? =
+        EmulatorRegistry.familiesFor(current)
             .filter { emulatorId.length > it.baseId.length + 1 && emulatorId.startsWith(it.baseId + "_") }
             .maxByOrNull { it.baseId.length }
-            ?.let { configs[it.baseId] }
+            ?.baseId
 
-    fun getAllConfigs(): Map<String, StatePathConfig> = configs.filterValues { it.supported }
+    private fun familyFallbackConfig(emulatorId: String, current: CustomEmulatorOverlay?): StatePathConfig? =
+        familyBaseIdFor(emulatorId, current)?.let { lookupConfig(it, current) }
+
+    fun getAllConfigs(): Map<String, StatePathConfig> {
+        val current = CustomEmulatorOverlays.current
+        return (current?.user?.stateConfigs.orEmpty() + configs + current?.trusted?.stateConfigs.orEmpty())
+            .filterValues { it.supported }
+    }
 
     fun getRetroArchCore(platformId: String): String? {
         val canonical = PlatformDefinitions.getCanonicalSlug(platformId)
@@ -475,17 +348,26 @@ object StatePathRegistry {
         return Environment.getExternalStorageDirectory().absolutePath
     }
 
-    private fun expandPath(path: String, core: String? = null): String {
-        var result = path.replace("{extStorage}", getExternalStoragePath())
-        if (core != null) {
-            result = result.replace("{core}", core)
+    private fun expandPath(
+        path: String,
+        core: String? = null,
+        packageName: String? = null
+    ): String {
+        var result = if (path.contains("{extStorage}")) {
+            path.replace("{extStorage}", getExternalStoragePath())
+        } else {
+            path
         }
+        if (core != null) result = result.replace("{core}", core)
+        if (packageName != null) result = result.replace("{package}", packageName)
         return result
     }
 
     fun resolvePath(
         config: StatePathConfig,
-        platformId: String
+        platformId: String,
+        emulatorPackage: String? = null,
+        emulatorId: String? = null
     ): List<String> {
         val canonical = PlatformDefinitions.getCanonicalSlug(platformId)
         val core = if (config.usesCore) {
@@ -493,14 +375,17 @@ object StatePathRegistry {
         } else {
             null
         }
+        val packageName = emulatorPackage
+            ?: emulatorId?.let(EmulatorRegistry::getPackageForId)
+            ?: EmulatorRegistry.getPackageForId(config.emulatorId)
 
         val paths = config.defaultPaths.map { path ->
-            expandPath(path, core)
+            expandPath(path, core, packageName)
         }.filterNot { UNRESOLVED_TOKEN.containsMatchIn(it) }
 
         if (core != null) {
             val withoutCore = config.defaultPaths.map { path ->
-                expandPath(path.replace("/{core}", "").replace("{core}", ""))
+                expandPath(path.replace("/{core}", "").replace("{core}", ""), null, packageName)
             }.filterNot { UNRESOLVED_TOKEN.containsMatchIn(it) }
             return paths + withoutCore
         }

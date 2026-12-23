@@ -14,8 +14,8 @@ import javax.inject.Singleton
  * emulation config preferences exposed by [BuiltinEmulatorPreferencesRepository].
  *
  * Exposes only the surface area the settings screens need for the built-in
- * libretro core. Theme, sound, and other launcher preferences remain on
- * [com.nendo.argosy.data.preferences.UserPreferencesRepository].
+ * libretro core. Theme, sound, and other launcher preferences remain on their
+ * area repositories, such as [com.nendo.argosy.data.preferences.DisplayPreferencesRepository].
  */
 @Singleton
 class LibretroSettingsRepository @Inject constructor(
@@ -45,6 +45,9 @@ class LibretroSettingsRepository @Inject constructor(
     suspend fun deleteByPlatformId(platformId: Long) =
         platformLibretroSettingsDao.deleteByPlatformId(platformId)
 
+    suspend fun clearFrame(frameId: String) =
+        platformLibretroSettingsDao.clearFrame(frameId)
+
     // Built-in emulator runtime configuration
 
     fun getBuiltinEmulatorSettings(): Flow<BuiltinEmulatorSettings> =
@@ -64,6 +67,12 @@ class LibretroSettingsRepository @Inject constructor(
 
     suspend fun setBuiltinShaderChain(chainJson: String) =
         builtinPrefs.setBuiltinShaderChain(chainJson)
+
+    fun getShaderSourcesJson(): Flow<String> =
+        builtinPrefs.getShaderSourcesJson()
+
+    suspend fun setShaderSourcesJson(json: String) =
+        builtinPrefs.setShaderSourcesJson(json)
 
     suspend fun setBuiltinFilter(filter: String) =
         builtinPrefs.setBuiltinFilter(filter)
@@ -88,6 +97,9 @@ class LibretroSettingsRepository @Inject constructor(
 
     suspend fun setBuiltinBlackFrameInsertion(enabled: Boolean) =
         builtinPrefs.setBuiltinBlackFrameInsertion(enabled)
+
+    suspend fun setBuiltinBlurredFill(enabled: Boolean) =
+        builtinPrefs.setBuiltinBlurredFill(enabled)
 
     suspend fun setBuiltinFramesEnabled(enabled: Boolean) =
         builtinPrefs.setBuiltinFramesEnabled(enabled)
@@ -184,20 +196,6 @@ class LibretroSettingsRepository @Inject constructor(
 
     suspend fun setIngameMenuTwoColumn(enabled: Boolean) =
         builtinPrefs.setIngameMenuTwoColumn(enabled)
-
-    suspend fun setHudEnabled(enabled: Boolean) = builtinPrefs.setHudEnabled(enabled)
-
-    suspend fun setHudCorner(corner: String) = builtinPrefs.setHudCorner(corner)
-
-    suspend fun setHudShowBattery(enabled: Boolean) = builtinPrefs.setHudShowBattery(enabled)
-
-    suspend fun setHudShowClock(enabled: Boolean) = builtinPrefs.setHudShowClock(enabled)
-
-    suspend fun setHudShowPlaytime(enabled: Boolean) = builtinPrefs.setHudShowPlaytime(enabled)
-
-    suspend fun setHudShowFps(enabled: Boolean) = builtinPrefs.setHudShowFps(enabled)
-
-    suspend fun setHudShowLastSave(enabled: Boolean) = builtinPrefs.setHudShowLastSave(enabled)
 
     suspend fun setBuiltinAnalogAsDpad(enabled: Boolean) =
         builtinPrefs.setBuiltinAnalogAsDpad(enabled)

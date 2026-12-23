@@ -12,8 +12,16 @@ class PlatformDefinitionsTest {
         assertEquals("Win 9x", PlatformDefinitions.getAliasDisplayName("win9x")?.second)
         assertEquals("Famicom", PlatformDefinitions.getAliasDisplayName("famicom")?.second)
         assertEquals("SFC", PlatformDefinitions.getAliasDisplayName("sfam")?.second)
-        assertEquals("windows", PlatformDefinitions.getCanonicalSlug("win3x"))
         assertEquals("snes", PlatformDefinitions.getCanonicalSlug("sfam"))
+    }
+
+    @Test
+    fun `Windows 3x and 9x are DOSBox platforms of their own, not Windows`() {
+        assertEquals("win3x", PlatformDefinitions.getCanonicalSlug("win3x"))
+        assertEquals("win9x", PlatformDefinitions.getCanonicalSlug("win9x"))
+        assertEquals("win9x", PlatformDefinitions.getCanonicalSlug("windows9x"))
+        assertEquals("windows", PlatformDefinitions.getCanonicalSlug("win"))
+        assertEquals(listOf("win9x"), PlatformDefinitions.getPlatformsForExtension("jsdos").map { it.slug })
     }
 
     @Test
@@ -52,6 +60,13 @@ class PlatformDefinitionsTest {
         assertEquals("pico8", PlatformDefinitions.getCanonicalSlug("pico-8"))
         assertEquals("pico8", PlatformDefinitions.getCanonicalSlug("pico8"))
         assertEquals("pico", PlatformDefinitions.getCanonicalSlug("pico"))
+    }
+
+    @Test
+    fun `RomM's switch-2 platform is the Switch 2, not a Switch sub-platform`() {
+        assertEquals("switch2", PlatformDefinitions.getCanonicalSlug("switch-2"))
+        assertEquals("switch2", PlatformDefinitions.getCanonicalSlug("switch_2"))
+        assertEquals("switch", PlatformDefinitions.getCanonicalSlug("switch"))
     }
 
     @Test

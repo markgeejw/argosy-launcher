@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="kaegr_settings_main_streaming_title" translatable="false">Streaming</string>
-    <string name="kaegr_settings_main_streaming_subtitle" translatable="false">%1$s through %2$s</string>
     <string name="kaegr_settings_shell_header_streaming" translatable="false">Streaming</string>
     <string name="kaegr_settings_streaming_section_connection" translatable="false">Gamer</string>
     <string name="kaegr_settings_streaming_section_platforms" translatable="false">Platforms</string>

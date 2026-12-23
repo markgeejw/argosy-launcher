@@ -26,7 +26,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Close
+import com.nendo.argosy.ui.primitives.BusyIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,13 +61,13 @@ import com.nendo.argosy.ui.common.rememberTaskSnapshotRequest
 import com.nendo.argosy.ui.components.GameTitle
 import com.nendo.argosy.ui.components.InputButton
 import com.nendo.argosy.ui.components.LaunchCancelButton
+import com.nendo.argosy.ui.components.Scrim
 import com.nendo.argosy.ui.components.scrollToItemCentered
 import com.nendo.argosy.ui.primitives.ActionButton
 import com.nendo.argosy.ui.primitives.FocusIndicators
 import com.nendo.argosy.ui.primitives.argosyFocusIndicators
 import com.nendo.argosy.ui.theme.Dimens
 import com.nendo.argosy.ui.theme.LocalArgosyTheme
-import com.nendo.argosy.ui.theme.LocalLauncherTheme
 import com.nendo.argosy.ui.theme.Motion
 import com.nendo.argosy.ui.theme.reducedMotion
 import com.nendo.argosy.ui.theme.generated.ComponentDefaults
@@ -118,23 +119,24 @@ fun MakeRoomContent(
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background.copy(alpha = deepScrim))
-        )
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.spacingLg)
+        Scrim(
+            color = MaterialTheme.colorScheme.background.copy(alpha = deepScrim),
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
         ) {
-            MakeRoomHeader(
-                launchingTitle = step.launchingTitle,
-                modifier = Modifier.graphicsLayer { alpha = headerAlpha }
-            )
-            Spacer(modifier = Modifier.height(Dimens.spacingLg))
-            MakeRoomStrip(step = step, focusIndex = focusIndex, animate = !reduced, onTapCard = onTapCard)
-            Spacer(modifier = Modifier.height(Dimens.spacingLg))
-            MakeRoomStatus(stage = step.stage, fadeMs = contentMs, onClose = onClose, onCancel = onCancel)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.spacingLg)
+            ) {
+                MakeRoomHeader(
+                    launchingTitle = step.launchingTitle,
+                    modifier = Modifier.graphicsLayer { alpha = headerAlpha }
+                )
+                Spacer(modifier = Modifier.height(Dimens.spacingLg))
+                MakeRoomStrip(step = step, focusIndex = focusIndex, animate = !reduced, onTapCard = onTapCard)
+                Spacer(modifier = Modifier.height(Dimens.spacingLg))
+                MakeRoomStatus(stage = step.stage, fadeMs = contentMs, onClose = onClose, onCancel = onCancel)
+            }
         }
     }
 }
@@ -159,7 +161,7 @@ private fun MakeRoomHeader(launchingTitle: String?, modifier: Modifier = Modifie
         Text(
             text = stringResource(R.string.ui_launch_overlay_makeroom_subtitle),
             style = MaterialTheme.typography.bodyMedium,
-            color = theme.textDim,
+            color = theme.textSecondary,
             textAlign = TextAlign.Center
         )
     }
@@ -215,7 +217,7 @@ private fun MakeRoomCard(
     modifier: Modifier = Modifier
 ) {
     val theme = LocalArgosyTheme.current
-    val shape = RoundedCornerShape(Dimens.radiusLg)
+    val shape = RoundedCornerShape(Dimens.radiusContainer)
     val closed = stage == MakeRoomStage.CLOSED
     val closeMs = if (animate) Motion.durationContent else 0
     val scale by animateFloatAsState(
@@ -259,7 +261,7 @@ private fun MakeRoomCard(
         GameTitle(
             title = candidate.title ?: stringResource(R.string.ui_sync_overlay_unknown_game),
             titleStyle = MaterialTheme.typography.titleMedium,
-            titleColor = if (focused) theme.textPrimary else theme.textDim
+            titleColor = if (focused) theme.textPrimary else theme.textSecondary
         )
         val savedAt = candidate.lastSavedAtMillis
         if (focused && savedAt != null) {
@@ -267,7 +269,7 @@ private fun MakeRoomCard(
             Text(
                 text = stringResource(R.string.ui_launch_overlay_makeroom_saved, relative),
                 style = MaterialTheme.typography.labelMedium,
-                color = theme.textDim,
+                color = theme.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -322,21 +324,19 @@ private fun MakeRoomStatus(
                         label = stringResource(R.string.ui_launch_overlay_makeroom_close),
                         onClick = onClose,
                         primary = true,
-                        glyph = InputButton.A
+                        glyph = InputButton.A,
+                        icon = Icons.Default.Close
                     )
                 }
                 MakeRoomStage.SAVING -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(Dimens.iconMd),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    BusyIndicator(modifier = Modifier.size(Dimens.iconMd))
                     StatusText(stringResource(R.string.ui_launch_overlay_makeroom_saving))
                 }
                 MakeRoomStage.CLOSED -> {
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = null,
-                        tint = LocalLauncherTheme.current.semanticColors.success,
+                        tint = LocalArgosyTheme.current.statusGood,
                         modifier = Modifier.size(Dimens.iconMd)
                     )
                     StatusText(stringResource(R.string.ui_launch_overlay_makeroom_closed))

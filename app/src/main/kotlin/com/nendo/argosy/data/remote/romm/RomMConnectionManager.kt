@@ -8,7 +8,7 @@ import android.provider.Settings
 import com.nendo.argosy.BuildConfig
 import com.nendo.argosy.data.local.entity.RomMAccountEntity
 import com.nendo.argosy.data.local.entity.serverInstanceKey
-import com.nendo.argosy.data.preferences.UserPreferencesRepository
+import com.nendo.argosy.data.preferences.SyncPreferencesRepository
 import com.nendo.argosy.data.repository.BiosRepository
 import com.nendo.argosy.data.sync.AccountRemovalResult
 import com.nendo.argosy.data.sync.UnflushedQueuePolicy
@@ -26,13 +26,22 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -102,7 +111,7 @@ sealed class DeviceAuthPoll {
 @Singleton
 class RomMConnectionManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val userPreferencesRepository: UserPreferencesRepository,
+    private val syncPreferencesRepository: SyncPreferencesRepository,
     private val saveSyncRepository: dagger.Lazy<com.nendo.argosy.data.repository.SaveSyncRepository>,
     private val biosRepository: BiosRepository,
     private val rommAccountRepository: dagger.Lazy<com.nendo.argosy.data.repository.RomMAccountRepository>,
@@ -157,6 +166,22 @@ class RomMConnectionManager @Inject constructor(
     private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
+    private val serverConfigured: Flow<Boolean> = combine(
+        syncPreferencesRepository.preferences.map { !it.rommBaseUrl.isNullOrBlank() },
+        flow { emitAll(rommAccountRepository.get().observeActiveAccount()) }
+            .map { it?.addressCandidates().orEmpty().isNotEmpty() }
+            .onStart { emit(false) }
+    ) { legacyAddress, accountAddress -> legacyAddress || accountAddress }
+
+    /**
+     * The one source for whether a server is configured and reachable; configured follows the
+     * same stored addresses a connect tries.
+     */
+    val serverState: StateFlow<ServerState> =
+        combine(serverConfigured, _connectionState, ::serverStateOf)
+            .distinctUntilChanged()
+            .stateIn(scope, SharingStarted.Eagerly, ServerState.NOT_CONFIGURED)
+
     private val _capabilityRefreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val capabilityRefreshes: SharedFlow<Unit> = _capabilityRefreshes.asSharedFlow()
 
@@ -173,10 +198,14 @@ class RomMConnectionManager @Inject constructor(
     }
 
     /**
-     * Whether RomM answers a heartbeat within [timeoutMs], probed once a second.
+     * Whether RomM answers a heartbeat within [timeoutMs], probed once a second. False at once
+     * when no server is stored, or when nothing is connected, connecting or due to reconnect.
      */
     suspend fun awaitReachable(timeoutMs: Long): Boolean = withContext(Dispatchers.IO) {
         if (isReachable()) return@withContext true
+        val connecting = isConnected() || reconnectPending || initializing?.isActive == true ||
+            _connectionState.value is ConnectionState.Connecting
+        if (!connecting || storedConnection().candidates.isEmpty()) return@withContext false
         withTimeoutOrNull(timeoutMs) {
             while (!(isConnected() && baseUrl.isNotEmpty() && apiFactory.reachability.probeNow(baseUrl))) {
                 delay(AWAIT_REACHABLE_INTERVAL_MS)
@@ -212,13 +241,27 @@ class RomMConnectionManager @Inject constructor(
 
     private suspend fun loadRememberedSnapshots(candidates: List<String>) {
         rememberedSnapshots = candidates.firstNotNullOfOrNull {
-            userPreferencesRepository.getRommSnapshotSupport(serverInstanceKey(it))
+            syncPreferencesRepository.getRommSnapshotSupport(serverInstanceKey(it))
         }
     }
 
     private suspend fun rememberSnapshots(url: String, capabilities: RomMCapabilities) {
         rememberedSnapshots = capabilities.supportsSnapshots
-        userPreferencesRepository.setRommSnapshotSupport(serverInstanceKey(url), capabilities.supportsSnapshots)
+        syncPreferencesRepository.setRommSnapshotSupport(serverInstanceKey(url), capabilities.supportsSnapshots)
+    }
+
+    /**
+     * Whether the current server refused a channel keyed by a physical game's `rom_id`, as
+     * recorded by [setPhysicalChannelsRejected]. False when no server address is set.
+     */
+    suspend fun physicalChannelsRejected(): Boolean {
+        val url = baseUrl.takeIf { it.isNotEmpty() } ?: return false
+        return syncPreferencesRepository.getRommPhysicalChannelsRejected(serverInstanceKey(url))
+    }
+
+    suspend fun setPhysicalChannelsRejected(rejected: Boolean) {
+        val url = baseUrl.takeIf { it.isNotEmpty() } ?: return
+        syncPreferencesRepository.setRommPhysicalChannelsRejected(serverInstanceKey(url), rejected)
     }
 
     fun isVersionAtLeast(minVersion: String): Boolean {
@@ -270,7 +313,7 @@ class RomMConnectionManager @Inject constructor(
     )
 
     private suspend fun storedConnection(): StoredConnection {
-        val prefs = userPreferencesRepository.preferences.first()
+        val prefs = syncPreferencesRepository.preferences.first()
         val candidates = rommAccountRepository.get().activeAddresses()
             .ifEmpty { listOfNotNull(prefs.rommBaseUrl?.takeIf { it.isNotBlank() }) }
         return StoredConnection(candidates, prefs.rommToken, prefs.rommDeviceId)
@@ -285,7 +328,7 @@ class RomMConnectionManager @Inject constructor(
      */
     private suspend fun backfillIdentityIfMissing(token: String?) {
         if (token.isNullOrBlank()) return
-        val stored = userPreferencesRepository.preferences.first()
+        val stored = syncPreferencesRepository.preferences.first()
         if (stored.rommUserId != null) return
         val currentApi = api ?: return
         val user = fetchCurrentUser(currentApi) ?: return
@@ -412,9 +455,9 @@ class RomMConnectionManager @Inject constructor(
 
     private suspend fun persistRommCredentials(newBaseUrl: String, token: String, user: RomMUser?) {
         requireSameInstance(newBaseUrl)
-        userPreferencesRepository.setRomMCredentials(newBaseUrl, token, user?.username, user?.id)
+        syncPreferencesRepository.setRomMCredentials(newBaseUrl, token, user?.username, user?.id)
         if (user != null) {
-            val stored = userPreferencesRepository.preferences.first()
+            val stored = syncPreferencesRepository.preferences.first()
             rommAccountRepository.get().onSignedIn(
                 rommUserId = user.id,
                 username = user.username,
@@ -483,7 +526,7 @@ class RomMConnectionManager @Inject constructor(
                 when (val outcome = connectAt(normalizedUrl, token, registerDevice)) {
                     is RomMResult.Success -> {
                         if (recordAddress && token != null) {
-                            userPreferencesRepository.setRomMCredentials(normalizedUrl, token)
+                            syncPreferencesRepository.setRomMCredentials(normalizedUrl, token)
                         }
                         return outcome
                     }
@@ -748,7 +791,7 @@ class RomMConnectionManager @Inject constructor(
         )
 
         persistRommCredentials(base, body.accessToken, fetchCurrentUser(newApi))
-        userPreferencesRepository.setRommDeviceId(body.deviceId, BuildConfig.VERSION_NAME)
+        syncPreferencesRepository.setRommDeviceId(body.deviceId, BuildConfig.VERSION_NAME)
         rommAccountRepository.get().recordDeviceRegistration(body.deviceId, BuildConfig.VERSION_NAME)
 
         baseUrl = base
@@ -818,8 +861,9 @@ class RomMConnectionManager @Inject constructor(
         val active = rommAccountRepository.get().activeAccount()
             ?: run {
                 disconnect()
-                userPreferencesRepository.clearRomMCredentials()
+                syncPreferencesRepository.clearRomMCredentials()
                 rememberedSnapshots = null
+                accountRemovalService.get().turnOffSaveSyncWithoutAccounts()
                 return AccountRemovalResult.UnknownAccount
             }
         val drained = syncCoordinator.get().processQueue()
@@ -835,7 +879,7 @@ class RomMConnectionManager @Inject constructor(
             return result
         }
         disconnect()
-        userPreferencesRepository.clearRomMCredentials()
+        syncPreferencesRepository.clearRomMCredentials()
         rememberedSnapshots = null
         retroAchievementsRepository.get().syncRetroArchCredentials()
         Logger.info(TAG, "signOut: removed user ${active.rommUserId} and cleared the stored identity")
@@ -879,7 +923,7 @@ class RomMConnectionManager @Inject constructor(
         response.body()?.takeIf { response.isSuccessful }?.also {
             currentUser = it
             lastTokenVerifiedAt = SystemClock.elapsedRealtime()
-            userPreferencesRepository.refreshRomMProfile(it.id, it.username, it.avatarPath, it.updatedAt)
+            syncPreferencesRepository.refreshRomMProfile(it.id, it.username, it.avatarPath, it.updatedAt)
         }
     } catch (e: Exception) {
         if (e is CancellationException) throw e
@@ -955,7 +999,7 @@ class RomMConnectionManager @Inject constructor(
         val currentApi = api ?: return
         val clientVersion = BuildConfig.VERSION_NAME
 
-        val prefs = userPreferencesRepository.preferences.first()
+        val prefs = syncPreferencesRepository.preferences.first()
         val existingDeviceId = prefs.rommDeviceId
         val existingClientVersion = prefs.rommDeviceClientVersion
 
@@ -982,7 +1026,7 @@ class RomMConnectionManager @Inject constructor(
                     if (device != null) {
                         cachedDeviceId = device.id
                         saveSyncRepository.get().setDeviceId(device.id)
-                        userPreferencesRepository.setRommDeviceId(device.id, clientVersion)
+                        syncPreferencesRepository.setRommDeviceId(device.id, clientVersion)
                         rommAccountRepository.get().recordDeviceRegistration(device.id, clientVersion)
                         Logger.info(TAG, "Device updated: ${device.id}")
                         return
@@ -996,7 +1040,7 @@ class RomMConnectionManager @Inject constructor(
                 if (device != null) {
                     cachedDeviceId = device.deviceId
                     saveSyncRepository.get().setDeviceId(device.deviceId)
-                    userPreferencesRepository.setRommDeviceId(device.deviceId, clientVersion)
+                    syncPreferencesRepository.setRommDeviceId(device.deviceId, clientVersion)
                     rommAccountRepository.get().recordDeviceRegistration(device.deviceId, clientVersion)
                     Logger.info(TAG, "Device registered: ${device.deviceId}")
                 }
